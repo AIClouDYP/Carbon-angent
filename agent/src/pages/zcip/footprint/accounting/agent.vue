@@ -186,14 +186,6 @@
             <p>请从上方选择一个标准<br>查看其解析内容</p>
           </div>
 
-          <!-- 阶段0未完成引导：核算模型尚未构建时，不应展示空的模型骨架 -->
-          <div v-if="currentStepIndex >= 2 && modelStages.length === 0" class="lower-empty model-empty">
-            <i class="el-icon-s-grid"></i>
-            <p>核算模型尚未构建</p>
-            <p class="model-empty-sub">请先完成【政策标准】与【核算边界】的确认，系统将依据标准自动生成生命周期核算模型。</p>
-            <el-button type="primary" size="small" @click="jumpToPhase(1)">返回核算边界</el-button>
-          </div>
-
           <!-- 阶段 0：标准知识（与政策标准库详情「标准知识」页签同源，逐组展示） -->
           <div v-if="currentStepIndex === 0 && selectedStandardConfig" class="parsing-section">
             <div class="content-header">
@@ -366,6 +358,7 @@
                     · 按标准 {{ selectedStandardConfig ? selectedStandardConfig.code : '—' }} 推荐
                     <el-button type="text" size="mini" @click="selectAllFactorLibs(true)">全选</el-button>
                     <el-button type="text" size="mini" @click="selectAllFactorLibs(false)">仅保留必选</el-button>
+                    <el-button type="text" size="mini" @click="openEnterpriseFactorQuickAdd">补充企业因子</el-button>
                   </div>
                 </div>
               </div>
@@ -390,12 +383,43 @@
 
           </div>
 
+          <!-- 阶段4/5：智能体自动执行状态与结果；不单独人工确认 -->
+          <div v-if="currentStepIndex >= 3 && currentStepIndex <= 4" class="stage456-auto-panel">
+            <div class="stage456-auto-head">
+              <div>
+                <span class="stage456-auto-kicker">智能体自动编排</span>
+                <h3>{{ currentStepIndex === 3 ? '阶段四 · 活动数据' : '阶段五 · 核算因子' }}</h3>
+                <p>阶段4、5自动执行并汇总结果，统一在阶段6人工确认。</p>
+              </div>
+              <el-tag size="small" type="warning" effect="plain">无需单独确认</el-tag>
+            </div>
+            <div class="stage456-auto-steps">
+              <div v-for="(step, index) in stage456Orchestration.steps" :key="step.skillId" class="stage456-auto-step" :class="'is-' + step.status">
+                <span class="stage456-auto-index">{{ index + 1 }}</span>
+                <div class="stage456-auto-main">
+                  <strong>{{ step.stage }} · {{ step.name }}</strong>
+                  <span>Skill：{{ step.skillName }}<em v-if="step.promptModified" class="stage456-skill-modified">模板已修改</em></span>
+                  <small v-if="step.result">{{ step.result }}</small>
+                  <small v-else-if="step.status === 'running'" class="is-running-text"><i class="el-icon-loading"></i> 智能体执行中…</small>
+                  <small v-else class="is-pending-text">等待前序步骤完成</small>
+                </div>
+                <el-tag size="mini" :type="step.status === 'done' ? 'success' : (step.status === 'running' ? 'warning' : 'info')" effect="plain">
+                  {{ step.status === 'done' ? '已完成' : (step.status === 'running' ? '执行中' : '待执行') }}
+                </el-tag>
+              </div>
+            </div>
+            <div class="stage456-auto-footer">
+              <i class="el-icon-info"></i>
+              阶段4、5的采集与匹配结果将与数据校验事项一起进入阶段6，由用户统一确认。
+            </div>
+          </div>
           <!-- 阶段四/五/六数据质检（双页签） -->
-          <div v-else-if="currentStepIndex >= 3 && currentStepIndex <= 5 && validationStep >= 1 && validationStep <= 4" class="parsing-section">
+          <div v-else-if="currentStepIndex === 5 && validationStep >= 1 && validationStep <= 4" class="parsing-section">
             <div class="content-header">
               <div class="content-header-row">
                 <i class="el-icon-warning-outline"></i>
-                <span class="content-header-title">数据质检中心</span>
+                <span class="content-header-title">阶段六 · 数据补数与核对</span>
+                <span class="content-header-sub">阶段4自动采集，缺失数据在此批量补充；异常补完后在数据清单完成最终核对</span>
               </div>
             </div>
 
@@ -403,17 +427,36 @@
             <div v-if="currentStepIndex === 5" class="val-tab-header">
               <div :class="['val-tab-btn', { active: validationActiveTab === 'validation' }]" @click="validationActiveTab = 'validation'">
                 <i class="el-icon-warning-outline"></i>
-                <span>待补充 / 待确认</span>
+                <span>补数工作台</span>
                 <em class="val-tab-badge" v-if="validationItems.filter(v => v.status !== 'resolved' && v.status !== 'skipped').length">{{ validationItems.filter(v => v.status !== 'resolved' && v.status !== 'skipped').length }}</em>
               </div>
               <div :class="['val-tab-btn', { active: validationActiveTab === 'activity' }]" @click="validationActiveTab = 'activity'">
                 <i class="el-icon-document-copy"></i>
-                <span>数据清单</span>
+                <span>数据清单核对</span>
               </div>
             </div>
 
+            <div v-if="currentStepIndex === 5 && validationActiveTab === 'validation'" class="stage6-batch-banner">
+              <i class="el-icon-s-data"></i>
+              <span>阶段4已由智能体自动采集。本页用于集中补齐缺失数据、批量采纳建议值或上传补充材料；补完后请到「数据清单核对」完成最终确认。</span>
+            </div>
+            <div v-if="currentStepIndex === 5 && validationActiveTab === 'validation' && validationItems.length === 0" class="val-empty-success">
+              <i class="el-icon-circle-check"></i>
+              <div>
+                <strong>数据校验全部通过</strong>
+                <p>智能体已完成活动数据采集、因子匹配与五维数据校验，当前没有待补充或待确认事项。</p>
+              </div>
+            </div>
             <!-- 页签1：校验项列表（仅阶段6显示）— 上下三段式 -->
             <div v-if="currentStepIndex === 5 && validationActiveTab === 'validation'" class="val-tab-content">
+              <div class="stage6-batch-guide">
+                <div class="stage6-batch-guide-main">
+                  <span class="stage6-batch-guide-kicker">阶段4自动采集补充入口</span>
+                  <strong>{{ stage6MissingCount() }} 项缺失，{{ stage6PendingCount() }} 项待确认</strong>
+                  <p>先在补数工作台集中补齐缺失数据；少量异常可直接到数据清单核对。</p>
+                </div>
+                <el-button type="primary" size="mini" plain @click="openStage6Tab('activity')">去数据清单核对</el-button>
+              </div>
 
               <!-- ① 补充/确认清单（全宽，可下载） -->
               <div class="val-section val-checklist-section">
@@ -439,6 +482,9 @@
                       <el-tag size="mini" type="info" effect="plain">{{ item.statusLabel }}</el-tag>
                     </div>
                     <div class="checklist-item-desc">{{ item.label }}</div>
+                    <div class="checklist-item-actions">
+                      <el-button type="text" size="mini" @click="focusStage6Issue(item)">在数据清单中定位</el-button>
+                    </div>
                     <div class="checklist-item-suggest">
                       <i class="el-icon-paperclip"></i>
                       <span>建议上传：{{ item.supplementHint || '相关数据台账/清单文件' }}</span>
@@ -492,7 +538,7 @@
                   </div>
                 </div>
                 <div class="val-edit-list">
-                  <div v-for="item in validationItems" :key="item.id" class="validation-task-card" :class="`is-status-${item.status}`">
+                  <div v-for="item in validationItems" :key="item.id" :data-stage6-issue-id="item.id" class="validation-task-card" :class="[`is-status-${item.status}`, { 'stage6-issue-focus': stage6FocusIssueId === item.id }]">
                     <div class="vtc-header">
                       <div class="vtc-title">
                         <el-tag size="mini" effect="dark" type="info">{{ item.stage }}</el-tag>
@@ -543,13 +589,17 @@
 
               <!-- 全部校验项处理完毕后的下一步入口 -->
               <div class="val-next-bar" v-if="currentStepIndex === 5 && validationAllResolved">
-                <el-button type="primary" size="small" @click="finishValidation"><i class="el-icon-right"></i> 确认数据，进入下一步</el-button>
+                <el-button type="primary" size="small" @click="finishValidation"><i class="el-icon-right"></i> 确认数据，进入碳足迹计算</el-button>
               </div>
 
             </div>
 
             <!-- 页签2：活动数据与因子（阶段4/5始终显示，阶段6按选中状态显示） -->
             <div v-if="currentStepIndex < 5 || validationActiveTab === 'activity'" class="val-tab-content">
+              <div v-if="currentStepIndex === 5 && validationItems.some(v => v.status !== 'resolved' && v.status !== 'skipped')" class="stage6-activity-banner">
+                <i class="el-icon-info"></i>
+                <span>数据清单中带 <em>!</em> 的行存在待处理项。点击该行可在左侧查看确认；如需批量补数，请切回「补数工作台」。</span>
+              </div>
               <div v-for="stage in modelStages" :key="stage.key" class="activity-stage-group">
                 <div class="activity-stage-header">
                   <span :class="['stage-dot', stage.dotClass]"></span>
@@ -561,19 +611,19 @@
                     <i class="el-icon-cpu"></i>
                     <span>{{ proc.name }}</span>
                   </div>
-                  <!-- 输入区 -->
                   <div class="activity-io-section">
                     <div class="activity-io-label"><i class="el-icon-bottom"></i> 输入流</div>
                     <div class="aet-table">
                       <div class="aet-header">
                         <span class="aet-col-name" style="background:#f5f7fa">名称</span>
+                        <span class="aet-col-status" style="background:#f5f7fa">状态</span>
                         <span class="aet-col-val" style="background:#f5f7fa">活动数据</span>
                         <span class="aet-col-unit" style="background:#f5f7fa">单位</span>
                         <span class="aet-col-factor">排放因子</span>
                       </div>
-                      <div v-for="inp in proc.inputs" :key="inp.name" class="aet-row aet-input-row is-clickable" @click="onActivityRowClick(inp, proc, 'input')">
+                      <div v-for="(inp, inputIndex) in proc.inputs" :key="inp.name" :data-stage6-flow-id="stage6FlowId(stage, proc, inp, 'input', inputIndex)" class="aet-row aet-input-row is-clickable" :class="{ 'stage6-row-has-issue': issueForFlow(stage6FlowId(stage, proc, inp, 'input', inputIndex)) }" @click="onActivityRowClick(inp, proc, 'input')">
                         <span class="aet-col-name"><i v-if="inp.verified" class="el-icon-circle-check aet-verified-icon"></i>{{ inp.name }}</span>
-                        <!-- 分时分区模式：活动数据改为「查看详情」按钮，排放因子不再折算显示 -->
+                        <span class="aet-col-status"><el-tag v-if="issueForFlow(stage6FlowId(stage, proc, inp, 'input', inputIndex))" size="mini" :type="statusTagType(issueForFlow(stage6FlowId(stage, proc, inp, 'input', inputIndex)).status)" effect="plain">{{ issueForFlow(stage6FlowId(stage, proc, inp, 'input', inputIndex)).statusLabel }}</el-tag><span v-else class="aet-status-ok"><i class="el-icon-circle-check"></i> 正常</span></span>
                         <template v-if="isTsElec(inp, stage)">
                           <span class="aet-col-val">
                             <el-button type="text" size="mini" icon="el-icon-view" class="ts-view-btn" @click.stop="openTsDetail(inp, proc.name)">查看详情</el-button>
@@ -593,18 +643,19 @@
                       </div>
                     </div>
                   </div>
-                  <!-- 输出区 -->
                   <div class="activity-io-section">
                     <div class="activity-io-label"><i class="el-icon-top"></i> 输出流</div>
                     <div class="aet-table">
                       <div class="aet-header">
                         <span class="aet-col-name" style="background:#f5f7fa">名称</span>
+                        <span class="aet-col-status" style="background:#f5f7fa">状态</span>
                         <span class="aet-col-val" style="background:#f5f7fa">活动数据</span>
                         <span class="aet-col-unit" style="background:#f5f7fa">单位</span>
                         <span class="aet-col-factor">排放因子</span>
                       </div>
-                      <div v-for="out in proc.outputs" :key="out.name" class="aet-row aet-output-row is-clickable" @click="onActivityRowClick(out, proc, 'output')">
+                      <div v-for="(out, outputIndex) in proc.outputs" :key="out.name" :data-stage6-flow-id="stage6FlowId(stage, proc, out, 'output', outputIndex)" class="aet-row aet-output-row is-clickable" :class="{ 'stage6-row-has-issue': issueForFlow(stage6FlowId(stage, proc, out, 'output', outputIndex)) }" @click="onActivityRowClick(out, proc, 'output')">
                         <span class="aet-col-name"><i v-if="out.verified" class="el-icon-circle-check aet-verified-icon"></i>{{ out.name }}</span>
+                        <span class="aet-col-status"><el-tag v-if="issueForFlow(stage6FlowId(stage, proc, out, 'output', outputIndex))" size="mini" :type="statusTagType(issueForFlow(stage6FlowId(stage, proc, out, 'output', outputIndex)).status)" effect="plain">{{ issueForFlow(stage6FlowId(stage, proc, out, 'output', outputIndex)).statusLabel }}</el-tag><span v-else class="aet-status-ok"><i class="el-icon-circle-check"></i> 正常</span></span>
                         <span class="aet-col-val"><input class="aet-input" v-model="out.value" /></span>
                         <span class="aet-col-unit">{{ out.unit }}</span>
                         <span class="aet-col-factor" v-if="out.factor"><input class="aet-input aet-factor-input" v-model="out.factor" /><small>{{ out.factorUnit }}</small></span>
@@ -616,7 +667,6 @@
               </div>
             </div>
           </div>
-
           <!-- 阶段八（碳足迹分析）高级选项卡面板 -->
           <div v-else-if="currentStepIndex === 7" class="parsing-section analysis-section">
             <div class="content-header">
@@ -1292,7 +1342,8 @@
               <div class="content-header-row">
                 <i :class="phases[currentStepIndex] ? phases[currentStepIndex].icon : 'el-icon-s-grid'"></i>
                 <span class="content-header-title">{{ phases[currentStepIndex] ? phases[currentStepIndex].name : '碳足迹核算模型' }}</span>
-                <span class="content-header-sub" v-if="currentStepIndex >= 2">已构建</span>
+                <span class="content-header-sub" v-if="currentStepIndex >= 2 && isModelBuilt">已生成，可直接编辑</span>
+                <span v-if="currentStepIndex === 2 && modelSourceType && modelSourceType !== 'manual'" class="model-source-badge">来源：{{ stage3SourceLabel() }}</span>
               </div>
             </div>
 
@@ -1551,6 +1602,18 @@
     </div><!-- task-active-mode 闭合 -->
 
     <!-- 因子库选择对话框 -->
+    <el-dialog title="补充企业因子" :visible.sync="showEnterpriseFactorQuickAdd" width="620px" append-to-body>
+      <el-alert title="事实字段来自检测报告或凭证；活动标识和匹配关键词由因子标注辅助生成，确认后写入企业因子库。" type="info" :closable="false" style="margin-bottom: 14px;"></el-alert>
+      <el-form :model="quickFactorForm" label-width="100px" size="small">
+        <el-form-item label="因子名称" required><el-input v-model="quickFactorForm.name"></el-input></el-form-item>
+        <el-form-item label="实测值 / 单位" required><div style="display:flex;gap:8px;"><el-input v-model="quickFactorForm.value" placeholder="实测值" style="flex:1;"></el-input><el-input v-model="quickFactorForm.unit" placeholder="因子单位" style="flex:1;"></el-input></div></el-form-item>
+        <el-form-item label="活动数据单位" required><el-input v-model="quickFactorForm.activityUnit" placeholder="如 kWh / m³ / kg"></el-input></el-form-item>
+        <el-form-item label="凭证编号"><el-input v-model="quickFactorForm.reportNo" placeholder="佐证材料库材料编号"></el-input></el-form-item>
+        <el-form-item label="活动标识"><div style="display:flex;gap:6px;"><el-input v-model="quickFactorActivityId"></el-input><el-button icon="el-icon-magic-stick" @click="annotateQuickFactor">智能标注</el-button></div></el-form-item>
+        <el-form-item label="匹配关键词"><el-input v-model="quickFactorTags"></el-input></el-form-item>
+      </el-form>
+      <div slot="footer"><el-button size="small" @click="showEnterpriseFactorQuickAdd = false">取消</el-button><el-button size="small" type="primary" @click="saveQuickEnterpriseFactor">确认并保存到企业因子库</el-button></div>
+    </el-dialog>
 
     <!-- 分时分区市电活动数据详情弹窗 -->
     <!-- 说明：powerFactorCompare 由 computed 提供 -->
@@ -1658,19 +1721,11 @@
                 <el-button type="text" size="mini" @click="viewTsEvidence(ev)">查看</el-button>
                 <el-button type="text" size="mini" class="ts-ev-del" @click="removeTsEvidence(i)">删除</el-button>
               </div>
-              <!-- OCR 模拟识别结果 -->
-              <div v-if="ev.ocr" class="ts-ev-ocr">
-                <el-tag size="mini" :type="ev.ocr.status === 'done' ? 'success' : 'info'" effect="plain">
-                  <i :class="ev.ocr.status === 'done' ? 'el-icon-circle-check' : 'el-icon-loading'"></i>
-                  {{ ev.ocr.status === 'done' ? '识别完成' : '识别中' }}
-                </el-tag>
-                <span v-if="ev.ocr.status === 'done'" class="ts-ev-ocr-text">{{ ev.ocr.summary }}</span>
-                <span v-if="ev.ocr.status === 'done'" class="ts-ev-ocr-conf">置信度 {{ ev.ocr.confidence }}%</span>
-                <el-button
-                  v-if="ev.ocr.status === 'done' && !ev.ocr.applied"
-                  type="text" size="mini" class="ts-ev-ocr-apply"
-                  @click="applyOcrResult(ev)">应用识别结果</el-button>
-                <el-tag v-if="ev.ocr.applied" size="mini" type="success" effect="dark">已应用</el-tag>
+              <!-- 证据材料仅登记：不展示模拟 OCR 摘要 -->
+              <div class="ts-ev-review">
+                <el-tag size="mini" type="warning" effect="plain"><i class="el-icon-warning-outline"></i> 待人工审核</el-tag>
+                <span class="ts-ev-review-text">已登记文件，未执行 OCR；请人工核对原始材料后录入或确认数据。</span>
+                <el-button type="text" size="mini" @click="requestEvidenceReview(ev)">查看审核提示</el-button>
               </div>
             </div>
           </div>
@@ -2105,67 +2160,16 @@ export default {
             status: 'pending',
             icon: iconMap[ext] || 'el-icon-document',
             size: f.size,
-            ocr: { status: 'pending', summary: '', confidence: 0, applied: false }
+            review: { status: 'pending', note: '仅登记文件，未执行 OCR；请人工审核原始材料后录入或确认数据' }
           }
-          this.tsEvidenceMap[proc].push(item)
-          // 模拟 OCR 识别（1.5s 后返回结果）
-          this.mockOcrRecognize(item, ext)
         })
-        this.$message.success(`已上传 ${files.length} 个佐证材料，正在识别…`)
-      }
+        this.$message.success(`已登记 ${files.length} 个佐证材料，请人工审核`)}
       input.click()
     },
 
-    /** ===== OCR 模拟识别（前端模拟，不接后端） ===== */
-    mockOcrRecognize(item, ext) {
-      setTimeout(() => {
-        const isSheet = ['xlsx', 'xls', 'csv'].indexOf(ext) > -1
-        const isPdf = ext === 'pdf'
-        const isImg = ['jpg', 'jpeg', 'png'].indexOf(ext) > -1
-        if (isSheet) {
-          item.ocr.summary = '识别到 24 条小时级电量记录，合计 ' + (this.tsDetailData ? this.tsDetailData.dayKwh.toFixed(2) : '0') + ' kWh'
-          item.ocr.confidence = 96
-        } else if (isPdf) {
-          item.ocr.summary = '识别到月度电费账单，总电量 ' + (this.tsDetailData ? this.tsDetailData.dayKwh.toFixed(2) : '0') + ' kWh'
-          item.ocr.confidence = 88
-        } else if (isImg) {
-          item.ocr.summary = '识别到电表读数照片，建议人工复核后填'
-          item.ocr.confidence = 82
-        } else {
-          item.ocr.summary = '未识别到结构化电量数据'
-          item.ocr.confidence = 45
-        }
-        item.ocr.status = 'done'
-      }, 1500)
-    },
-
-    /** 应用 OCR 识别结果（用模拟数据回填 24 小时电量） */
-    applyOcrResult(ev) {
-      if (!this.tsDetailData) return
-      this.$confirm('将用识别结果覆盖当前 24 小时电量数据，是否继续？', '应用识别结果', {
-        confirmButtonText: '应用',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }).then(() => {
-        const rows = this.tsDetailData.rows || []
-        rows.forEach(r => {
-          if (r.stopped) return
-          // 模拟：按原比例微调（±2%），模拟识别出的真实值
-          const factor = 0.98 + Math.random() * 0.04
-          const oldVal = r.kwh || 0
-          const newVal = Math.round(oldVal * factor * 100) / 100
-          r.kwh = newVal
-          this.pushTsAuditLog({
-            hourLabel: r.hourLabel,
-            oldVal: oldVal.toFixed(2),
-            newVal: newVal.toFixed(2),
-            reason: '应用 OCR 识别结果'
-          })
-        })
-        this.recalcTsDaySummary()
-        ev.ocr.applied = true
-        this.$message.success('已应用识别结果')
-      }).catch(() => {})
+    /** 证据材料仅登记：不执行 OCR，不写入或覆盖任何活动数据 */
+    requestEvidenceReview(ev) {
+      this.$message.info('已登记《' + ev.name + '》，请人工审核原始材料后录入或确认数据')
     },
 
     /** 重算当日用电合计（排放量不在此阶段展示） */
@@ -2315,6 +2319,14 @@ export default {
     // 数据清单行点击：把该行数据读入对话，引导确认/修改
     onActivityRowClick(item, proc, dir) {
       this.activeActivityRow = { item, proc, dir }
+      const stage = (this.modelStages || []).find(st => (st.processes || []).includes(proc))
+      const index = dir === 'input' ? (proc.inputs || []).indexOf(item) : (proc.outputs || []).indexOf(item)
+      const flowId = stage ? this.stage6FlowId(stage, proc, item, dir, index) : ''
+      const issue = this.issueForFlow(flowId)
+      if (issue) {
+        this.stage6FocusFlowId = flowId
+        this.stage6FocusIssueId = issue.id || issue.issueId || ''
+      }
       const cats = (this.selectedImpactCategories || []).map(c => {
         const v = this.catFactor ? this.catFactor(item, c.id) : (item.factor || '—')
         return `${c.abbr || c.name} ${v}`
@@ -2328,9 +2340,11 @@ export default {
       this.messages.push({
         id: 'MSG-' + Date.now(),
         role: 'assistant',
-        content: lines.join('\n') + '\n\n请确认，或直接告诉我要调整的值（如「活动数据改为 90000」）。',
+        content: lines.join('\n') + (issue
+          ? `\n\n**待处理项**：${issue.label || issue.statusLabel}。\n可直接修改数值、采纳建议值，或返回补数工作台处理。`
+          : '\n\n请确认，或直接告诉我要调整的值（如「活动数据改为 90000」）。'),
         timestamp: new Date().toLocaleTimeString('zh-CN'),
-        suggestions: ['确认无误', '修改活动数据', '查看因子来源']
+        suggestions: issue ? ['返回补数工作台', '确认无误', '查看因子来源'] : ['确认无误', '修改活动数据', '查看因子来源']
       })
       this.$nextTick(() => this.scrollToBottom && this.scrollToBottom())
     },
@@ -2499,8 +2513,4 @@ export default {
 
 <style src="./agent-global.css"></style>
 
-<style scoped src="./agent-scoped.css">
-
-
-
-                              <el-input v-model="out.name" size="mini" class="io-edit-name" placeholder="输出内容" @input="invalidateModelValidation"></el-input>
+<style scoped src="./agent-scoped.css"></style>

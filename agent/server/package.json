@@ -1,0 +1,18 @@
+{
+  "name": "zcip-agent-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "零碳园区智能体 — 本地开发用后端（Express + SQLite），仅用于前后端联调与演示，不是生产后端",
+  "main": "index.js",
+  "scripts": {
+    "db:init": "node scripts/db-init.js",
+    "db:reset": "node scripts/db-init.js --force",
+    "dev": "node index.js",
+    "start": "node index.js",
+    "smoke": "node scripts/smoke.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "express": "^4.22.2"
+  }
+}

@@ -4,6 +4,10 @@
  * 负责：5阶段数据、任务管理、localStorage持久化、阶段切换
  */
 
+import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
+import { listAccountingTasks, createAccountingTask, updateAccountingTask, deleteAccountingTask } from '@/api/accounting'
+import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
+
 const STORAGE_KEY = 'zcf_task_list'
 
 
@@ -587,14 +591,11 @@ export default {
               ]
             }
           ],
-          // 材料识别 · 自动建模（算力设施：电力合同/PUE报告/光伏凭证等）
+          // 材料识别 · 自动建模（Excel 读取真实表头；PDF/图片仅登记）
           materialHints: [
-            { name: '电力采购合同（分电源）', cmd: '电力合同', formats: 'PDF', generates: '购入电力排放源 · 购电来源清单', target: 'C购入电 / Q',
-              summary: '识别出其他电网电力 1 个购电源', fill: null },
-            { name: 'PUE 电能利用效率检测报告', cmd: 'PUE报告', formats: 'PDF', generates: '能效达标情况（GB40879 2级）', target: '资格 · 电能利用效率',
-              summary: 'PUE 1.25，达 GB40879 2级', fill: null },
-            { name: '光伏 / 绿电直连消纳凭证', cmd: '绿电凭证', formats: 'PDF / Excel', generates: '非化石能源电力物理认定量来源', target: 'E物理 / Ez',
-              summary: '识别出光伏自发自用、绿电直连 2 个物理来源', fill: null }
+            { name: '电力采购合同（分电源）', cmd: '电力合同', formats: 'Excel / PDF', generates: '购入电力排放源 · 购电来源清单', target: 'C购入电 / Q' },
+            { name: 'PUE 电能利用效率检测报告', cmd: 'PUE报告', formats: 'Excel / PDF', generates: '能效达标情况（GB40879 2级）', target: '资格 · 电能利用效率' },
+            { name: '光伏 / 绿电直连消纳凭证', cmd: '绿电凭证', formats: 'PDF / Excel', generates: '非化石能源电力物理认定量来源', target: 'E物理 / Ez' }
           ]
         },
         2: {
@@ -2466,6 +2467,7 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         messages: []
       }
+      attachDependencySnapshot(task, 'GF', { productName: task.factoryName, standardCode: task.planLabel, enterprise: task.factoryName })
       this.taskList.unshift(task)
       this.saveTasks()
       return task
@@ -2930,58 +2932,110 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
 
     uploadMaterialForModel(idx) {
       const mh = this.phaseDetails[1].materialHints[idx]
-      if (!mh || mh.status) return
-      this.$set(mh, 'status', 'loading')
-      setTimeout(() => {
-        let detail = ''
-        if (mh.fill) {
-          const model = this.phaseDetails[1].indicatorModels.find(x => x.name === mh.fill.model)
-          const sub = model ? model.subModules.find(s => s.symbol === mh.fill.sub) : null
-          if (sub && sub.sources.length === 0) {
-            sub.sources = [...mh.fill.sources]
-            this.syncE1Sources()
-            detail = '，已生成至「' + mh.fill.model + '」模型并完成派生联动'
-          } else {
-            detail = '，与现有模型一致，无需变更'
-          }
+      if (!mh) return
+      if (mh.status === 'done') {
+        this.$message.info('《' + mh.name + '》已完成识别，无需重复上传')
+        return
+      }
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.accept = '.xlsx,.xls'
+      input.onchange = async event => {
+        const file = (event.target.files || [])[0]
+        if (!file) return
+        this.$set(mh, 'status', 'loading')
+        try {
+          const table = await readExcelTable(file)
+          this.$set(mh, 'status', 'done')
+          this.$set(mh, 'file', { name: table.fileName, sheetName: table.sheetName, columnCount: table.columnCount, rowCount: table.rowCount })
+          const modelDetail = this.applyMaterialColumnsToModel(mh, table)
+          const sampleText = (table.samples || []).slice(0, 3).map(sample =>
+            '<div style="font-size:12px;color:#475569;margin-top:2px;">第 ' + sample.rowNumber + ' 行：' + sample.values.filter(Boolean).slice(0, 6).join(' | ') + '</div>'
+          ).join('')
+          this.messages.push({
+            id: Date.now(),
+            role: 'assistant',
+            timestamp: '刚刚',
+            suggestions: this.getReplySuggestions(),
+            content: '<strong>📄 Excel 材料读取完成：《' + table.fileName + '》</strong><br/><br/>' +
+              '<div style="padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;">' +
+              '<strong style="color:#0067FE;">实际表格统计</strong><br/>' +
+              formatExcelSummary(table) + '<br/>' +
+              '表头所在行：第 ' + table.headerRowNumber + ' 行；读取工作表：' + table.sheetName + '（共 ' + table.sheetCount + ' 个工作表）<br/>' +
+              (modelDetail || '未自动修改模型，请在右侧按实际表头核对构成明细。') +
+              (sampleText ? '<br/><strong style="color:#0067FE;">样例行</strong>' + sampleText : '') +
+              '<br/><span style="color:#E6A23C;">仅依据文件实际内容生成候选项，数值与口径需人工确认。</span>' +
+              '</div>'
+          })
+        } catch (error) {
+          this.$set(mh, 'status', '')
+          this.$message.error(error.message || 'Excel 解析失败')
+          this.messages.push({ id: Date.now(), role: 'assistant', timestamp: '刚刚', content: '<strong>Excel 读取失败</strong><br/>' + (error.message || '文件格式不支持') + '<br/>请确认文件为可读取的 .xlsx / .xls。' })
+        } finally {
+          event.target.value = ''
+          this.updateTaskProgress()
+          this.$nextTick(this.scrollToBottom)
         }
-        this.$set(mh, 'status', 'done')
-        this.messages.push({
-          id: Date.now(),
-          role: 'assistant',
-          timestamp: '刚刚',
-          suggestions: this.getReplySuggestions(),
-          content: '<strong>📄 材料识别完成：《' + mh.name + '》</strong><br/><br/>' +
-            '<div style="padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;">' +
-            '<strong style="color:#0067FE;">识别结果</strong><br/>' +
-            mh.summary + detail + '<br/>' +
-            '可继续上传其他材料，或直接在右侧模型中调整构成明细。' +
-            '</div>'
-        })
-        this.updateTaskProgress()
-        this.$nextTick(this.scrollToBottom)
-      }, 800)
+      }
+      input.click()
+    },
+    applyMaterialColumnsToModel(mh, table) {
+      const target = this.findMaterialModelTarget(mh.target)
+      if (!target || !table.headers.length) return ''
+      const sub = target.sub
+      const current = Array.isArray(sub.sources) ? sub.sources : []
+      if (current.length) return '模型已有构成项，未自动替换；请在右侧按 Excel 表头人工核对。'
+      const additions = table.headers.filter(header => !current.includes(header))
+      if (additions.length) {
+        sub.sources = additions
+        if (this.syncE1Sources) this.syncE1Sources()
+        return '已按 Excel 表头生成 ' + additions.length + ' 个构成明细候选，写入「' + target.model.name + ' · ' + sub.symbol + '」。'
+      }
+      return 'Excel 未识别到可用表头，模型未变更。'
+    },
+    findMaterialModelTarget(targetText) {
+      const token = String(targetText || '').split('/')[0].trim()
+      for (const model of this.phaseDetails[1].indicatorModels || []) {
+        for (const sub of model.subModules || []) {
+          if (sub.symbol === token || token.includes(sub.symbol)) return { model, sub }
+        }
+      }
+      return null
     },
     // 阶段3采集清单：关联/上传证明材料（关联=从佐证材料库带出，上传=新材料；演示交互）
     linkCollectProof(r, kind, type) {
       const target = kind === '数据' ? r.data : r.factor
       if (!target) return
-      const name = type === 'upload'
-        ? ('新上传凭证 · ' + r.item + '·' + kind)
-        : (kind === '数据' ? '佐证材料库 · ' + r.item + '采集记录单' : '佐证材料库 · ' + r.item + '因子来源凭证')
-      target.proofName = name
-
-      // 底座数据被材料替换：备份原值并标记，可撤销
-      if (kind === '数据' && target.sourceType === 'platform' && !target.overridden) {
-        r._platformBackup = { value: target.value, source: target.source }
-        target.sourceType = 'manual'
-        target.overridden = true
-        target.source = '材料识别 · ' + name
-        this.$message.success('已用材料替换底座数据：' + name + '（可点「恢复底座数据」撤销）')
+      if (type === 'link') {
+        const name = kind === '数据' ? '佐证材料库 · ' + r.item + '采集记录单' : '佐证材料库 · ' + r.item + '因子来源凭证'
+        target.proofName = name
+        this.$message.success('已关联佐证材料库材料：' + name)
         return
       }
-
-      this.$message.success((type === 'upload' ? '新材料已上传并关联：' : '已关联佐证材料库材料：') + name)
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.accept = '.xlsx,.xls,.pdf,.jpg,.jpeg,.png'
+      input.onchange = async event => {
+        const file = (event.target.files || [])[0]
+        if (!file) return
+        if (!isExcelFile(file)) {
+          target.proofName = file.name
+          this.$message.info('已登记《' + file.name + '》，未自动写入数值；请人工审核后填报')
+          event.target.value = ''
+          return
+        }
+        try {
+          const table = await readExcelTable(file)
+          target.proofName = file.name
+          target.proofTable = table
+          this.$message.success(formatExcelSummary(table) + '；请在右侧按实际列人工核对')
+        } catch (error) {
+          this.$message.error(error.message || 'Excel 解析失败')
+        } finally {
+          event.target.value = ''
+        }
+      }
+      input.click()
     },
     // 阶段3 待补充/待确认项处理（missing 需填报数值，pending 确认数值）
     handleValItem(item) {
@@ -3106,13 +3160,39 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
       URL.revokeObjectURL(a.href)
       this.$message.success('清单已下载')
     },
-    // 上传佐证材料（演示：模拟文件入库并关联待处理项）
+    // 工具栏附件上传：Excel 读取表头/行数；PDF/图片登记后人工核对
+    openGreenAttachmentPicker() {
+      const el = this.$refs.greenAttachmentInput
+      if (el) el.click()
+    },
+    async onGreenAttachmentSelected(e) {
+      const file = (e.target.files || [])[0]
+      if (!file) return
+      const isExcel = /\\.(xlsx|xls)$/i.test(file.name)
+      let detail = '已登记，请人工核对'
+      if (isExcel) {
+        try {
+          const XLSX = await import('xlsx')
+          const buffer = await file.arrayBuffer()
+          const wb = XLSX.read(buffer, { type: 'array' })
+          const sheet = wb.Sheets[wb.SheetNames[0]]
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false })
+          const dataRows = (rows || []).filter(r => (r || []).some(c => String(c).trim() !== ''))
+          const headers = (dataRows[0] || []).map(String).filter(Boolean)
+          detail = 'Excel 已解析：' + headers.length + ' 列 / ' + Math.max(0, dataRows.length - 1) + ' 行，请人工核对字段'
+        } catch (err) {
+          this.$message.error('Excel 解析失败：' + (err.message || '格式不支持'))
+          e.target.value = ''
+          return
+        }
+      }
+      this.messages.push({ id: Date.now(), role: 'assistant', content: '<strong>📎 附件已登记：《' + file.name + '》</strong><br/><br/>' + detail, timestamp: '刚刚' })
+      this.$message.success('「' + file.name + '」' + detail)
+      e.target.value = ''
+    },
+    // 上传佐证材料（保留兼容入口，改为真实文件选择）
     uploadValFile() {
-      const files = this.phaseDetails[1].uploadedFiles
-      const demoNames = ['电费结算单-2025Q4.pdf', '天然气检测报告-2025.pdf', 'B204-1主要产品产量表.xlsx']
-      const name = demoNames[files.length % demoNames.length]
-      files.push({ name: name, time: new Date().toLocaleString('zh-CN') })
-      this.$message.success('「' + name + '」已上传，已关联对应待处理项')
+      this.openGreenAttachmentPicker()
     },
     removeValFile(idx) {
       this.phaseDetails[1].uploadedFiles.splice(idx, 1)
@@ -3599,171 +3679,14 @@ ${chainRows}
       }, 800)
     },
 
-    // ===== 演示案例：小米汽车工厂 =====
-    seedDemoTask() {
-      const boxStyle = 'padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;margin:8px 0;'
-      const demoTask = {
-        id: 'zcf-demo-xiaomi',
-        seedVersion: 23,
-        factoryName: '小米汽车工厂',
-        scenario: 'GF',
-        caseType: 'manufacturing',
-        planId: 'plan-2025',
-        planLabel: '《绿色工厂评价通则》（GB/T 36132-2025）',
-        baselineYear: '2025',
-        currentStepIndex: 3,
-        status: 'active',
-        createdAt: '2026/08/18 09:30:00',
-        updatedAt: '2026/08/19 10:15:00',
-        messages: [
-          {
-            id: 'demo-m1', role: 'user', timestamp: '08/18 09:30',
-            content: '小米汽车工厂 开始自评'
-          },
-          {
-            id: 'demo-m2', role: 'assistant', timestamp: '08/18 09:30',
-            suggestions: [],
-            content: '<strong>✅ 阶段1 · 标准规则适配 — 已完成</strong><br/>' +
-              '<div style="' + boxStyle + '">' +
-              '加载标准《绿色工厂评价通则》（GB/T 36132-2025） · 带出基本信息 11 项 · 核验资格条件 14 项（全部通过）· 自动匹配证明材料 6 份。<br/>' +
-              '核算边界：北京亦庄单厂区（不含武汉、上海基地，随单位地址确定）· 统计期 ' + this.baselineYear + ' 年度。<br/>' +
-              '<strong style="color:#37c876;">校验结论：满足国家级绿色工厂评价条件</strong><br/>' +
-              '→ 确认右侧信息无误后，点击底部按钮进入核算模型搭建' +
-              '</div>'
-          },
-          {
-            id: 'demo-m3', role: 'user', timestamp: '08/18 09:45',
-            content: '下一步'
-          },
-          {
-            id: 'demo-m3b', role: 'assistant', timestamp: '08/18 09:45',
-            suggestions: [],
-            content: '<strong>✅ 标准规则适配 — 已完成</strong><br/><br/>' +
-              '<div style="' + boxStyle + '">' +
-              '<strong style="color:#0067FE;">▶ 当前阶段 2/4 · 数据收集与校验</strong><br/>' +
-              '材料识别自动建模·按指标搭建核算模型<br/>' +
-              '关联基础库：政策标准库、组织资源库、组织模板库<br/>' +
-              '右侧内容区已切换为本阶段内容，按提示完成确认后推进。<br/><br/>' +
-              '<strong style="color:#0067FE;">本阶段操作指南</strong><br/>' +
-              '· 模型按「指标 → 构成子模块 → 构成明细」三级组织，可维护项：化石燃料燃烧排放源、购入电力排放源（按购电来源）、物理电力来源、生产过程（多输入多输出）、碳清除方式<br/>' +
-              '· 派生项（绿色标签，如 E₁/E₂/Ez/Q、购电认定量、工业增加值、装备功率、直接排放量等）由上游自动联动生成，无需维护<br/>' +
-              '· 名称带 ℹ 图标可悬浮查看口径与联动说明<br/>' +
-              '· 核算方法（购入电力 a/b/c 三方法）在阶段 4 数据接入后试算推荐<br/><br/>' +
-              '<strong style="color:#0067FE;">📄 材料识别 · 自动建模</strong><br/>' +
-              '支持上传能源台账 / 购电合同 / 物理消纳凭证 / 工艺说明 / 设备清单 / 核查报告 / 产品清单（B204-1），我将自动识别并生成对应构成明细——点击下方建议按钮或直接输入「上传XX」即可触发。' +
-              '</div>'
-          },
-          {
-            id: 'demo-m4', role: 'assistant', timestamp: '08/18 09:46',
-            suggestions: [],
-            content: '<strong>✅ 阶段1 · 标准规则适配 — 已完成</strong><br/>' +
-              '<div style="' + boxStyle + '">' +
-              '14 项评价指标已按「指标 → 计算参数」两级完成建模；指标定义、公式与权重见阶段 2 数据清单。<br/>' +
-              '派生项（E₁/E₂/Ez/Q 等）已由上游自动联动生成，无需维护。' +
-              '</div>'
-          },
-          {
-            id: 'demo-m5', role: 'user', timestamp: '08/18 14:20',
-            content: '下一步'
-          },
-          {
-            id: 'demo-m5b', role: 'assistant', timestamp: '08/18 14:20',
-            suggestions: ['查看待处理清单', '查看活动数据与因子'],
-            content: '<strong>✅ 标准规则适配 — 已完成 · ▶ 当前阶段 2/4 · 数据收集与校验</strong><br/>' +
-              '<div style="' + boxStyle + '">' +
-              '<strong style="color:#0067FE;">【阶段2 · 数据收集与校验】</strong><br/>' +
-              '全部参数多重校验完成：待补充 <b style="color:#E6A23C;">1 项</b> · 待确认 <b>2 项</b>，可在右侧逐项确认。<br/>' +
-              '→ 全部确认后点击底部按钮推进阶段 3 指标核算与评价' +
-              '</div>'
-          },
-          {
-            id: 'demo-m6', role: 'assistant', timestamp: '08/18 14:25',
-            suggestions: ['数据确认'],
-            content: '<strong>✅ 阶段2 · 数据收集与校验 — 已完成</strong><br/>' +
-              '<div style="' + boxStyle + '">' +
-              '全部参数齐备，来源完整率 100%，校验全部通过。<br/>' +
-              '待处理 3 项已全部闭环：外购电力 Q4 电量已补充填报 · 天然气热值已确认采用检测值 38.9 MJ/m³ · 碳足迹分析类别口径已确认 2/3 类。<br/>' +
-              '各项活动数据与匹配因子的对应关系见右侧「活动数据与因子」页签。' +
-              '</div>'
-          },
-          {
-            id: 'demo-m7', role: 'user', timestamp: '08/19 10:15',
-            content: '下一步'
-          },
-          {
-            id: 'demo-m8', role: 'assistant', timestamp: '08/19 10:15',
-            content: '<strong>✅ 数据收集与校验 — 已完成 · ▶ 当前阶段 3/4 · 指标核算与评价</strong><br/>' +
-              '<div style="' + boxStyle + '">' +
-              '<strong style="color:#0067FE;">【阶段3 · 指标核算与评价】</strong><br/>' +
-              '14 项指标核算完成（' + this.baselineYear + ' 年度），结果与计算过程见右侧「指标核算结果 / 核算明细」。<br/>' +
-              '核心 3 项评价结果（通知三（三））：满足目标要求 <b style="color:#52c41a;">1 项</b> · 满足基本要求 <b>2 项</b>，无不满足项；其余 8 项不设量化要求，验收时按较申报时持续改善核查（附件1注1）。<br/>' +
-              '→ 核对无误后点击底部「确认核算结果」，进入阶段 4 数据溯源与材料归档' +
-              '</div>'
-          }
-        ]
-      }
-      this.taskList.unshift(demoTask)
-      this.saveTasks()
-    },
-    // 算力设施演示任务（绿算智算中心，caseType=computing，展示两类评价主体差异化）
-    seedComputingDemoTask() {
-      const boxStyle = 'padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;margin:8px 0;'
-      const computingTask = {
-        id: 'zcf-demo-computing',
-        seedVersion: 23,
-        factoryName: '绿算智算中心',
-        scenario: 'GF',
-        caseType: 'computing',
-        planId: 'plan-2025',
-        planLabel: '《绿色工厂评价通则》（GB/T 36132-2025）',
-        baselineYear: '2025',
-        currentStepIndex: 0,
-        status: 'active',
-        createdAt: '2026/08/25 14:00:00',
-        updatedAt: '2026/08/25 14:00:00',
-        messages: [
-          {
-            id: 'cmp-m1',
-            role: 'assistant',
-            timestamp: '2026/08/25 14:00:00',
-            content: '<strong>✅ 已进入自评项目：绿算智算中心（算力设施）</strong><br/><br/>' +
-              '<div style="' + boxStyle + '">' +
-              '<strong style="color:#0067FE;">【阶段1 · 标准适配】</strong><br/>' +
-              '本案例为<b>零碳算力设施</b>评价主体（通知二（二）），与制造型企业评价条件存在差异：<br/>' +
-              '· 资格条件：产权清晰、物理边界明确、独立供配电制冷系统、规模≥3000机架、PUE达GB40879 2级、入选国家绿色算力设施名单<br/>' +
-              '· 指标适用性：2.1 单位工业增加值能耗不适用、1.3 物理认定量占比不设定基本要求<br/>' +
-              '右侧内容区已切换为本案例内容，按提示完成确认后推进。' +
-              '</div>'
-          },
-          {
-            id: 'cmp-m2',
-            role: 'assistant',
-            timestamp: '2026/08/25 14:00:05',
-            suggestions: ['下一步：核算模型搭建'],
-            content: '<strong style="color:#0067FE;">▶ 当前阶段 1/4 · 标准规则适配</strong><br/><br/>' +
-              '<div style="' + boxStyle + '">' +
-              '<strong style="color:#0067FE;">【阶段1 · 标准适配】</strong><br/>' +
-              '算力设施资格条件（系统自动核验）已加载：<br/>' +
-              '• 独立法人资格：是 ✓<br/>' +
-              '• 产权清晰·物理边界明确：是 ✓<br/>' +
-              '• 独立供配电和制冷系统：是 ✓<br/>' +
-              '• 规模 ≥3000 标准机架：4,500 个 ✓<br/>' +
-              '• 电能利用效率 GB40879 2级：PUE 1.25 ✓<br/>' +
-              '• 已入选国家绿色算力设施名单：是 ✓<br/><br/>' +
-              '全部硬资格满足，可进入核算模型搭建。' +
-              '</div>'
-          }
-        ]
-      }
-      this.taskList.unshift(computingTask)
-      this.saveTasks()
-    },
+    // 演示任务已移除；任务列表只承载后端与用户真实创建的数据。
 
     deleteTask(taskId) {
       const idx = this.taskList.findIndex(t => t.id === taskId)
       if (idx > -1) {
         this.taskList.splice(idx, 1)
         this.saveTasks()
+        deleteAccountingTask(taskId).catch(() => {})
       }
     },
 
@@ -3976,7 +3899,7 @@ ${chainRows}
             '· 名称带 ℹ 图标可悬浮查看口径与联动说明<br/>' +
             '· 核算方法（购入电力 a/b/c 三方法）在阶段 4 数据接入后试算推荐<br/><br/>' +
             '<strong style="color:#0067FE;">📄 材料识别 · 自动建模</strong><br/>' +
-            '支持上传以下材料，我将自动识别并生成对应构成明细（点击下方「上传XX」建议或直接输入指令）：<br/>' + matList
+            '支持上传以下材料；Excel 将读取真实表头/列数/行数，PDF/图片仅登记并提示人工审核（点击下方「上传XX」建议或直接输入指令）：<br/>' + matList
         }
         this.messages.push({
           id: Date.now(),
@@ -4018,25 +3941,34 @@ ${chainRows}
       } catch (e) {
         console.warn('保存任务失败', e)
       }
+      this.syncTasksToBackend()
+    },
+    async syncTasksToBackend() {
+      const list = Array.isArray(this.taskList) ? this.taskList : []
+      for (const task of list) {
+        if (!task || !task.id) continue
+        const payload = { ...task, scenarioCode: 'GF', name: task.factoryName || task.name || '', productName: task.factoryName || task.productName || '', standard: task.planLabel || task.standard || '' }
+        try {
+          if (task.backendSynced) await updateAccountingTask(task.id, payload)
+          else { await createAccountingTask(payload); task.backendSynced = true }
+        } catch (e) { /* 后端不可用时保留本地缓存 */ }
+      }
+    },
+    async loadTasksFromBackend() {
+      try {
+        const res = await listAccountingTasks({ scenarioCode: 'GF' })
+        if (Array.isArray(res.data)) {
+          this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
+        }
+      } catch (e) { /* 保留本地缓存 */ }
     },
 
     loadTasks() {
+      this.loadTasksFromBackend()
       try {
         const raw = localStorage.getItem(STORAGE_KEY)
-        if (raw) {
-          this.taskList = JSON.parse(raw)
-          // 兼容清理：演示任务按版本号管理（seedVersion 不一致即刷新为最新演示数据）
-          const oldDemoIdx = this.taskList.findIndex(t => t.id === 'zcf-demo-xiaomi' && t.seedVersion !== 23)
-          if (oldDemoIdx > -1) {
-            this.taskList.splice(oldDemoIdx, 1)
-            this.seedDemoTask()
-          }
-          const oldCompIdx = this.taskList.findIndex(t => t.id === 'zcf-demo-computing' && t.seedVersion !== 23)
-          if (oldCompIdx > -1) {
-            this.taskList.splice(oldCompIdx, 1)
-            this.seedComputingDemoTask()
-          }
-        }
+        if (raw) this.taskList = JSON.parse(raw)
       } catch (e) {
         console.warn('加载任务失败', e)
       }
@@ -4187,11 +4119,8 @@ ${chainRows}
       }
     } catch (e) { /* ignore */ }
     this.loadTasks()
-    // 无历史任务时注入演示案例（仅制造型企业，GB/T 36132-2025 适用对象）
-    if (this.taskList.length === 0) {
-      this.seedDemoTask()
-    }
-    // 首次访问自动展示新手引导
+    this.loadTasks()
+    // 空任务列表保持真实空状态，不注入演示案例。
     try {
       if (!localStorage.getItem('zcf_onboarding_done')) {
         this.showOnboarding = true

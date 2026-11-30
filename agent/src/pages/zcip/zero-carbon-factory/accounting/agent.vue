@@ -652,8 +652,8 @@
                     <i class="el-icon-upload2"></i> 附件上传
                     <span class="pd-title-progress" v-if="phaseDetails[2].uploadedFiles.length">{{ phaseDetails[2].uploadedFiles.length }} 份</span>
                   </div>
-                  <div class="val-upload-zone" @click="uploadValFile">
-                    <i class="el-icon-upload"></i>
+                  <input ref="valFileInput" type="file" accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png" style="display:none;" @change="onValFileSelected" />
+                  <div class="val-upload-zone" @click="openValFilePicker">
                     <div class="val-upload-text">点击或拖拽上传佐证材料（电费结算单 / 检测报告 / B204-1 报表等）</div>
                     <div class="val-upload-sub">支持 PDF / Excel / 图片，上传后自动关联对应待处理项</div>
                   </div>

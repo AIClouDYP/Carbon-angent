@@ -83,6 +83,9 @@
           <el-descriptions-item label="使用次数">{{ currentTemplate.useCount }} 次</el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ currentTemplate.createTime }}</el-descriptions-item>
           <el-descriptions-item label="来源">{{ currentTemplate.source }}</el-descriptions-item>
+          <el-descriptions-item label="平台模板来源">{{ currentTemplate.platformTemplateId || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="来源版本">{{ currentTemplate.platformTemplateVersion || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="来源任务">{{ currentTemplate.sourceTaskId || '—' }}</el-descriptions-item>
         </el-descriptions>
         <div class="template-config-section">
           <div class="config-title"><i class="el-icon-setting"></i> 模板配置概览</div>
@@ -109,8 +112,9 @@
     </el-dialog>
   </div>
 </template>
-
 <script>
+import { listOrgTemplates, deleteOrgTemplate } from '@/api/assets'
+
 export default {
   name: 'AccountingTemplateLibrary',
   data() {
@@ -143,50 +147,18 @@ export default {
       return this.filteredTemplates.slice(start, start + this.pageSize)
     }
   },
-  mounted() {
-    this.loadData()
+  async mounted() {
+    await this.loadData()
   },
   methods: {
-    loadData() {
+    async loadData() {
       try {
-        const saved = localStorage.getItem('cfp_org_accounting_templates')
-        if (saved) {
-          this.templates = JSON.parse(saved)
-        }
-        if (!this.templates || this.templates.length === 0) {
-          this.templates = [
-            {
-              id: 'ET-001', name: '省公司温室气体盘查模板', scenario: '组织碳核算',
-              standard: 'GB/T 32150', boundaryType: '范围一+范围二', version: 'v1.1',
-              status: '启用', createTime: '2026-06-28', useCount: 5,
-              source: '核算任务沉淀',
-              configSummary: { boundary: '直接排放+外购电力热力', model: '排放因子法', data: '能源消耗台账', report: '温室气体盘查报告' }
-            },
-            {
-              id: 'ET-002', name: '市公司碳核算模板', scenario: '组织碳核算',
-              standard: 'GHG Protocol', boundaryType: '范围一+范围二+范围三', version: 'v1.0',
-              status: '启用', createTime: '2026-07-05', useCount: 2,
-              source: '核算任务沉淀',
-              configSummary: { boundary: '直接+间接+价值链排放', model: '排放因子法', data: '能源+物料+差旅台账', report: 'GHG盘查报告' }
-            },
-            {
-              id: 'ET-003', name: '零碳园区碳排放自评模板', scenario: '园区碳核算',
-              standard: '零碳园区指标体系', boundaryType: '园区边界', version: 'v1.0',
-              status: '启用', createTime: '2026-06-20', useCount: 1,
-              source: '核算任务沉淀',
-              configSummary: { boundary: '园区运营边界', model: '排放因子法+物料衡算', data: '能源+物料台账', report: '园区碳排放自评表' }
-            },
-            {
-              id: 'ET-004', name: '北京碳市场报送模板', scenario: '碳市场管控',
-              standard: '北京核算指南', boundaryType: '重点排放单位边界', version: 'v1.0',
-              status: '启用', createTime: '2026-07-12', useCount: 3,
-              source: '核算任务沉淀',
-              configSummary: { boundary: '重点排放单位', model: '历史强度法', data: '能源消耗+产出数据', report: '碳排放报送表' }
-            }
-          ]
-          this.persist()
-        }
-      } catch (e) { /* ignore */ }
+        const res = await listOrgTemplates()
+        this.templates = res.data || []
+        localStorage.setItem('cfp_org_accounting_templates', JSON.stringify(this.templates))
+      } catch (e) {
+        this.templates = []
+      }
     },
     persist() {
       try { localStorage.setItem('cfp_org_accounting_templates', JSON.stringify(this.templates)) } catch (e) { /* ignore */ }
@@ -199,9 +171,9 @@ export default {
       this.$router.push('/agent-center/apps/org-accounting?inheritTemplate=' + tpl.id)
     },
     deleteTemplate(tpl) {
-      this.$confirm('确认删除模板"' + tpl.name + '"？', '删除确认', { type: 'warning' }).then(() => {
-        this.templates = this.templates.filter(t => t.id !== tpl.id)
-        this.persist()
+      this.$confirm('确认删除模板"' + tpl.name + '"？', '删除确认', { type: 'warning' }).then(async () => {
+        try { await deleteOrgTemplate(tpl.id) } catch (e) { /* ignore */ }
+        await this.loadData()
         this.$message.success('模板已删除')
       }).catch(() => {})
     },

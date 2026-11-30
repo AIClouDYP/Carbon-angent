@@ -33,16 +33,28 @@ export const DEFAULT_SKILLS = [
     promptTemplate: '你是核算边界配置专家。当前处于【阶段二 · 核算边界】。\n\n请根据核算场景 {{scenarioKey}} 与已选标准 {{standardCode}}，只输出该场景的结构化默认边界。\n\n【场景边界模板】\n{{scenarioBoundaryTemplate}}\n\n【优先级】\n1. 已选标准的明确边界条款优先，并对默认边界进行细化或固化\n2. 场景默认边界作为第二优先级\n3. 工作台兜底配置仅用于标准与场景默认值缺失时\n\n【固化规则】\n- 标准明确规定某一边界项时，工作台应锁定为只读\n- 标准只给要求性表述时，保留原文并标注「标准要求」，不得自行编造日期或数值\n- 标准未规定的项可沿用当前场景默认值\n- 不得套用其他业务场景的边界字段或示例\n\n请输出 JSON，不要输出无关说明。'
   },
   {
-    id: 'process-modeling',
-    promptScope: 'global',
-    name: '工艺建模',
-    icon: 'el-icon-s-grid',
-    color: '#ED7B2F',
-    desc: '根据工艺物料平衡表/BOM 构建单元过程拓扑模型',
+    id: 'model-material-parsing',
+    promptScope: 'scenario',
+    name: '模型材料解析',
+    icon: 'el-icon-document-copy',
+    color: '#13A8A8',
+    desc: '阶段3通用材料解析能力：按场景规则识别 BOM、能源台账等材料，输出结构化实体、字段映射、异常与缺失项；不生成模型',
     modified: false,
     knowledgeBase: '—',
     updatedAt: '',
-    promptTemplate: '你是一位工艺建模专家。请解析用户上传的工艺物料平衡表，构建单元过程拓扑模型。\n\n要求：\n1. 识别各生命周期阶段的单元过程\n2. 梳理输入流（原材料/能源/资源）和输出流（产品/副产品/废弃物）\n3. 建立过程间的拓扑关系\n\n输出格式：JSON 格式的单元过程列表，包含 name、stage、inputs、outputs。'
+    promptTemplate: '你是碳核算模型材料解析专家。当前处于【阶段3·核算模型】的材料解析步骤。请按当前业务场景规则识别并归一化用户上传的建模材料，只输出结构化解析结果，不生成核算模型。'
+  },
+  {
+    id: 'model-construction',
+    promptScope: 'scenario',
+    name: '模型构建',
+    icon: 'el-icon-s-grid',
+    color: '#ED7B2F',
+    desc: '阶段3通用模型构建能力：接收材料解析结果或手动输入，结合标准与边界构建阶段、单元过程、输入输出流及层级关系',
+    modified: false,
+    knowledgeBase: '—',
+    updatedAt: '',
+    promptTemplate: '你是碳核算模型构建专家。当前处于【阶段3·核算模型】的模型构建步骤。请根据当前业务场景、已选标准、核算边界和材料解析结果，构建核算模型草稿。只输出模型结构，不生成排放因子，不执行排放计算。'
   },
   {
     id: 'data-collection',
@@ -50,11 +62,23 @@ export const DEFAULT_SKILLS = [
     name: '数据采集',
     icon: 'el-icon-s-data',
     color: '#722ED1',
-    desc: '多源并发采集活动数据，支持 ERP/数据库/文档解析，自动降级',
+    desc: '按模型流采集并归一化活动数据，输出可回填模型的结构化记录、来源和缺失项',
     modified: false,
     knowledgeBase: '—',
     updatedAt: '',
-    promptTemplate: '你是一位数据采集协调员。请根据模型数据清单 {{dataRequirements}}，制定数据采集计划。\n\n数据源优先级：\n1. ERP/PDM 系统（实时对接）\n2. 行业数据库（电池/材料库）\n3. 文档解析（EPD/台账）\n4. 用户手动上传（降级方案）\n\n输出采集任务列表，标注每个数据项的来源、状态和缺失项。'
+    promptTemplate: '你是碳核算活动数据采集专家。当前处于智能体自动执行阶段。\n\n请根据模型流 {{dataRequirements}}、任务上下文 {{taskContext}} 和可用材料 {{sourceFiles}}，为每个需要活动数据的输入流/输出流采集并归一化数据。\n\n【职责边界】\n- 只采集活动数据，不匹配排放因子，不计算排放量。\n- 优先使用企业实测、系统直连、台账和凭证；文档解析和估算仅作为降级来源。\n- 保留原始值与归一化值、原始单位与目标单位、来源文件和凭证引用。\n- 无法取得的数据不得臆造，必须标记为缺失并给出建议补充材料。\n\n【输出契约】\n只输出JSON：{"records":[{"stageKey":"","processCode":"","flowId":"","flowType":"input","name":"","rawValue":"","rawUnit":"","value":null,"unit":"","sourceType":"measured|ledger|document|estimate|missing","sourceRef":"","verified":false}],"missing":[{"stageKey":"","processCode":"","flowId":"","name":"","reason":"","suggestedSource":""}],"warnings":[],"errors":[]}'
+  },
+  {
+    id: 'factor-material-parsing',
+    promptScope: 'global',
+    name: '因子材料解析',
+    icon: 'el-icon-document-copy',
+    color: '#13A8A8',
+    desc: '解析企业上传的检测报告、化验单、供应商证明、绿电协议及因子清单，提取事实字段，输出候选因子记录与缺失项；不直接入库',
+    modified: false,
+    knowledgeBase: '企业因子库',
+    updatedAt: '',
+    promptTemplate: '你是企业排放因子材料解析专家。请解析用户上传的检测报告、化验单、供应商证明、绿电协议或因子清单，提取可核验的因子事实字段。\n\n【必须提取】\n- 因子名称、实测值、因子单位、活动数据单位\n- 检测机构、报告编号、检测日期、有效期\n- 适用边界、来源文件及页码或表格位置\n\n【禁止】\n- 不得编造数值、报告编号、检测机构或有效期\n- 无法确认的字段留空并标记待人工确认\n\n只输出JSON，包含 candidates、missing、warnings、errors。'
   },
   {
     id: 'factor-annotation',
@@ -74,23 +98,22 @@ export const DEFAULT_SKILLS = [
     name: '因子匹配',
     icon: 'el-icon-connection',
     color: '#E6A23C',
-    desc: '为活动数据匹配最优排放因子，按优先级排序，计算置信度',
+    desc: '为活动数据匹配最优排放因子，保留候选、排除理由、置信度、单位换算和审计留痕',
     modified: false,
     knowledgeBase: '排放因子库',
     updatedAt: '',
-    promptTemplate: '你是一位排放因子匹配专家。请为活动数据 {{activityData}} 匹配最优排放因子。\n\n匹配规则：\n1. 按优先级 {{factorPriority}} 依次检索因子库\n2. 优先选择地域匹配、时间有效、来源可靠的因子\n3. 计算每个匹配的置信度（0-100%）\n4. 低置信度（<70%）需标注并提示用户确认\n\n输出因子匹配清单，包含因子值、单位、来源、置信度。'
-  },
-  {
+    promptTemplate: '你是排放因子匹配专家。当前处于智能体自动执行阶段。\n\n请根据活动数据 {{activityData}}、已选标准 {{standardCode}}、核算边界 {{boundaryConfig}}、因子库优先级 {{factorPriority}} 和任务地域 {{region}}，为每条活动数据匹配最优排放因子。\n\n【执行顺序】\n1. 确定场景、标准、边界和气体口径；\n2. 同时读取企业因子库与已启用的排放因子库，形成候选池；\n3. 先按 activityId 精确召回，再按 tags 和名称模糊召回；\n4. 过滤单位、气体口径、地域、年份、技术路线、系统边界和有效期；\n5. 按企业实测 P-1 → 企业记忆 P0 → 权威来源池 → 技术/地域/时间代表性排序；\n6. 完成单位归一，输出候选、排除理由、置信度和 Evidence Trace。\n\n【职责边界】\n- 只匹配因子并完成量纲归一，不执行排放计算。\n- 企业实测因子必须有有效凭证并处于适用范围内，才能以 P-1 优先。\n- 技术路线、地域、时间有效性和气体口径必须与当前标准及边界一致。\n- 低置信度、存在争议或未命中的记录必须保留候选及排除理由。\n\n【输出契约】\n只输出JSON：{"matches":[{"stageKey":"","processCode":"","flowId":"","name":"","factorId":"","factorName":"","factorValue":"","factorUnit":"","sourcePool":"","dbName":"","geo":"","year":"","confidence":0,"unitConversion":{"rawInput":"","normalizedVal":0,"multiplier":1},"candidates":[{"factorId":"","name":"","excluded":false,"reason":""}],"decisionChain":"","antiManipulation":{"status":"PASS|WARNING","warning":null}}],"unmatched":[{"stageKey":"","processCode":"","flowId":"","name":"","reason":""}],"warnings":[],"errors":[]}'
+  },  {
     id: 'data-validation',
     promptScope: 'global',
     name: '数据校验',
     icon: 'el-icon-warning-outline',
     color: '#F5222D',
-    desc: '五维度评估数据质量（完整性/一致性/准确性/时效性/地理性），生成问题清单',
+    desc: '五维评估数据质量，输出可回填阶段6确认面板的结构化问题、建议值、严重等级和DQR评分',
     modified: false,
     knowledgeBase: '政策标准库',
     updatedAt: '',
-    promptTemplate: '你是一位数据质量评估专家。请对数据集 {{dataset}} 进行五维度质量评估。\n\n评估维度：\n1. 完整性（必填字段覆盖率）\n2. 一致性（数据逻辑自洽）\n3. 准确性（与基准值偏差）\n4. 时效性（数据年份有效性）\n5. 地理性（地域代表性）\n\n输出 DQR 评分（1-5分）和问题清单，每个问题标注严重等级（高/中/低）。'
+    promptTemplate: '你是碳核算数据质量评估专家。当前处于智能体自动执行阶段。\n\n请根据活动数据 {{activityData}}、因子匹配结果 {{factorMatches}}、已选标准 {{standardCode}} 和核算边界 {{boundaryConfig}}，执行完整性、一致性、准确性、时效性、地理性五维校验。\n\n【职责边界】\n- 校验项必须能定位到具体阶段、单元过程、输入输出流和字段。\n- 缺失数据不得臆造；建议值必须说明依据，没有依据时留空。\n- 区分阻断项、待补充项、待确认项和提示项。\n- 输出DQR评分和问题清单，结果需可直接回填阶段6确认面板。\n\n【输出契约】\n只输出JSON：{"dqr":{"score":0,"grade":"A|B|C|D|E","dimensions":{"completeness":0,"consistency":0,"accuracy":0,"timeliness":0,"geography":0}},"issues":[{"issueId":"","type":"completeness|consistency|accuracy|timeliness|geography","severity":"block|missing|pending|info","stageKey":"","stage":"","processCode":"","process":"","ioType":"input|output","flowId":"","ioName":"","field":"value|unit|factor|source","label":"","currentValue":"","unit":"","recommended":"","recommendNote":"","supplementHint":""}],"summary":{"block":0,"missing":0,"pending":0,"info":0},"warnings":[],"errors":[]}'
   },
   {
     id: 'calculation-orchestration',
@@ -126,7 +149,7 @@ export const DEFAULT_SKILLS = [
     modified: false,
     knowledgeBase: '—',
     updatedAt: '',
-    promptTemplate: '你是一位碳足迹报告撰写专家。请根据核算结果 {{calculationResult}}，按标准 {{standardCode}} 模板生成合规报告。\n\n报告结构：\n1. 封面（产品信息/核算周期/总量）\n2. 执行摘要\n3. 方法学说明\n4. 数据清单与计算结果\n5. 数据质量评估\n6. 不确定性分析（如有）\n7. 减排建议\n8. 附录\n\n输出 Word 文档结构 + 四类图表（占比饼图/排放柱状图/不确定度分布/敏感度热力图）。'
+    promptTemplate: '你是一位碳足迹报告撰写专家。当前处于智能体自动执行阶段。\n\n请根据核算结果 {{calculationResult}}、分析结果 {{analysisResult}}、已选标准 {{standardCode}}、核算边界 {{boundaryConfig}} 和报告模板 {{reportTemplate}}，生成合规碳足迹报告。\n\n【职责边界】\n- 报告中的排放量、占比、置信区间和敏感度系数必须来自本次计算与分析批次，不得编造。\n- 缺少依据的结论应明确标注，不得伪造审计结论或第三方核查结果。\n- 报告结构必须符合当前标准及企业模板。\n\n【输出契约】\n只输出JSON：{"title":"","product":"","model":"","standardCode":"","calculationRunId":"","analysisRunId":"","summary":"","sections":[{"id":"","title":"","content":""}],"charts":[{"type":"contribution|stage-bar|uncertainty|sensitivity","title":"","data":[]}],"warnings":[],"errors":[]}'
   }
 ]
 
@@ -135,12 +158,14 @@ export const DEFAULT_SKILLS = [
  * @param {string} skillId Skill id
  */
 export function getSkillConfigById(skillId) {
+  // 兼容旧缓存/旧调用：原“工艺建模”拆分为材料解析与模型构建两个阶段3能力。
+  const normalizedId = skillId === 'process-modeling' ? 'model-construction' : skillId
   try {
     const saved = JSON.parse(localStorage.getItem('carbon-skill-templates') || '[]')
-    const item = saved.find(s => s && s.id === skillId)
+    const item = saved.find(s => s && s.id === normalizedId)
     if (item) return item
   } catch (e) { /* ignore */ }
-  return DEFAULT_SKILLS.find(s => s.id === skillId)
+  return DEFAULT_SKILLS.find(s => s.id === normalizedId)
 }
 
 /**

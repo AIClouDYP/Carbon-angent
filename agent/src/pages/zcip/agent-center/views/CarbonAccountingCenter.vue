@@ -106,7 +106,8 @@
 import AgentAppLayout from './components/AgentAppLayout.vue'
 import CarbonRightPanel from './components/CarbonRightPanel.vue'
 import OnboardingGuide from '../components/OnboardingGuide.vue'
-import { loadCfpProducts } from '@/utils/productStore'
+import { listAccountingTasks, createAccountingTask, deleteAccountingTask } from '@/api/accounting'
+import { chatWithAi } from '@/api/ai'
 
 export default {
   name: 'CarbonAccountingCenter',
@@ -228,7 +229,7 @@ export default {
     window.removeEventListener('cfp-products-changed', this._onProductsChanged)
     window.removeEventListener('cfp-tasks-changed', this._onTasksChanged)
   },
-  mounted() {
+  async mounted() {
     // 从企业产品库统一存取（cfp_products_v4，与 EnterpriseProductLibrary 同源）
     try {
       this.enterpriseProducts = loadCfpProducts()
@@ -247,8 +248,8 @@ export default {
     }
     window.addEventListener('cfp-products-changed', this._onProductsChanged)
 
-    // 从 cfp_task_list 加载真实核算任务（与任务详情页 agentChatMixin 同源）
-    this.loadCfpTasks()
+    // 后端为主数据源，localStorage 仅作兼容缓存
+    await this.loadCfpTasks()
     // 任务详情页任务增删改后实时刷新
     this._onTasksChanged = () => { this.loadCfpTasks() }
     window.addEventListener('cfp-tasks-changed', this._onTasksChanged)
@@ -263,10 +264,16 @@ export default {
     this.pushWelcomeMessage()
   },
   methods: {
-    // ===== 任务列表：读 cfp_task_list 并映射为卡片字段 =====
-    loadCfpTasks() {
-      var raw = []
-      try { raw = JSON.parse(localStorage.getItem('cfp_task_list') || '[]') } catch (e) { raw = [] }
+    // ===== 任务列表：优先读取后端，localStorage 仅作离线缓存 =====
+    async loadCfpTasks() {
+      let raw = []
+      try {
+        const res = await listAccountingTasks({ scenarioCode: 'PCF' })
+        raw = res.data || []
+        localStorage.setItem('cfp_task_list', JSON.stringify(raw))
+      } catch (e) {
+        try { raw = JSON.parse(localStorage.getItem('cfp_task_list') || '[]') } catch (e2) { raw = [] }
+      }
       if (!Array.isArray(raw)) raw = []
       // 无快照的自动生成任务一律视为脏数据（旧 bug 每次挂载 unshift 的副本，产品名可能是任意 query 值）
       var isStaleShell = function(t) {
@@ -285,10 +292,12 @@ export default {
       var seen = {}
       var clean = raw.filter(function(t) {
         if (!t || !t.id) { removed++; return false }
+        // 历史预置任务已废弃，刷新后不得重新出现在工作台
+        if (t.id === 'task-wind-preset' || t.id === 'task-ice-a160-preset') { removed++; return false }
         if (seen[t.id]) { removed++; return false }
         seen[t.id] = true
         // 剔除旧 bug 产生、从未保存过进度且不是示例任务/真实产品的空壳任务
-        if (t.id !== 'task-wind-preset' && t.id !== 'task-ice-a160-preset' && isStaleShell(t) && !productNames[t.productName]) {
+        if (isStaleShell(t) && !productNames[t.productName]) {
           removed++
           return false
         }
@@ -296,7 +305,6 @@ export default {
       })
       // 一次性清理：同一产品只保留「有快照且在推进」的最新一条，其余视为历史副本；
       // 预置示例任务/无重名冲突的任务不参与合并
-      var presetIds = { 'task-wind-preset': true, 'task-ice-a160-preset': true }
       var nameCount = {}
       clean.forEach(function(t) { var k = t.productName || ''; nameCount[k] = (nameCount[k] || 0) + 1 })
       var byProduct = {}
@@ -305,7 +313,7 @@ export default {
         var snap = t.stageSnapshot || {}
         var key = t.productName || ''
         // 只在同产品名出现多条时才做合并收口，避免把唯一的真实任务误删
-        if (presetIds[t.id] || nameCount[key] < 2) { finalList.push(t); return }
+        if (nameCount[key] < 2) { finalList.push(t); return }
         var stepIdx = typeof snap.currentStepIndex === 'number' ? snap.currentStepIndex : (t.currentStepIndex || 0)
         var snapshotMsgCount = (snap.messages && snap.messages.length) || 0
         var weight = stepIdx * 1000 + Math.min(snapshotMsgCount, 999)
@@ -354,7 +362,7 @@ export default {
         confirmButtonText: '删除',
         cancelButtonText: '取消',
         type: 'warning'
-      }).then(function() {
+      }).then(async function() {
         try {
           var raw = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
           if (Array.isArray(raw)) {
@@ -362,7 +370,8 @@ export default {
             localStorage.setItem('cfp_task_list', JSON.stringify(next))
           }
         } catch (e) { /* ignore */ }
-        self.loadCfpTasks()
+        try { await deleteAccountingTask(task.id) } catch (e) { /* ignore */ }
+        await self.loadCfpTasks()
         self.$message.success('任务已删除')
       }).catch(function() { /* 取消 */ })
     },
@@ -375,9 +384,21 @@ export default {
         }, 800)
         return
       }
-      setTimeout(() => {
-        this.messages.push({ role: 'agent', text: this.reply(text), time: '刚刚', type: 'text' })
-      }, 500)
+      const ruleReply = this.reply(text)
+      if (ruleReply) {
+        this.messages.push({ role: 'agent', text: ruleReply, time: '刚刚', type: 'text' })
+        return
+      }
+      chatWithAi({
+        agentName: '小易',
+        scenario: '产品碳足迹核算',
+        stageName: '核算工作台',
+        content: text
+      }).then(ai => {
+        this.messages.push({ role: 'agent', text: ai.content || '暂未生成有效回复。', time: '刚刚', type: 'text' })
+      }).catch(() => {
+        this.messages.push({ role: 'agent', text: '智能体服务暂不可用，请稍后重试。', time: '刚刚', type: 'text' })
+      })
     },
     reply(input) {
       if (input.includes('进度') || input.includes('状态')) return '当前共有 ' + this.tasks.length + ' 个核算任务，其中 ' + this.tasks.filter(t => t.status === '运行中').length + ' 个运行中，' + this.tasks.filter(t => t.status === '已完成').length + ' 个已完成。点击右侧"任务列表"可查看详情。'
@@ -385,7 +406,7 @@ export default {
         const expts = this.tasks.filter(t => t.status === '异常')
         return expts.length ? ('发现' + expts.length + '个异常任务：' + expts.map(t => t.name + '（' + t.taskId + '）').join('、') + '。点击右侧该任务进行查看和处理。') : '当前无异常任务，全部任务运行正常。'
       }
-      return '我理解您的问题。输入「新建任务」可调出创建任务表单，创建后进入任务详情页开始九阶段核算流程，或点击右侧面板切换查看。'
+      return ''
     },
     goToProductLibrary() {
       if (this.$router) this.$router.push('/agent-center/apps/enterprise-product-library')
@@ -403,35 +424,33 @@ export default {
       this.messages.push({ role: 'agent', text: '', time: '刚刚', type: 'form' })
       this.newTask = { name: '', productId: '', product: '', standard: 'ISO 14067', sopId: null }
     },
-    cancelCreate() {
-      const lastFormIdx = this.messages.findIndex((m, i) => i >= this.messages.length - 2 && m.type === 'form')
-      if (lastFormIdx !== -1) {
-        const guideIdx = lastFormIdx - 1
-        this.messages.splice(guideIdx >= 0 ? guideIdx : lastFormIdx, guideIdx >= 0 ? 2 : 1)
-      }
-    },
-    submitCreate() {
+    async submitCreate() {
       if (!this.newTask.name || !this.newTask.productId) {
         this.$message.warning('请选择核算产品并填写任务名称')
         return
       }
-      // 同步写入 cfp_task_list（与任务详情页 agentChatMixin 同源，卡片可持久化/可删除）
       var cfpTaskId = 'task-' + Date.now()
+      const rawTask = {
+        id: cfpTaskId,
+        productName: this.newTask.name,
+        standard: this.newTask.standard,
+        sopId: this.newTask.sopId || null,
+        currentStepIndex: 0,
+        createdAt: new Date().toLocaleString('zh-CN'),
+        updatedAt: new Date().toLocaleString('zh-CN'),
+        status: 'in-progress',
+        scenarioCode: 'PCF'
+      }
       try {
+        await createAccountingTask(rawTask)
         var rawTasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
         if (!Array.isArray(rawTasks)) rawTasks = []
-        rawTasks.unshift({
-          id: cfpTaskId,
-          productName: this.newTask.name,
-          standard: this.newTask.standard,
-          sopId: this.newTask.sopId || null,
-          currentStepIndex: 0,
-          createdAt: new Date().toLocaleString('zh-CN'),
-          updatedAt: new Date().toLocaleString('zh-CN'),
-          status: 'in-progress'
-        })
+        rawTasks.unshift(rawTask)
         localStorage.setItem('cfp_task_list', JSON.stringify(rawTasks))
-      } catch (e) { /* ignore */ }
+      } catch (e) {
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       const task = {
         id: cfpTaskId,
         name: this.newTask.name,
@@ -452,7 +471,7 @@ export default {
       }
       if (this.newTask.sopId) {
         this.writeSopInheritance()
-        this.messages.push({ role: 'agent', text: '已创建核算任务"' + task.name + '"，产品：' + task.product + '，标准：' + this.newTask.standard + '（已关联SOP，将自动继承模型配置）。正在进入九阶段核算流程...', time: '刚刚', type: 'text' })
+        this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '，标准：' + this.newTask.standard + '（已关联SOP，将自动继承模型配置）。正在进入九阶段核算流程...', time: '刚刚', type: 'text' })
         this.rightPanel = 'tasks'
         var self = this
         setTimeout(function() {
@@ -460,7 +479,7 @@ export default {
           self.newTask = { name: '', productId: '', product: '', standard: 'ISO 14067', sopId: null }
         }, 800)
       } else {
-        this.messages.push({ role: 'agent', text: '已创建核算任务"' + task.name + '"，产品：' + task.product + '，标准：' + this.newTask.standard + '。请在右侧点击进入九阶段核算流程。', time: '刚刚', type: 'text' })
+        this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '，标准：' + this.newTask.standard + '。请在右侧点击进入九阶段核算流程。', time: '刚刚', type: 'text' })
         this.rightPanel = 'tasks'
         this.newTask = { name: '', productId: '', product: '', standard: 'ISO 14067', sopId: null }
         this.$message.success('任务创建成功')
@@ -541,27 +560,33 @@ export default {
         }))
       } catch (e) { /* ignore */ }
     },
-    quickCalcWithSOP(product) {
+    async quickCalcWithSOP(product) {
       // 产品卡片「开始核算」无条件创建核算任务；SOP只决定是否继承模型。
       var sopId = product.sopIds && product.sopIds.length > 0 ? product.sopIds[0] : null
       var sop = sopId ? this.productSOPs.find(function(s) { return s.id === sopId }) : null
       var taskName = product.name + '碳足迹核算'
       var cfpTaskId = 'task-' + Date.now()
+      const rawTask = {
+        id: cfpTaskId,
+        productName: taskName,
+        standard: product.standard || 'ISO 14067',
+        sopId: sopId,
+        currentStepIndex: 0,
+        createdAt: new Date().toLocaleString('zh-CN'),
+        updatedAt: new Date().toLocaleString('zh-CN'),
+        status: 'in-progress',
+        scenarioCode: 'PCF'
+      }
       try {
+        await createAccountingTask(rawTask)
         var rawTasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
         if (!Array.isArray(rawTasks)) rawTasks = []
-        rawTasks.unshift({
-          id: cfpTaskId,
-          productName: taskName,
-          standard: product.standard || 'ISO 14067',
-          sopId: sopId,
-          currentStepIndex: 0,
-          createdAt: new Date().toLocaleString('zh-CN'),
-          updatedAt: new Date().toLocaleString('zh-CN'),
-          status: 'in-progress'
-        })
+        rawTasks.unshift(rawTask)
         localStorage.setItem('cfp_task_list', JSON.stringify(rawTasks))
-      } catch (e) { /* ignore */ }
+      } catch (e) {
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       if (sop) {
         try {
           var savedTasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')

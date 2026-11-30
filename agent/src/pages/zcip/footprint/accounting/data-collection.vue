@@ -207,30 +207,16 @@
 </template>
 
 <script>
-import { mockEmissionCategories } from './mock/data'
+
 
 export default {
   name: 'DataCollection',
   data() {
-    // 初始化表单数据结构
     const formData = {}
-    for (const cat of mockEmissionCategories) {
-      for (const src of cat.children) {
-        formData[src.id] = {
-          value: null,
-          unit: src.unit,
-          dataSourceType: src.dataSource && src.dataSource.includes('电表') ? 'iot_auto' :
-                         src.dataSource && src.dataSource.includes('发票') ? 'manual' :
-                         src.dataSource && src.dataSource.includes('供应商') ? 'supplier' : 'manual',
-          attachments: [],
-          notes: ''
-        }
-      }
-    }
 
     return {
       taskInfo: { productName: '新能源汽车 EV700' },
-      categories: mockEmissionCategories,
+      categories: [],
       formData,
       showImportDialog: false,
       importStep: 2,

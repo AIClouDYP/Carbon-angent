@@ -239,14 +239,14 @@
 </template>
 
 <script>
-import { mockEmissionCategories } from './mock/data'
+
 
 export default {
   name: 'PefEmissionDetail',
   data() {
     return {
       viewMode: 'table',
-      categories: mockEmissionCategories,
+      categories: [],
       detailVisible: false,
       currentSource: null
     }

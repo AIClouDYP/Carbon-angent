@@ -1,4 +1,7 @@
 import * as echarts from 'echarts'
+import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
+import { chatWithAi } from '@/api/ai'
+import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 
 export default {
   methods: {
@@ -272,6 +275,7 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'PEF', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
@@ -324,6 +328,7 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'PEF', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
@@ -352,6 +357,7 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'PEF', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
@@ -647,9 +653,8 @@ export default {
       this.scrollToBottom()
       this.isTyping = true
 
-      setTimeout(() => {
+      this.resolveChatResponse(text).then(response => {
         this.isTyping = false
-        const response = this.generateAIResponse(text)
         if (!response) {
           this.saveStageSnapshot()
           return
@@ -698,7 +703,27 @@ export default {
           this.scrollToBottom()
           this.saveStageSnapshot()
         }
-      }, 1000)
+      }).catch(() => {
+        this.isTyping = false
+        this.saveStageSnapshot()
+      })
+    },
+    async resolveChatResponse(text) {
+      const response = this.generateAIResponse(text)
+      if (response) return response
+      try {
+        const ai = await chatWithAi({
+          agentName: 'PEF产品环境足迹核算智能体',
+          scenario: 'PEF产品环境足迹核算',
+          stageName: (this.stageName || ('阶段' + (this.currentStepIndex + 1))),
+          content: text
+        })
+        const content = String(ai.content || '').trim()
+        if (!content) return null
+        return { content: content, suggestions: [] }
+      } catch (e) {
+        return null
+      }
     },
     generateAIResponse(input) {
       const lower = input.toLowerCase()
@@ -1171,51 +1196,61 @@ export default {
       link.click()
       URL.revokeObjectURL(link.href)
     },
-    handleSupplementFile(file) {
+    async handleSupplementFile(file) {
       if (!file || !file.name) return
-      // 添加到文件列表
-      this.supplementFiles.push({ name: file.name, raw: file.raw, parsed: false })
-      // 模拟解析文件并自动填充缺失数据
+      const raw = file.raw || file
+      const fItem = { name: raw.name, raw, parsed: false, reviewStatus: 'pending' }
+      this.supplementFiles.push(fItem)
+      if (!isExcelFile(raw)) {
+        this.messages.push({
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          content: '**【材料已登记】** 「' + raw.name + '」\n未执行 OCR，也未自动写入任何数值。请人工审核原始材料后，在右侧逐项填报或确认。',
+          timestamp: new Date().toLocaleTimeString('zh-CN')
+        })
+        this.$message.info('已登记材料，请人工审核后填报')
+        this.saveStageSnapshot()
+        this.scrollToBottom()
+        return
+      }
       this.isTyping = true
       this.messages.push({
         id: 'MSG-' + Date.now(),
         role: 'assistant',
-        content: `**【数据补充】** 正在解析上传文件「${file.name}」...\n提取活动数据中，请稍候。`,
+        content: '**【数据补充】** 正在读取 Excel「' + raw.name + '」...',
         timestamp: new Date().toLocaleTimeString('zh-CN')
       })
       this.scrollToBottom()
-      setTimeout(() => {
-        this.isTyping = false
-        // 标记文件已解析
-        const fItem = this.supplementFiles.find(f => f.name === file.name)
-        if (fItem) fItem.parsed = true
-        // 模拟：根据文件类型自动填充缺失项
-        const filled = []
-        this.validationItems.forEach(item => {
-          if (item.status === 'missing' && !item.value) {
-            if (item.id === 'val-1') { item.value = '30'; filled.push(`铜(线束) 30 kg`) }
-            else if (item.id === 'val-2') { item.value = '850'; filled.push(`天然气 850 Nm³（确认仅计使用侧）`) }
-          }
+      try {
+        const table = await readExcelTable(raw)
+        fItem.parsed = true
+        fItem.table = table
+        fItem.reviewStatus = 'pending'
+        const sampleText = (table.samples || []).slice(0, 3).map(sample =>
+          '• 第 ' + sample.rowNumber + ' 行：' + sample.values.filter(Boolean).slice(0, 8).join(' | ')
+        ).join('\n')
+        this.messages.push({
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          content: '**【Excel 读取完成】** 「' + raw.name + '」\n' + formatExcelSummary(table) +
+            '\n表头行：第 ' + table.headerRowNumber + ' 行\n' +
+            (sampleText ? '\n样例行：\n' + sampleText + '\n' : '') +
+            '\n已读取实际表格统计，未自动写入固定数值。请在右侧逐项核对并确认。',
+          timestamp: new Date().toLocaleTimeString('zh-CN')
         })
-        if (filled.length > 0) {
-          this.messages.push({
-            id: 'MSG-' + Date.now(),
-            role: 'assistant',
-            content: `**【文件解析完成】** 「${file.name}」已成功解析，提取到以下补充数据：\n${filled.map(f => '• ' + f).join('\n')}\n\n已自动填入对应缺失项，请在校验列表中确认后提交。`,
-            timestamp: new Date().toLocaleTimeString('zh-CN'),
-            suggestions: ['全部确认提交', '暂不处理，直接计算']
-          })
-        } else {
-          this.messages.push({
-            id: 'MSG-' + Date.now(),
-            role: 'assistant',
-            content: `**【文件解析完成】** 「${file.name}」已解析，未发现与当前缺失项直接匹配的数据。您仍可在校验列表中手动填报。`,
-            timestamp: new Date().toLocaleTimeString('zh-CN')
-          })
-        }
+      } catch (error) {
+        fItem.reviewStatus = 'error'
+        this.messages.push({
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          content: '**【Excel 读取失败】** 「' + raw.name + '」\n' + (error.message || '文件格式不支持') + '\n请检查文件后重新上传，或手工填报。',
+          timestamp: new Date().toLocaleTimeString('zh-CN')
+        })
+      } finally {
+        this.isTyping = false
         this.scrollToBottom()
         this.saveStageSnapshot()
-      }, 1500)
+      }
     },
     // 采纳智能体推荐值：一键填入推荐值并按当前流程提交确认
     adoptRecommended(item) {

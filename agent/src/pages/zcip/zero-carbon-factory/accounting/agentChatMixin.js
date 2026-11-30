@@ -4,6 +4,8 @@
  * 负责：消息处理、指令响应、多轮对话、自动回复
  */
 
+import { chatWithAi } from '@/api/ai'
+
 export default {
   data() {
     return {
@@ -39,8 +41,23 @@ export default {
       setTimeout(function() {
         self.isTyping = false
         const reply = self.processInput(text)
-        self.tlMessages.push({ role: 'agent', text: reply, time: '刚刚' })
-        self.$nextTick(self.scrollTlToBottom)
+        if (reply) {
+          self.tlMessages.push({ role: 'agent', text: reply, time: '刚刚' })
+          self.$nextTick(self.scrollTlToBottom)
+          return
+        }
+        chatWithAi({
+          agentName: '小易',
+          scenario: '零碳工厂辅助申报',
+          stageName: '任务列表',
+          content: text
+        }).then(ai => {
+          self.tlMessages.push({ role: 'agent', text: ai.content || '暂未生成有效回复。', time: '刚刚' })
+          self.$nextTick(self.scrollTlToBottom)
+        }).catch(() => {
+          self.tlMessages.push({ role: 'agent', text: '智能体服务暂不可用，请稍后重试。', time: '刚刚' })
+          self.$nextTick(self.scrollTlToBottom)
+        })
       }, 600)
     },
 
@@ -79,10 +96,23 @@ export default {
         const reply = self.processActiveInput(text)
         if (reply) {
           self.messages.push({ id: Date.now() + 1, role: 'assistant', content: reply, timestamp: '刚刚', suggestions: self.getReplySuggestions() })
+          self.$nextTick(self.scrollToBottom)
+          self.updateTaskProgress()
+          return
         }
-        self.$nextTick(self.scrollToBottom)
-        // 同步对话记录到当前任务
-        self.updateTaskProgress()
+        chatWithAi({
+          agentName: '小易',
+          scenario: '零碳工厂辅助申报',
+          stageName: (self.phases && self.phases[self.currentStepIndex] ? self.phases[self.currentStepIndex].name : '当前阶段'),
+          content: text
+        }).then(ai => {
+          self.messages.push({ id: Date.now() + 1, role: 'assistant', content: ai.content || '暂未生成有效回复。', timestamp: '刚刚', suggestions: self.getReplySuggestions() })
+          self.$nextTick(self.scrollToBottom)
+          self.updateTaskProgress()
+        }).catch(() => {
+          self.messages.push({ id: Date.now() + 1, role: 'assistant', content: '智能体服务暂不可用，请稍后重试。', timestamp: '刚刚' })
+          self.$nextTick(self.scrollToBottom)
+        })
       }, 800)
     },
 
@@ -159,7 +189,7 @@ export default {
       if (input.includes('溯源') || input.includes('来源')) {
         return this.getTraceabilityInfo()
       }
-      return '我理解您的问题。您可以输入"开始申报"启动零碳工厂辅助申报流程，输入"历史记录"查看历史项目，输入"指标分类"了解指标分类体系。'
+      return ''
     },
 
     processActiveInput(input) {
@@ -253,7 +283,7 @@ export default {
         this.resetSession()
         return '<strong>已重新申报</strong><br/><br/>任务已重置，对话与进度恢复至阶段1，可重新开始零碳工厂申报流程。'
       }
-      return '我理解您的问题。输入"下一步"推进流程，输入"查看进度"查看当前状态，输入"指标分类"了解指标体系。'
+      return ''
     },
 
     // ===== 信息卡片 =====

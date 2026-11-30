@@ -235,19 +235,15 @@ export default {
     },
     handleSizeChange(val) { this.pageSize = val; this.currentPage = 1 },
     handlePageChange(val) { this.currentPage = val },
-    loadReports() {
+    async loadReports() {
       this.loading = true
-      // 优先从 localStorage 加载，否则初始化 mock 数据
       try {
-        const stored = localStorage.getItem('org_carbon_reports_v2')
-        if (stored) {
-          this.reports = JSON.parse(stored)
-          this.loading = false
-          return
-        }
-      } catch (e) { /* ignore */ }
-      this.reports = this.mockReports()
-      this.persist()
+        const res = await listReportArchives()
+        this.reports = res.data || []
+      } catch (e) {
+        this.reports = []
+        this.$message.error('报告档案加载失败：' + (e.message || '请检查后端服务'))
+      }
       this.loading = false
     },
     persist() {
@@ -255,225 +251,14 @@ export default {
         localStorage.setItem('org_carbon_reports_v2', JSON.stringify(this.reports))
       } catch (e) { /* ignore */ }
     },
-    mockReports() {
-      return [
-        {
-          id: 1, reportNo: 'ECR-2026-001',
-          name: '动力电池_2026Q1_碳足迹报告',
-          type: 'product-footprint', typeLabel: '产品碳足迹报告',
-          subject: '三元锂电池 EV700',
-          standard: 'ISO 14067:2018', period: '2026-Q1',
-          totalEmission: '482.50', emissionUnit: 'kgCO₂e/辆',
-          status: '已完成',
-          sourceAgent: '产品碳足迹核算智能体',
-          createdAt: '2026-07-12 10:24',
-          summary: '本报告基于LCA九阶段对三元锂电池进行全生命周期碳足迹核算，结果显示功能单位碳足迹482.5 kgCO₂e，电力消耗占63%为最大热点，建议从绿电替代+电池回收两条路径减排。'
-        },
-        {
-          id: 2, reportNo: 'ECR-2026-002',
-          name: '光伏组件_单晶硅_年度碳足迹',
-          type: 'product-footprint', typeLabel: '产品碳足迹报告',
-          subject: '单晶硅光伏组件 580W',
-          standard: 'GB/T 24040-24044', period: '2025',
-          totalEmission: '1280.30', emissionUnit: 'kgCO₂e/块',
-          status: '已完成',
-          sourceAgent: '产品碳足迹核算智能体',
-          createdAt: '2026-06-28 14:50',
-          summary: '单晶硅光伏组件全生命周期碳足迹核算，覆盖硅料-硅片-电池-组件四大工艺阶段，硅料环节排放占72%。'
-        },
-        {
-          id: 3, reportNo: 'ECR-2026-003',
-          name: '海尔新能源_2025年度组织碳排放报告',
-          type: 'org-ghg', typeLabel: '组织碳排放报告',
-          subject: '青岛海尔光伏能源科技有限公司',
-          standard: 'ISO 14064-1:2018', period: '2025',
-          totalEmission: '12,856.40', emissionUnit: 'tCO₂e',
-          status: '已完成',
-          sourceAgent: '组织碳核算',
-          createdAt: '2026-06-20 09:15',
-          summary: '基于ISO 14064-1标准核算企业2025年度温室气体排放，Scope 1 直接排放 4,210 tCO₂e，Scope 2 外购电力 5,632 tCO₂e，Scope 3 价值链 3,014 tCO₂e。'
-        },
-        {
-          id: 4, reportNo: 'ECR-2026-004',
-          name: '供应链_2026Q1_碳披露',
-          type: 'supply-chain', typeLabel: '供应链碳披露报告',
-          subject: '一级供应商+物流运输',
-          standard: 'GHG Protocol Scope 3', period: '2026-Q1',
-          totalEmission: '3,420.80', emissionUnit: 'tCO₂e',
-          status: '已完成',
-          sourceAgent: '智慧报告智能体',
-          createdAt: '2026-06-15 11:30',
-          summary: '基于GHG Protocol Scope 3标准对一级供应商、运输物流两个类别的碳排放进行核算与披露。'
-        },
-        {
-          id: 5, reportNo: 'ECR-2026-005',
-          name: '换电设备_碳标签',
-          type: 'carbon-label', typeLabel: '产品碳标签报告',
-          subject: '玖行换电设备 CG-300',
-          standard: 'ISO 14067:2018', period: '2025',
-          totalEmission: '685.20', emissionUnit: 'kgCO₂e/台',
-          status: '已驳回',
-          sourceAgent: '产品碳足迹核算智能体',
-          createdAt: '2026-05-30 16:08',
-          summary: '换电设备碳标签申请报告，第三方核验反馈：缺少原材料溯源证据，待补充后重新提交。'
-        },
-        {
-          id: 7, reportNo: 'ECR-2026-007',
-          name: '电力电缆_XLPE_2025行业对标',
-          type: 'industry-benchmark', typeLabel: '行业对标分析报告',
-          subject: 'XLPE电力电缆',
-          standard: 'ISO 14067:2018', period: '2025',
-          totalEmission: '32.50', emissionUnit: 'kgCO₂e/m',
-          status: '待审核',
-          sourceAgent: '组织碳核算',
-          createdAt: '2026-07-08 17:42',
-          summary: '对标行业基准（35±3 kgCO₂e/m），本企业XLPE电缆碳足迹处于行业中位水平。'
-        },
-        {
-          id: 8, reportNo: 'ECR-2026-008',
-          name: 'EPD_单晶硅光伏组件_第三方声明',
-          type: 'epd', typeLabel: 'EPD环境产品声明',
-          subject: '单晶硅光伏组件 580W',
-          standard: 'ISO 14025', period: '2025',
-          totalEmission: '1,280.30', emissionUnit: 'kgCO₂e/块',
-          status: '已完成',
-          sourceAgent: '产品碳足迹核算智能体',
-          createdAt: '2026-04-12 13:20',
-          summary: '基于ISO 14025 EPD标准生成的产品环境声明，已通过第三方PCR注册和验证。'
-        },
-        {
-          id: 9, reportNo: 'ECR-2026-009',
-          name: '海尔新能源_2025年度第三方核查报告',
-          type: 'verification', typeLabel: '第三方核查报告',
-          subject: '青岛海尔光伏能源科技有限公司',
-          standard: 'ISO 14064-3:2019', period: '2025',
-          totalEmission: '—', emissionUnit: '—',
-          status: '已完成',
-          sourceAgent: '智慧报告智能体',
-          createdAt: '2026-07-01 15:30',
-          summary: '第三方核查机构对企业2025年度温室气体排放报告进行核查，核查结论为"合理保证"，数据质量评级为A类。'
-        },
-        {
-          id: 10, reportNo: 'ECR-2026-010',
-          name: '海尔新能源_2024年度组织碳排放报告',
-          type: 'org-ghg', typeLabel: '组织碳排放报告',
-          subject: '青岛海尔光伏能源科技有限公司',
-          standard: 'ISO 14064-1:2018', period: '2024',
-          totalEmission: '14,230.60', emissionUnit: 'tCO₂e',
-          status: '已完成',
-          sourceAgent: '组织碳核算',
-          createdAt: '2025-06-18 09:15',
-          summary: '2024年度组织温室气体排放核算，Scope 1 4,580 tCO₂e，Scope 2 6,210 tCO₂e，Scope 3 3,440 tCO₂e。同比2023年下降8.3%。'
-        },
-        {
-          id: 11, reportNo: 'ECR-2026-011',
-          name: '海尔新能源_2025年Q1组织碳排放快报',
-          type: 'org-ghg', typeLabel: '组织碳排放报告',
-          subject: '青岛海尔光伏能源科技有限公司',
-          standard: 'GB/T 32150', period: '2025-Q1',
-          totalEmission: '3,120.50', emissionUnit: 'tCO₂e',
-          status: '已完成',
-          sourceAgent: '组织碳核算',
-          createdAt: '2025-04-10 14:20',
-          summary: '2025年一季度组织碳排放快报，用于内部碳管理决策参考，未经第三方核查。'
-        },
-        {
-          id: 12, reportNo: 'ECR-2026-012',
-          name: '海尔新能源_2026年Q1组织碳排放快报',
-          type: 'org-ghg', typeLabel: '组织碳排放报告',
-          subject: '青岛海尔光伏能源科技有限公司',
-          standard: 'GB/T 32150', period: '2026-Q1',
-          totalEmission: '2,890.30', emissionUnit: 'tCO₂e',
-          status: '待审核',
-          sourceAgent: '组织碳核算',
-          createdAt: '2026-07-05 14:20',
-          summary: '2026年一季度碳排放快报，同比下降7.4%，绿电采购占比提升至42%为主要减排因素。'
-        },
-        {
-          id: 13, reportNo: 'ECR-2026-013',
-          name: '华南低碳产业园_2025年度园区碳排放自评报告',
-          type: 'org-ghg', typeLabel: '组织碳排放报告',
-          subject: '华南低碳产业园',
-          standard: '零碳园区指标体系', period: '2025',
-          totalEmission: '28,560.00', emissionUnit: 'tCO₂e',
-          status: '已完成',
-          sourceAgent: '园区碳核算智能体',
-          createdAt: '2026-06-25 10:00',
-          summary: '园区2025年度碳排放自评，覆盖12家入驻企业，碳排放强度0.52 tCO₂/万元GDP，达到零碳园区三星级标准。'
-        },
-        {
-          id: 14, reportNo: 'ECR-2026-014',
-          name: '华南低碳产业园_零碳路径分析报告',
-          type: 'org-ghg', typeLabel: '组织碳排放报告',
-          subject: '华南低碳产业园',
-          standard: '零碳园区指标体系', period: '2025',
-          totalEmission: '—', emissionUnit: '—',
-          status: '已完成',
-          sourceAgent: '园区碳核算智能体',
-          createdAt: '2026-06-26 16:30',
-          summary: '基于2025年排放基线，模拟3条零碳路径：绿电替代(减排45%)+光伏自发自用(减排18%)+碳汇抵消(剩余37%)，预计2030年实现零碳。'
-        },
-        {
-          id: 15, reportNo: 'ECR-2026-015',
-          name: '北京碳市场_2025年度碳排放履约报告',
-          type: 'org-ghg', typeLabel: '组织碳排放报告',
-          subject: '青岛海尔光伏能源科技有限公司',
-          standard: '北京市企业CO₂核算和报告指南', period: '2025',
-          totalEmission: '12,856.40', emissionUnit: 'tCO₂',
-          status: '已完成',
-          sourceAgent: '北京碳市场智能体',
-          createdAt: '2026-07-02 11:00',
-          summary: '北京市重点排放单位2025年度碳排放核算与配额履约报告。配额量13,200 tCO₂，实际排放12,856 tCO₂，配额盈余344 tCO₂。'
-        },
-        {
-          id: 16, reportNo: 'ECR-2026-016',
-          name: '海尔新能源_2025年度ESG可持续发展报告',
-          type: 'esg', typeLabel: 'ESG可持续发展报告',
-          subject: '青岛海尔光伏能源科技有限公司',
-          standard: 'GRI Standards + SASB', period: '2025',
-          totalEmission: '12,856.40', emissionUnit: 'tCO₂e',
-          status: '已完成',
-          sourceAgent: '智慧报告智能体',
-          createdAt: '2026-06-30 17:45',
-          summary: '2025年度ESG报告，E(环境)维度覆盖碳排放、能源管理、废弃物、水资源；S(社会)维度覆盖员工权益、供应链管理；G(治理)维度覆盖碳治理架构。'
-        },
-        {
-          id: 17, reportNo: 'ECR-2026-017',
-          name: '北京碳市场_2024年度碳排放履约报告',
-          type: 'org-ghg', typeLabel: '组织碳排放报告',
-          subject: '青岛海尔光伏能源科技有限公司',
-          standard: '北京市企业CO₂核算和报告指南', period: '2024',
-          totalEmission: '14,230.60', emissionUnit: 'tCO₂',
-          status: '已完成',
-          sourceAgent: '北京碳市场智能体',
-          createdAt: '2025-07-03 11:00',
-          summary: '2024年度北京碳市场履约报告。配额量14,500 tCO₂，实际排放14,231 tCO₂，配额盈余269 tCO₂，已完成出售。'
-        },
-        {
-          id: 18, reportNo: 'ECR-2026-018',
-          name: '小米汽车工厂_零碳工厂建设方案',
-          type: 'zcf-plan', typeLabel: '零碳工厂建设方案',
-          subject: '小米汽车工厂（北京亦庄）',
-          standard: '国家级零碳工厂建设评估指标体系（试行）', period: '2026',
-          totalEmission: '—', emissionUnit: '—',
-          status: '已完成',
-          sourceAgent: '零碳工厂辅助申报智能体',
-          createdAt: '2026-08-20 10:00',
-          summary: '按《国家级零碳工厂建设方案大纲（试行）》编制，覆盖工厂基本情况、碳排放管理、降碳路径、指标达成分析与附件材料清单，五大类11项指标全部达标。'
-        },
-        {
-          id: 19, reportNo: 'ECR-2026-019',
-          name: '海尔中德工业园_零碳工厂建设方案',
-          type: 'zcf-plan', typeLabel: '零碳工厂建设方案',
-          subject: '海尔中德工业园洗衣机互联工厂',
-          standard: '国家级零碳工厂建设评估指标体系（试行）', period: '2026',
-          totalEmission: '—', emissionUnit: '—',
-          status: '待审核',
-          sourceAgent: '零碳工厂辅助申报智能体',
-          createdAt: '2026-08-24 15:30',
-          summary: '按《国家级零碳工厂建设方案大纲（试行）》编制，绿电占比已达65%，差距分析显示可再生能源利用与碳管理指标需补充证据材料，待完善后提交评审。'
-        }
-      ]
+    async addReport(report) {
+      if (!report) return
+      try {
+        await createReportArchive(report)
+        await this.loadReports()
+      } catch (e) {
+        this.$message.error('报告归档失败：' + (e.message || '请检查后端服务'))
+      }
     },
     typeIcon(type) {
       const map = {
@@ -599,9 +384,11 @@ export default {
       this.$confirm(`确认删除报告「${row.name}」？此操作不可恢复。`, '删除确认', {
         confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning'
       }).then(() => {
-        this.reports = this.reports.filter(r => r.id !== row.id)
-        this.persist()
-        this.$message.success('已删除')
+        deleteReportArchive(row.id).then(() => this.loadReports()).then(() => {
+          this.$message.success('已删除')
+        }).catch(e => {
+          this.$message.error('报告删除失败：' + (e.message || '请检查后端服务'))
+        })
       }).catch(() => {})
     }
   }

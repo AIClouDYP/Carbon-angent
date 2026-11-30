@@ -160,8 +160,8 @@
             <div class="input-toolbar">
               <span class="toolbar-icon" title="快捷指令" @click="showCmdPanel = !showCmdPanel"><i class="el-icon-s-opportunity"></i></span>
               <span class="toolbar-icon" title="语音输入" @click="$message.info('语音输入功能开发中')"><i class="el-icon-microphone"></i></span>
-              <span class="toolbar-icon" title="图片上传" @click="$message.info('图片上传功能开发中')"><i class="el-icon-picture"></i></span>
-              <span class="toolbar-icon" title="附件上传" @click="$message.info('附件上传功能开发中')"><i class="el-icon-upload2"></i></span>
+              <span class="toolbar-icon" title="图片上传（登记后人工审核）" @click="openReportAttachmentPicker(true)"><i class="el-icon-picture"></i></span>
+              <span class="toolbar-icon" title="附件上传（Excel 读取统计，其他文件人工审核）" @click="openReportAttachmentPicker(false)"><i class="el-icon-upload2"></i></span>
             </div>
             <button class="send-btn" :disabled="!userInput.trim()" @click="sendMessage" :style="{ background: themeColor }">
               <i class="el-icon-s-promotion"></i>
@@ -470,8 +470,8 @@
               <div class="input-toolbar">
                 <span class="toolbar-icon" title="任务指令" @click="wbCmdOpen = !wbCmdOpen"><i class="el-icon-s-opportunity"></i></span>
                 <span class="toolbar-icon" title="语音输入" @click="$message.info('语音输入功能开发中')"><i class="el-icon-microphone"></i></span>
-                <span class="toolbar-icon" title="图片上传" @click="$message.info('图片上传功能开发中')"><i class="el-icon-picture"></i></span>
-                <span class="toolbar-icon" title="附件上传" @click="$message.info('附件上传功能开发中')"><i class="el-icon-upload2"></i></span>
+                <span class="toolbar-icon" title="图片上传（登记后人工审核）" @click="openReportAttachmentPicker(true)"><i class="el-icon-picture"></i></span>
+                <span class="toolbar-icon" title="附件上传（Excel 读取统计，其他文件人工审核）" @click="openReportAttachmentPicker(false)"><i class="el-icon-upload2"></i></span>
               </div>
               <button class="send-btn" :disabled="!wbInput.trim()" @click="sendWb"><i class="el-icon-s-promotion"></i></button>
             </div>
@@ -505,10 +505,10 @@
           <!-- 顶部：章节导航（横向）+ 确认进度 -->
           <div class="doc-topbar">
             <div class="doc-mode-switch">
-              <span :class="['doc-mode-btn', { active: docViewMode === 'edit' }]" @click="docViewMode = 'edit'">
+              <span :class="['doc-mode-btn', { active: docViewMode === 'edit' }]" @click="switchDocViewMode('edit')">
                 <i class="el-icon-edit-outline"></i> 编制
               </span>
-              <span :class="['doc-mode-btn', { active: docViewMode === 'preview' }]" @click="docViewMode = 'preview'">
+              <span :class="['doc-mode-btn', { active: docViewMode === 'preview' }]" @click="switchDocViewMode('preview')">
                 <i class="el-icon-document-checked"></i> 预览与归档
               </span>
             </div>
@@ -635,8 +635,8 @@
                   <b>{{ activeTask.name }}.docx</b>
                   <span>已按锁定模板渲染 · 含附表 {{ docPreviewMeta.tables }} 张</span>
                 </div>
-                <el-button size="small" @click="$message.info('已打开定稿预览（演示）')">预览</el-button>
-                <el-dropdown size="small" trigger="click" @command="k => $message.success('已导出 ' + k + ' 格式（演示）')">
+                <el-button size="small" @click="openReportPreview">预览</el-button>
+                <el-dropdown size="small" trigger="click" @command="onExport">
                   <el-button size="small">导出报告<i class="el-icon-arrow-down el-icon--right"></i></el-button>
                   <el-dropdown-menu slot="dropdown">
                     <el-dropdown-item command="DOCX">Word 文档<span class="rwb-export-desc">可编辑</span></el-dropdown-item>
@@ -650,8 +650,8 @@
               <div class="rwb-bundle-line">
                 <span class="rwb-bundle-label">报送包</span>
                 <span class="rwb-bundle-desc">报告 1 份 · 附表 {{ docPreviewMeta.tables }} 张 · 佐证材料 {{ docPreviewMeta.proofTotal }} 项<template v-if="docStats.pending || docStats.missing"><b class="rwb-bundle-warn">（{{ docStats.missing }} 项待补{{ docStats.pending ? ' · ' + docStats.pending + ' 项待确认' : '' }}）</b></template></span>
-                <span class="rwb-bundle-act" @click="$message.info('已打开佐证材料清单（演示）')"><i class="el-icon-collection"></i> 查看清单</span>
-                <span class="rwb-bundle-act" @click="$message.success('已打包下载（演示）')"><i class="el-icon-folder-add"></i> 打包下载</span>
+                <span class="rwb-bundle-act" @click="openMaterials"><i class="el-icon-collection"></i> 查看清单</span>
+                <span class="rwb-bundle-act" @click="downloadBundle"><i class="el-icon-folder-add"></i> 打包下载</span>
               </div>
 
               <!-- 格式校验胶囊 -->
@@ -664,7 +664,7 @@
               <!-- 证据核验 -->
               <div class="rwb-evidence-line">
                 <span class="rwb-evidence-label">证据核验</span>
-                <span class="rwb-bundle-act" @click="$message.info('已打开数据溯源链（演示）')"><i class="el-icon-view"></i> 数据溯源链</span>
+                <span class="rwb-bundle-act" @click="openTrace"><i class="el-icon-view"></i> 数据溯源链</span>
                 <span class="rwb-evidence-hint">逐级下钻至原始采集 · 只读</span>
               </div>
 
@@ -694,8 +694,8 @@
                     </div>
                     <div class="rwb-audit-actions">
                       <el-button size="mini" type="primary" plain :disabled="lv.done || activeTask.submitted" @click="docPassAudit(li)">通过</el-button>
-                      <el-button size="mini" :disabled="lv.done || activeTask.submitted" @click="$message.info('已退回上一环节（演示）')">退回修改</el-button>
-                      <el-button size="mini" type="text" @click="$message.info('批注功能（演示）')">添加批注</el-button>
+                      <el-button size="mini" :disabled="lv.done || activeTask.submitted" @click="docRejectAudit(li)">退回修改</el-button>
+                      <el-button size="mini" type="text" @click="docAuditComment(li)">添加批注</el-button>
                     </div>
                   </div>
                 </div>
@@ -729,7 +729,7 @@
               <template v-else>定稿为只读版本；如需修改请切回「编制」</template>
             </span>
             <span class="doc-footer-btns">
-              <el-button size="small" icon="el-icon-back" @click="docViewMode = 'edit'">返回编制</el-button>
+              <el-button size="small" icon="el-icon-back" @click="switchDocViewMode('edit')">返回编制</el-button>
               <el-button v-if="!activeTask.submitted" size="small" type="primary" icon="el-icon-s-check"
                 :disabled="docAuditChain.filter(n => n.done).length < docAuditChain.length"
                 @click="docArchive">签字确认并归档</el-button>
@@ -2011,6 +2011,8 @@
       </div>
     </el-dialog>
 
+    <input ref="reportAttachmentInput" type="file" accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.doc,.docx" style="display:none;" @change="onReportAttachmentSelected" />
+
     <!-- 佐证材料清单弹窗（只读核验 + 整包下载）：报告与佐证材料同属一个报送包，归档前在此核对齐备性。
          不提供上传 / 删除——归档关口不设可写入口（上传归属阶段二工具栏），此处仅核验与打包。 -->
     <el-dialog title="佐证材料清单" :visible.sync="materialVisible" width="780px" top="8vh" append-to-body custom-class="rwb-mat-dialog">
@@ -2022,6 +2024,7 @@
         <span class="rwb-mat-sum-item is-ok"><i class="el-icon-circle-check"></i> 已齐 {{ bundleSummary.ready }} 项</span>
         <span v-if="bundleSummary.missing" class="rwb-mat-sum-item is-miss"><i class="el-icon-warning-outline"></i> 待补 {{ bundleSummary.missing }} 项</span>
         <span v-if="bundleSummary.pending" class="rwb-mat-sum-item is-wait"><i class="el-icon-time"></i> 待回传 {{ bundleSummary.pending }} 项</span>
+        <span v-if="bundleSummary.review" class="rwb-mat-sum-item is-wait"><i class="el-icon-view"></i> 待审核 {{ bundleSummary.review }} 项</span>
         <span class="rwb-mat-sum-total">共 {{ bundleSummary.total }} 项 · 材料哈希随包留存</span>
       </div>
       <div class="rwb-mat-body">
@@ -2040,6 +2043,8 @@
               </div>
               <div class="rwb-mat-meta">来源：{{ m.source }}<template v-if="m.time"> · {{ m.time }}</template><template v-if="m.hash"> · 哈希 {{ m.hash }}</template></div>
               <div v-if="m.note" class="rwb-mat-note-line">{{ m.note }}</div>
+              <div v-if="m.reviewStatus === 'pending'" class="rwb-mat-note-line"><i class="el-icon-view"></i> 待人工审核：未自动提取数值，请在确认前核对原始材料。</div>
+
             </div>
             <span class="rwb-mat-size">{{ m.size || '—' }}</span>
           </div>
@@ -2118,11 +2123,11 @@
       </div>
     </el-drawer>
 
-    <!-- 离线表格导入（清单 #2 补缺采集主渠道）：解析 CSV → 字段映射 → 数据预览 → 写入采集项 -->
+    <!-- 离线表格导入（清单 #2 补缺采集主渠道）：真实解析 Excel/CSV → 字段映射 → 数据预览 → 写入采集项 -->
     <el-dialog title="导入表格补录" :visible.sync="importVisible" width="860px" top="6vh" append-to-body>
       <div class="rwb-imp-note">
         <i class="el-icon-info"></i>
-        支持 <b>CSV</b>（Excel 可「另存为 CSV」）；自动识别表头并建议字段映射，未匹配字段可手动指定。
+        支持 <b>Excel（.xlsx / .xls）</b> 与 <b>CSV</b>；系统读取首个工作表并自动建议字段映射，未匹配字段可手动指定。
       </div>
 
       <div class="rwb-imp-row">
@@ -2131,7 +2136,7 @@
           <el-option v-for="m in collectMissing" :key="sectionNo(m)" :label="m.name" :value="sectionNo(m)"></el-option>
         </el-select>
         <span class="rwb-imp-label" style="margin-left:16px;">数据文件</span>
-        <input ref="importFile" type="file" accept=".csv,text/csv" style="display:none;" @change="e => onImportFile(e.target.files && e.target.files[0])" />
+        <input ref="importFile" type="file" accept=".xlsx,.xls,.csv,text/csv" style="display:none;" @change="e => onImportFile(e.target.files && e.target.files[0])" />
         <el-button size="small" icon="el-icon-folder-opened" @click="$refs.importFile.click()">选择文件</el-button>
         <el-button size="small" type="text" icon="el-icon-download" @click="downloadImportTemplate">下载导入模板</el-button>
         <span v-if="importFileName" class="rwb-imp-file"><i class="el-icon-document"></i>{{ importFileName }}（{{ importRows.length }} 行）</span>
@@ -2172,7 +2177,7 @@
           </div>
         </div>
       </template>
-      <el-empty v-else description="请选择章节与 CSV 文件后查看字段映射" :image-size="60"></el-empty>
+      <el-empty v-else description="请选择章节与 Excel / CSV 文件后查看字段映射" :image-size="60"></el-empty>
 
       <span slot="footer" class="dialog-footer">
         <el-button size="small" @click="importVisible = false">取消</el-button>
@@ -2297,11 +2302,15 @@ import { matchFactor } from '@/utils/factorMatchingService'
 // 基础支撑：导出服务（5 格式共享框架 + 元信息水印；Word 复用已装依赖 docx，其余零新增依赖）
 import { exportReport, EXPORT_FORMATS } from '@/utils/exportService'
 // 基础支撑：离线表格导入（清单 #2 补缺采集主渠道；零依赖 CSV 解析 + 字段映射建议）
-import { readFileAsText, parseCsv, suggestMapping, applyMapping, mappingSummary, MAPPING_CONFIDENCE } from '@/utils/importService'
+import { readFileAsText, readExcelTable, formatExcelSummary, isExcelFile, parseCsv, suggestMapping, applyMapping, mappingSummary, MAPPING_CONFIDENCE } from '@/utils/importService'
 // 基础支撑：签发引擎（清单 #15；前端内容指纹 + 完整性校验，生产环境替换为服务端签名）
 import { signReport, verifyReport } from '@/utils/signService'
 // 章节行值解析（模板预置行对象 / 数组行 / 行名字符串三种形态统一取值）
 import { sectionRowValue, sectionRowArray } from '@/utils/sectionRows'
+import { collectSmartReportWorkspace, loadSmartReportTaskList, restoreSmartReportWorkspace, saveSmartReportTask, syncSmartReportList } from '@/utils/smartReportPersistence'
+import { createReportArchive, deleteReportArchive, listReportArchives } from '@/api/accounting'
+import { deleteSmartReport } from '@/api/smartReports'
+import { rewriteWithAi } from '@/api/ai'
 
 // 整篇预览：AI 改写意图（用户只表达"想要什么"，具体改写交给模型；界面不暴露 prompt）
 const AI_POLISH_MODES = {
@@ -2906,6 +2915,10 @@ export default {
       docAuditPassed: {}, // 预览态：各级审批通过状态
       docFocusKey: '',   // 当前定位到的待确认项
       docOverrides: {},   // 项级覆盖层（确认/改值，持久到本任务会话）
+      bodyContents: {},   // 正文快照（数据库恢复优先，避免内置示例覆盖已确认内容）
+      annexContents: {},  // 附表行快照（数据库恢复优先）
+      materialItems: [],  // 佐证材料清单快照（数据库恢复优先）
+      reportAttachmentContext: null,  // 上传入口上下文（项级关联 / 工具栏）
       editingKey: '',     // 当前行内编辑中的项（sec.key-idx / sec.key-ri-ci），空=无
       cellEditValue: '',  // 表格单元格编辑临时值
       docFocus: null,     // 当前聚焦项 { secKey, itemKey }
@@ -3054,7 +3067,7 @@ export default {
               ] },
             { name: '排污数据', ready: '环保台账 · 人工录入', status: '缺项',
               reason: '排污数据分散在环保台账与检测报告中，数据底座未接入',
-              suggest: '上传《污染物排放检测报告》或环保台账，系统解析后自动回填；也可直接在下方字段明细中在线填写',
+              suggest: '上传《污染物排放检测报告》或环保台账，Excel 文件读取表头/行数，PDF/图片登记后人工审核；也可直接在下方字段明细中在线填写',
               caliber: '按报送模板要求的污染物种类与计量单位',
               ref: '上期：COD 1.2 t、氨氮 0.08 t、颗粒物 0.6 t',
               fields: [
@@ -3183,7 +3196,7 @@ export default {
               ] },
             { name: '表3 工业能源消费结构附表', ready: '能源管理台账 · 待人工填报', status: '缺项',
               reason: '该项为能源加工转换投入产出与余热余压回收记录，数据底座无对应成品指标',
-              suggest: '上传《年度能源管理台账》（含加工转换投入产出、回收利用记录），系统解析后自动回填',
+              suggest: '上传《年度能源管理台账》（含加工转换投入产出、回收利用记录），Excel 文件读取表头/行数，PDF/图片登记后人工审核',
               caliber: 'GB/T 2589 当量值折标',
               ref: '上期：加工转换投入 12,400 tce、产出 11,860 tce；余热余压回收 176.6 tce',
               fields: [
@@ -3561,10 +3574,18 @@ export default {
     }
   },
   // 页面加载即检查报送排期：生成日已到的计划自动派生期次任务（autoGenerateDue）
-  mounted() {
+  async mounted() {
+    this.reports = await loadSmartReportTaskList(this.reports)
     this.ensureDocModeTask()
     this.ensureApprovalForms()
     this.autoGenerateDue()
+    this._workspaceTimer = setInterval(() => {
+      if (this.pageMode === 'active' && this.activeTask) this.saveActiveWorkspace()
+    }, 3000)
+  },
+  beforeDestroy() {
+    if (this._workspaceTimer) clearInterval(this._workspaceTimer)
+    this.saveActiveWorkspace()
   },
   computed: {
     // 形式B：按模板 + 正文生成完整报告结构（11 张表 + 10 段正文）
@@ -3580,7 +3601,8 @@ export default {
           type: 'text',
           items: (() => {
             const ov = this.docOverrides['body|' + k] || {}
-            return [{ k: k, label: '', value: ov.value || BODY_DEMO[k], status: ov.status || 'confirmed', src: '规则引擎生成' }]
+            const snapshot = this.bodyContents[k] || {}
+            return [{ k: k, label: '', value: ov.value || snapshot.value || BODY_DEMO[k], status: ov.status || snapshot.status || 'confirmed', src: '规则引擎生成' }]
           })()
         })
       })
@@ -3602,11 +3624,12 @@ export default {
             const obj = (typeof r === 'object' && r !== null) ? r : { name: String(r) }
             const ok = no + '|' + (obj.name || ri)
             const ov = this.docOverrides[ok] || {}
+            const snapshot = (this.annexContents[no] && this.annexContents[no][ri]) || {}
             return {
               k: no + '-' + ri,
               name: obj.name || '',
-              cells: Object.assign({}, obj.cells || {}, ov.cells || {}),
-              status: ov.status || DEMO_PENDING[ok] || defaultStatus
+              cells: Object.assign({}, obj.cells || {}, snapshot.cells || {}, ov.cells || {}),
+              status: ov.status || snapshot.status || DEMO_PENDING[ok] || defaultStatus
             }
           })
         })
@@ -3653,7 +3676,7 @@ export default {
         fingerprint: t.fingerprint || '',
         receiptNo: t.receiptNo || '',
         receiptTime: t.receiptTime || '',
-        proofTotal: 14,
+        proofTotal: this.bundleSummary.total,
         status: t.submitted ? '已归档' : (st.confirmed === st.total ? '待归档' : '编制中')
       }
     },
@@ -3987,7 +4010,7 @@ export default {
     bundleMaterials() {
       const t = this.activeTask || {}
       const tpl = this.templateInfo || {}
-      const lib = materialsOf(t)
+      const lib = (Array.isArray(this.materialItems) && this.materialItems.length) ? this.materialItems : materialsOf(t)
       const deliver = [
         {
           group: '报告交付物',
@@ -4069,6 +4092,7 @@ export default {
         ready: list.filter(m => m.status === 'ready').length,
         missing: list.filter(m => m.status === 'missing').length,
         pending: list.filter(m => m.status === 'pending').length,
+        review: list.filter(m => m.status !== 'missing' && m.reviewStatus === 'pending').length,
         annex: this.stageAnnexCount || 0
       }
     },
@@ -4564,7 +4588,7 @@ export default {
         name: b.name,
         kind: 'body',
         fillType: b.fillType,
-        content: { table: null, narrative: this.regenNarratives[b.no] || BODY_DEMO[b.no] || (b.purpose || '') },
+        content: { table: null, narrative: (this.bodyContents[b.no] && this.bodyContents[b.no].value) || this.regenNarratives[b.no] || BODY_DEMO[b.no] || (b.purpose || '') },
         adapts: []
       }))
       // 附件报表（纯数据）：不做文字润色，数据来源按表号判定。
@@ -4596,7 +4620,7 @@ export default {
                 // 否则整行对象会被序列化后塞进首列（表现为「"name":"上缴利税","cells":[...]」这类脏数据）；
                 // 数值列再由用能单位概况（阶段一填报值）与演示数据回填，定稿通读不留空占位；
                 // 行数不再截断（定稿报告须完整成表），个别表的示例条目由 ANNEX_DEMO_ROWS 提供
-                rows: (ANNEX_DEMO_ROWS[sec.no] || sec.rows || []).map(r => this.annexRowValues(r, cols, sec))
+                rows: (ANNEX_DEMO_ROWS[sec.no] || sec.rows || []).map((r, ri) => this.annexRowValues(r, cols, sec, ri))
               }
               : null,
             narrative: ''
@@ -4902,7 +4926,13 @@ export default {
   },
   watch: {
     // 主数据持久化：任何变更（创建 / 状态推进 / 编辑 / 删除）自动写回本地
-    reports: { deep: true, handler(v) { saveRsData(RS_REPORTS_KEY, v) } },
+    reports: {
+      deep: true,
+      handler(v) {
+        saveRsData(RS_REPORTS_KEY, v)
+        syncSmartReportList(v).catch(() => {})
+      }
+    },
     submissionCalendar: { deep: true, handler(v) { saveRsData(RS_CAL_KEY, v) } },
     // 缺项消番模式：进入阶段二 / 切到缺项视图时，缺项章节自动展开（把输入框推到用户眼前）
     chapterFilter(v) { if (v === 'missing') this.openMissingChapters(); else this.justCompleted = [] },
@@ -4930,10 +4960,14 @@ export default {
     // 附件报表行取值：模板预置行按列解析（对象 / 数组 / 字符串三种形态统一取值）+ 数值列回填。
     // 表1 等基本情况表的「本期值 / 上年值 / 同比变化率」属企业档案带出项，取自阶段一「用能单位概况」填报值，
     // 定稿版式通读须与档案一致，不能留「—」空占位。
-    annexRowValues(row, cols, sec) {
+    annexRowValues(row, cols, sec, rowIndex) {
       const base = sectionRowArray(row, cols)
       const rowName = String(base[0] || '').trim()
-      // 演示取值（表号 + 指标名称定位）：模板行未预置的数据列由此补齐
+      const annexRows = (sec && this.annexContents && this.annexContents[sec.no]) || []
+      const idx = Number.isFinite(rowIndex) ? rowIndex : Math.max(0, (sec && sec.rows ? sec.rows.indexOf(row) : -1))
+      const snapshot = annexRows[idx] || annexRows.find(x => String((x.cells || {})[cols[0]] || '') === rowName) || {}
+      const snapshotCells = snapshot.cells || {}
+      // 数据库快照优先于内置示例值，确保已确认数据刷新后不被覆盖
       const demo = ((sec && ANNEX_DEMO_CELLS[sec.no]) || {})[rowName] || {}
       const eco = ((this.profileEconomic && this.profileEconomic.fields) || []).find(f => f.label === rowName)
       const plain = (this.profileGroups || []).reduce((arr, g) => arr.concat(g.fields), []).find(f => f.label === rowName)
@@ -4942,6 +4976,7 @@ export default {
         const v = base[i]
         if (v !== '' && v !== undefined && v !== null) return v
         const key = String(c || '').trim()
+        if (snapshotCells[key] !== undefined && snapshotCells[key] !== null && snapshotCells[key] !== '') return snapshotCells[key]
         if (demo[key] !== undefined) return demo[key]
         const isCur = /本期值|本期$/.test(key)
         const isPrev = /上年值|上期值|上年同期|上年$/.test(key)
@@ -5324,6 +5359,7 @@ export default {
       }).then(() => {
         const i = this.reports.indexOf(report)
         if (i >= 0) this.reports.splice(i, 1)
+        deleteSmartReport(String(report.id)).catch(() => {})
         this.$message.success('任务已删除：' + report.name)
       }).catch(() => {})
     },
@@ -5358,6 +5394,7 @@ export default {
       }).then(() => {
         const i = this.reports.indexOf(t)
         if (i >= 0) this.reports.splice(i, 1)
+        deleteSmartReport(String(t.id)).catch(() => {})
         this.$message.success('任务已删除：' + t.name)
         this.exitWorkbench()
       }).catch(() => {})
@@ -5374,7 +5411,14 @@ export default {
       this.submitRegDialog.files = []
       this.submitRegDialog.visible = true
     },
-    onRegFileChange(file, fileList) { this.submitRegDialog.files = fileList },
+    async onRegFileChange(file, fileList) {
+      const item = await this.registerReportAttachment(file, { note: '提报/受理凭证；已登记文件，待人工审核' })
+      if (item) {
+        item.reviewStatus = 'pending'
+        this.$set(file, 'registeredMaterial', item)
+      }
+      this.submitRegDialog.files = fileList
+    },
     onRegFileRemove(file, fileList) { this.submitRegDialog.files = fileList },
     confirmSubmitReg() {
       const d = this.submitRegDialog
@@ -5382,6 +5426,12 @@ export default {
       if (!report) return
       const time = d.form.time || new Date().toLocaleString('zh-CN', { hour12: false })
       const attach = (d.files || []).map(f => f.name).join('、')
+      if (!Array.isArray(this.materialItems) || !this.materialItems.length) this.materialItems = materialsOf(report)
+      ;(d.files || []).forEach(f => {
+        const material = f.registeredMaterial
+        if (!material) return
+        if (!this.materialItems.some(x => x.name === material.name && x.source === material.source)) this.materialItems.push(material)
+      })
       if (d.mode === 'submission') {
         report.status = '待提报·受理'
         this.$set(report, 'submitted', true)
@@ -5391,6 +5441,8 @@ export default {
         this.$set(report, 'receiptWay', d.form.way)
         this.$set(report, 'receiptAcceptedBy', report.dept)
         this.$set(report, 'receiptFiles', (d.files || []).map(f => f.name))
+        this.saveActiveWorkspace()
+        saveSmartReportTask(this, report).catch(() => {})
         this.pushRevision('登记提报：' + report.name + '（' + d.form.way + (d.form.receipt ? '，凭证 ' + d.form.receipt : '') + (attach ? '，附件 ' + attach : '') + '）', '人工')
         this.$message.success('已登记提报：' + report.name)
       } else {
@@ -5399,6 +5451,8 @@ export default {
         if (d.form.receipt) this.$set(report, 'receiptNo', d.form.receipt)
         this.$set(report, 'receiptAcceptedBy', report.dept)
         this.$set(report, 'receiptTime', time)
+        this.saveActiveWorkspace()
+        saveSmartReportTask(this, report).catch(() => {})
         this.pushRevision('登记受理：' + report.name + (d.form.receipt ? '（文号 ' + d.form.receipt + '）' : '') + (attach ? '，附件 ' + attach : '') + '，任务闭环', '人工')
         this.$message.success('已登记受理：' + report.name + '，任务闭环')
       }
@@ -5570,25 +5624,15 @@ export default {
     docItemStatus(sec, item) {
       return item.status || 'pending'
     },
-    // 表格单元格取值：首列取行名；模板有值用模板；缺失按语义补演示数据（同行数据自洽、刷新不变）
+    // 表格单元格取值：首列取行名；模板有值用模板；缺失如实留空（不自动编造数据）
     docCellValue(sec, row, col, ci) {
       const name = row.name || ''
       const cells = row.cells || {}
       if (ci === 0) return name || '—'
       const raw = cells[col]
       if (raw !== undefined && raw !== null && raw !== '') return raw
-      const seedRow = this._hash(sec.no + '|' + name)
-      const seed = this._hash(sec.no + '|' + name + '|' + col)
-      const cur = (seedRow % 880 + 120) * 10            // 本期值基准
-      const yoy = (seedRow % 2 === 0 ? 1 : -1) * ((seedRow % 11) + 1)   // ±1~11%
       if (/计量单位|单位/.test(col)) return this._guessUnit(name, sec.no)
-      if (/代码/.test(col)) return String(100 + (seedRow % 800))
-      if (/本期/.test(col)) return cur.toLocaleString()
-      if (/上年/.test(col)) return Math.round(cur / (1 + yoy / 100)).toLocaleString()
-      if (/同比|变化率/.test(col)) return (yoy > 0 ? '+' : '') + yoy + '%'
-      if (/说明|备注|情况/.test(col)) return '—'
-      if (/消费量|购进量|库存|产量|产值|利税|收入|成本|金额|能耗|节能量|折标|金额/.test(col)) return (cur / 10).toLocaleString()
-      if (seed % 3 === 0) return (cur / 10).toLocaleString()
+      // 未采集到的数据不得按语义生成随机值；如实留空，由「待补录」驱动人工补录。
       return '—'
     },
     _hash(str) {
@@ -5631,19 +5675,26 @@ export default {
       this.$confirm('提交后将进行内容指纹存证并按审批链流转（填报人 → 部门负责人 → 碳管理师复核），是否确认提交归档？', '提交归档', {
         confirmButtonText: '确认提交', cancelButtonText: '再检查一下', type: 'warning'
       }).then(() => {
+        const payload = this.buildExportPayload()
+        this.signRecord = signReport(payload, {
+          signer: '当前登录用户（admin01）',
+          audits: (this.docAuditChain || []).map(n => ({ name: n.name, by: n.by, time: '', status: n.done ? 'passed' : 'pending' }))
+        })
         const now = new Date()
-        const no = 'ZF-' + now.getFullYear() + '-' + String(1000 + Math.floor(Math.random() * 9000))
         t.status = '待提报·受理'
-        t.submitted = true
+        t.submitted = false
         t.progress = 100
-        t.receiptNo = no
+        t.stage = 4
         t.receiptTime = now.toLocaleString('zh-CN')
-        t.fingerprint = 'fp-' + Math.random().toString(16).slice(2, 18)
+        t.receiptWay = '系统签发'
+        t.fingerprint = this.signRecord.fingerprint
+        t.signMeta = { signer: this.signRecord.signer, signedAt: this.signRecord.signedAt, approvalMode: 'MULTI_LEVEL' }
         this.docViewMode = 'preview'
+        this.saveActiveWorkspace()
         this.wbMessages.push({
           role: 'agent',
           text: '<b>【已归档】</b>报告已提交并完成内容指纹存证。\n\n'
-            + '<b>回执号</b>：' + no + '\n'
+            + '<b>内容指纹</b>：' + this.signRecord.fingerprint + '\n'
             + '<b>提交时间</b>：' + t.receiptTime + '\n'
             + '<b>流转</b>：填报人自查 → 部门负责人审核 → 碳管理师复核\n\n'
             + '归档文件可在「报告与档案中心」查看与下载。',
@@ -5662,7 +5713,31 @@ export default {
       if (v === undefined) return sec.type !== 'table'
       return v
     },
-    // 预览态：审批节点通过（演示流转）
+    docRejectAudit(i) {
+      const chain = this.docAuditChain || []
+      const node = chain[i] || {}
+      this.$prompt('退回后报告需修改并重新送审，请填写退回意见（随报告归档）', (node.name || ('第 ' + (i + 1) + ' 级')) + ' · 退回修改', {
+        inputPlaceholder: '如：表2 电力消费量需与电费结算单核对后重报',
+        inputValidator: v => (v && String(v).trim() ? true : '请填写退回意见')
+      }).then(({ value }) => {
+        this.$set(this.docAuditPassed, i, false)
+        this.pushRevision('预览归档审核退回：' + (node.name || ('第 ' + (i + 1) + ' 级')) + '（意见：' + String(value).trim() + '）', '审核')
+        this.saveActiveWorkspace()
+        this.$message.warning((node.name || ('第 ' + (i + 1) + ' 级')) + ' 已退回修改')
+      }).catch(() => {})
+    },
+    docAuditComment(i) {
+      const chain = this.docAuditChain || []
+      const node = chain[i] || {}
+      this.$prompt('批注随报告归档，供后续审计查阅', (node.name || ('第 ' + (i + 1) + ' 级')) + ' · 添加批注', {
+        inputPlaceholder: '如：已核对与碳核查报告口径一致'
+      }).then(({ value }) => {
+        this.pushRevision('预览归档审核批注：' + (node.name || ('第 ' + (i + 1) + ' 级')) + '（' + String(value || '').trim() + '）', '审核')
+        this.saveActiveWorkspace()
+        this.$message.success('批注已保存')
+      }).catch(() => {})
+    },
+    // 预览态：审批节点通过
     docPassAudit(i) {
       this.$set(this.docAuditPassed, i, true)
       const chain = this.docAuditChain
@@ -5672,6 +5747,10 @@ export default {
       } else {
         this.$message.success('第 ' + (i + 1) + ' 级已通过（' + passed + '/' + chain.length + '）')
       }
+      this.saveActiveWorkspace()
+      this.$nextTick(() => this.saveActiveWorkspace())
+      const node = chain[i] || {}
+      this.pushRevision('预览归档审核通过：' + (node.name || ('第 ' + (i + 1) + ' 级')), '审核')
     },
     // 形式B：左侧对话意图 → 右侧文档操作
     handleDocIntent(input) {
@@ -5820,7 +5899,7 @@ export default {
           : '可上传支撑该段内容的证明材料（如制度文件、验收报告、会议纪要），或直接告知需要修改的表述。'
         this.wbMessages.push({
           role: 'agent',
-          text: '请上传 <b>' + name + '</b> 的佐证材料。\n\n' + hint + '\n\n上传后我会自动关联到该项，并在归档时一并存证。',
+          text: '请上传 <b>' + name + '</b> 的佐证材料。\n\n' + hint + '\n\n上传后会关联到该项并随报送包存证；Excel 读取真实表头/行数，PDF/图片不自动提取数值。',
           suggestions: ['改为 ', '确认该值']
         })
         return true
@@ -5947,6 +6026,7 @@ export default {
           body.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
         }
       })
+      this.saveActiveWorkspace()
     },
     // 章节导航：点击跳转
     scrollToDocSection(sec) {
@@ -5988,7 +6068,7 @@ export default {
     // 点击报告中的字段/行 → 左侧对话聚焦该项
     /** 取当前项关联的佐证材料（分层：精确=note含项名；章节级=note含表号） */
     getItemMaterials(sec, item) {
-      const lib = MATERIAL_LIB[(this.activeTask || {}).taskKey] || MATERIAL_LIB.default || []
+      const lib = (Array.isArray(this.materialItems) && this.materialItems.length) ? this.materialItems : (MATERIAL_LIB[(this.activeTask || {}).taskKey] || MATERIAL_LIB.default || [])
       const secNo = sec.no || ''
       const name = item.name || item.label || ''
       const exact = []
@@ -6020,38 +6100,85 @@ export default {
       }
       this.materialVisible = true
     },
-    /** 上传凭证（演示：关联到当前项并标记已齐） */
-    uploadForItem(sec, item) {
-      const name = item.name || item.label || '该项'
-      this.$prompt('请输入材料名称（如：2025年度审计报告）', '上传佐证材料 · ' + name, {
-        confirmButtonText: '确认上传',
-        cancelButtonText: '取消',
-        inputPlaceholder: '材料名称'
-      }).then(({ value }) => {
-        const lib = MATERIAL_LIB[(this.activeTask || {}).taskKey] || MATERIAL_LIB.default
-        if (lib && value) {
-          lib.push({
-            group: '人工上传',
-            name: value,
-            type: 'PDF',
-            source: '人工上传',
-            time: new Date().toLocaleDateString('zh-CN'),
-            size: '—',
-            required: true,
-            status: 'ready',
-            hash: '',
-            note: '对应' + (sec.no || '') + ' ' + name
+    /** 选择实际材料文件：Excel 读取真实统计，PDF/图片/文档仅登记待人工审核 */
+    openReportAttachmentPicker(imageOnly) {
+      this.$nextTick(() => {
+        const input = this.$refs.reportAttachmentInput
+        if (!input) return
+        input.accept = imageOnly ? '.jpg,.jpeg,.png' : '.xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.doc,.docx'
+        input.value = ''
+        input.click()
+      })
+    },
+    formatReportFileSize(bytes) {
+      const size = Number(bytes) || 0
+      if (!size) return '—'
+      return size > 1024 * 1024 ? (size / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(size / 1024)) + ' KB'
+    },
+    async registerReportAttachment(file, context) {
+      if (!file) return null
+      const raw = file.raw || file
+      const ext = String(raw.name || '').split('.').pop().toLowerCase()
+      const item = {
+        group: '人工上传',
+        name: raw.name,
+        type: ext ? ext.toUpperCase() : 'FILE',
+        source: '人工上传',
+        time: new Date().toLocaleDateString('zh-CN'),
+        size: this.formatReportFileSize(raw.size),
+        required: true,
+        status: 'pending',
+        hash: '',
+        note: (context && context.note) || '已登记文件，待人工审核',
+        reviewStatus: 'pending'
+      }
+      if (isExcelFile(raw)) {
+        try {
+          item.table = await readExcelTable(raw)
+          item.note = formatExcelSummary(item.table) + '；已读取实际统计，待人工核对'
+          this.$message.success(item.note)
+        } catch (error) {
+          item.parseError = error.message || 'Excel 解析失败'
+          item.note = item.parseError + '；已登记文件，待人工处理'
+          this.$message.warning(item.parseError)
+        }
+      } else {
+        item.note = (context && context.note) || '已登记文件，未执行 OCR；请人工审核'
+        this.$message.info('已登记《' + raw.name + '》，请人工审核')
+      }
+      return item
+    },
+    async onReportAttachmentSelected(event) {
+      const raw = (event.target.files || [])[0]
+      if (!raw) return
+      if (!Array.isArray(this.materialItems) || !this.materialItems.length) {
+        this.materialItems = materialsOf(this.activeTask || {})
+      }
+      const context = this.reportAttachmentContext || { note: '工具栏上传；已登记文件，待人工审核' }
+      const item = await this.registerReportAttachment(raw, context)
+      if (item) {
+        this.materialItems.push(item)
+        if (context.sec) {
+          this.wbMessages.push({
+            role: 'agent',
+            text: '📎 已登记佐证材料 <b>' + item.name + '</b>，关联到「' + (context.sec.no || '') + '、' + (context.sec.title || '') + ' — ' + (context.itemName || '') + '」。' + (item.table ? '已读取 Excel 表头 ' + item.table.columnCount + ' 列、有效数据 ' + item.table.rowCount + ' 行；' : '未执行 OCR；') + '请人工审核后确认。',
+            suggestions: ['下一项']
           })
         }
-        this.wbMessages.push({
-          role: 'agent',
-          text: '✅ 已上传佐证材料 <b>' + value + '</b>，并关联到「' + sec.no + '、' + sec.title + ' — ' + name + '」。',
-          suggestions: ['下一项']
-        })
-        this.$message.success('材料已上传并关联')
-      }).catch(() => {})
+        this.saveActiveWorkspace()
+      }
+      this.reportAttachmentContext = null
+      event.target.value = ''
     },
-
+    uploadForItem(sec, item) {
+      const name = item.name || item.label || '该项'
+      this.reportAttachmentContext = {
+        sec,
+        itemName: name,
+        note: '对应' + (sec.no || '') + ' ' + name + '；已登记文件，待人工审核'
+      }
+      this.openReportAttachmentPicker(false)
+    },
     /** 是否显示状态标签：异常必显示；已确认仅用户动过才显示 */
     showDocStatus(sec, item) {
       const st = this.docItemStatus(sec, item)
@@ -6433,7 +6560,7 @@ export default {
           + extra
           + '<b>【状态】</b>' + meta.label + (isUserEdited ? '（人工修改）' : '') + '\n\n'
           + (st === 'missing'
-            ? '⚠ 该项缺少数据。可直接在右侧填写，或上传凭证材料由我提取。'
+            ? '⚠ 该项缺少数据。可直接在右侧填写，或上传 Excel 核对表头/行数，PDF/图片登记后人工审核。'
             : editTip)
       }
       this.wbMessages.push({
@@ -6581,6 +6708,32 @@ export default {
         suggestions: (pending.length || missing.length) ? ['下一个待确认', '修改该项'] : ['生成定稿']
       })
     },
+    captureReportContents() {
+      const body = {}
+      const annex = {}
+      ;(this.docSections || []).forEach(sec => {
+        if (sec.type === 'text') {
+          (sec.items || []).forEach(item => {
+            body[item.k] = { value: item.value || '', status: item.status || 'pending' }
+          })
+        } else {
+          annex[sec.no] = (sec.rows || []).map(row => ({ cells: Object.assign({}, row.cells || {}), status: row.status || 'pending' }))
+        }
+      })
+      this.bodyContents = body
+      this.annexContents = annex
+      if (!Array.isArray(this.materialItems) || !this.materialItems.length) this.materialItems = materialsOf(this.activeTask || {})
+    },
+    saveActiveWorkspace() {
+      if (!this.activeTask) return
+      this.captureReportContents()
+      this.activeTask.workspace = collectSmartReportWorkspace(this)
+      saveSmartReportTask(this, this.activeTask).catch(() => {})
+    },
+    switchDocViewMode(mode) {
+      this.docViewMode = mode
+      this.saveActiveWorkspace()
+    },
     // 生成定稿（演示：标记进度）
     docFinalize() {
       const st = this.docStats
@@ -6590,6 +6743,7 @@ export default {
         this.activeTask.genTime = new Date().toLocaleString('zh-CN')
       }
       this.docViewMode = 'preview'   // 生成定稿后自动切到预览与归档态
+      this.saveActiveWorkspace()
       this.$message.success('已生成定稿，可提交归档')
       this.wbMessages.push({
         role: 'agent',
@@ -6672,7 +6826,11 @@ export default {
       // 初始化预览修订基准值（区分系统原值/干预后值）
       this.initPreviewMetrics()
       // 恢复历史填报值（collectedSnapshot → 面板字段），刷新/重进不丢
-      this.$nextTick(() => { this.applyCollectedSnapshot() })
+      restoreSmartReportWorkspace(this, report.workspace)
+      this.$nextTick(() => {
+        this.applyCollectedSnapshot()
+        this.captureReportContents()
+      })
       // 若任务当前处于阶段二，直接推送采集清单与缺失项引导
       const initStage = Math.min(Math.max(parseInt(report.stage, 10) || 1, 1), 4)
       // 阶段四：buildEnterGuide → buildStageGuide(4) 返回的就是「归档助手」卡片本身，
@@ -6781,6 +6939,10 @@ export default {
             const list = JSON.parse(localStorage.getItem('org_carbon_reports_v2') || '[]')
             localStorage.setItem('org_carbon_reports_v2', JSON.stringify(list.filter(x => x.reportNo !== removedNo)))
           } catch (e) { /* ignore */ }
+          listReportArchives({ keyword: removedNo }).then(res => {
+            const hit = (res.data || []).find(x => x.reportNo === removedNo)
+            if (hit && hit.id) deleteReportArchive(hit.id).catch(() => {})
+          }).catch(() => {})
         }
         // 2) 面板数据恢复至初始演示态（阶段二采集明细 / 阶段三生成与校验 / 阶段四修订指标与留痕 / 阶段一概况）
         const fresh = self.$options.data.call(self)
@@ -6802,6 +6964,13 @@ export default {
         self.disposeFlows = {}
         self.disposeOpen = {}
         self.chapterFilter = 'missing'
+        self.bodyContents = {}
+        self.annexContents = {}
+        self.materialItems = []
+        self.docOverrides = {}
+        self.docAuditPassed = {}
+        self.polishTone = 'official'
+        self.profileValues = fresh.profileValues
         // 4) 任务对象：阶段 / 状态 / 进度回位，清空全部编排产物留痕字段
         self.$set(t, 'stage', 1)
         self.$set(t, 'status', '编制中')
@@ -6812,6 +6981,8 @@ export default {
         self.activeStage = 1
         self.wbMessages = [self.isDocumentMode ? self.buildDocGuide() : Object.assign(self.buildStageGuide(1), { stage: 1 })]
         self.wbShowAllHistory = false
+        self.$delete(t, 'workspace')
+        self.saveActiveWorkspace()
         self.$nextTick(() => { if (self.$refs.wbMsgs) self.$refs.wbMsgs.scrollTo({ top: 0, behavior: 'smooth' }) })
         self.$message.success('任务编排已重置至阶段一：填报数据与留痕已清空')
       }).catch(() => {})
@@ -7129,6 +7300,10 @@ export default {
             createdAt: new Date().toLocaleString('zh-CN', { hour12: false }),
             summary: '按' + (lock.docName || (this.activeTemplate && this.activeTemplate.docName) || '锁定模板') + '（' + (lock.version || '') + '）渲染归档，内容指纹 ' + this.signRecord.fingerprint + '，哈希锁定防篡改。'
           })
+          const archiveRecord = list[0]
+          createReportArchive(archiveRecord).catch(e => {
+            this.$message.error('报告档案后端写入失败：' + (e.message || '请检查后端服务'))
+          })
           localStorage.setItem('org_carbon_reports_v2', JSON.stringify(list))
           // 回写报告编号：任务卡片「报告与档案中心 ↗」跳转时可定位到该条目
           if (t) this.$set(t, 'reportNo', newNo)
@@ -7149,6 +7324,7 @@ export default {
           // 指纹 + 签署人/签署时间 + 审批模式（DIRECT_SIGN 单节点 / MULTI_LEVEL 三节点链）
           this.$set(t, 'fingerprint', this.signRecord.fingerprint)
           this.$set(t, 'signMeta', { signer: this.signRecord.signer, signedAt: this.signRecord.signedAt, approvalMode: this.signRecord.approvalMode })
+          this.saveActiveWorkspace()
         }
         // 归档后进入提报队列（仅留痕）：提报执行与回执由人工登记 / 后端对接
         this.markEnterSubmitQueue()
@@ -7803,8 +7979,9 @@ export default {
       const id = this.activeTask ? this.activeTask.id : null
       if (!id) return
       const all = this.readAiStore()
-      all[id] = { narratives: this.aiNarratives, polish: this.aiPolish }
+      all[id] = { narratives: this.aiNarratives, polish: this.aiPolish, tone: this.polishTone }
       try { localStorage.setItem(AI_POLISH_KEY, JSON.stringify(all)) } catch (e) { /* ignore */ }
+      this.saveActiveWorkspace()
     },
     // 整篇报告预览：目录跳转到指定章节（锚点滚动，与零碳工厂整篇预览同范式）
     jumpToReportSection(key) {
@@ -7812,38 +7989,50 @@ export default {
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
     },
     // ===== 整篇预览：段落级 AI 改写（就地生成 → 内联 diff → 接受/拒绝）=====
-    // 触发改写：先进入 streaming（逐字追加），完成后转 pending 等待人工决定。
-    // 真实实现由后端 SSE 返回，此处以定时器模拟流式，交互链路与真实一致。
-    runPolish(ci, mode) {
+    // 触发改写：调用服务端 OpenAI 兼容模型网关，返回后进入待审状态；
+    // 未配置模型或调用失败时回退本地规则生成，仍须人工审阅。
+    async runPolish(ci, mode) {
       const ch = (this.reportPreview && this.reportPreview.chapters[ci]) || null
       if (!ch) return
       const meta = AI_POLISH_MODES[mode] || AI_POLISH_MODES.polish
-      const style = { tone: this.polishTone }
+      const source = ch.content.narrative || ''
       const styleLabel = this.polishStyleLabel
-      const full = this.buildAiText(mode, ch.content.narrative || '', style)
+      const task = this.activeTask || {}
       this.$set(this.aiPolish, ci, { mode: mode, modeLabel: meta.label, styleLabel: styleLabel, text: '', status: 'streaming' })
-      const step = Math.max(2, Math.round(full.length / 60))
-      let i = 0
-      const timer = setInterval(() => {
-        const cur = this.aiPolish[ci]
-        if (!cur || cur.status !== 'streaming') { clearInterval(timer); return }
-        i += step
-        const done = i >= full.length
+      try {
+        const result = await rewriteWithAi({
+          mode: mode,
+          tone: this.polishTone,
+          source: source,
+          reportName: task.name || '',
+          chapterName: ch.name || ''
+        })
+        const full = String(result.text || '').trim()
+        if (!full) throw new Error('模型未返回正文')
         this.$set(this.aiPolish, ci, {
           mode: mode,
           modeLabel: meta.label,
           styleLabel: styleLabel,
-          text: done ? full : full.slice(0, i),
-          status: done ? 'pending' : 'streaming',
-          // 生成完成即校验（数值 / 术语 / 篇幅），结果随改动一并持久化
-          guard: done ? guardCheck(ch.content.narrative || '', full, mode) : null
+          text: full,
+          status: 'pending',
+          model: result.model || '',
+          guard: guardCheck(source, full, mode)
         })
-        if (done) {
-          clearInterval(timer)
-          // 关闭弹窗 / 刷新后待审改动仍在（生成中不落盘，避免重开时卡在 streaming 态）
-          this.persistAiEdits()
-        }
-      }, 24)
+        this.persistAiEdits()
+      } catch (e) {
+        const fallback = this.buildAiText(mode, source, { tone: this.polishTone })
+        this.$set(this.aiPolish, ci, {
+          mode: mode,
+          modeLabel: meta.label,
+          styleLabel: styleLabel,
+          text: fallback,
+          status: 'pending',
+          model: 'local-fallback',
+          guard: guardCheck(source, fallback, mode)
+        })
+        this.$message.warning('大模型暂不可用，已使用本地规则生成：' + (e.message || '未配置模型'))
+        this.persistAiEdits()
+      }
     },
     // 接受改动：写入该章节正文并持久化（此后该章 narrative 即为定稿内容），再移出待审清单。
     // 未通过数值校验（guard.level === 'block'）的改动禁止接受，须重新生成或拒绝。
@@ -7980,6 +8169,7 @@ export default {
     // 风格选择持久化（刷新后保持）
     persistPolishStyle() {
       try { localStorage.setItem(POLISH_STYLE_KEY, JSON.stringify({ tone: this.polishTone })) } catch (e) { /* ignore */ }
+      this.saveActiveWorkspace()
     },
     // 该章节（附件报表）的数据来源类型与说明；正文类章节（无表号）返回 null
     fillTypeOf(ch) {
@@ -8065,16 +8255,27 @@ export default {
       this.importMapping = []
       this.importVisible = true
     },
-    // 选择文件并解析（CSV；Excel 可直接「另存为 CSV」）
+    // 选择文件并解析：Excel 使用统一表头识别（可跳过标题行），CSV 保持文本解析
     async onImportFile(file) {
       if (!file) return
       try {
-        const text = await readFileAsText(file)
-        const rows = parseCsv(text)
+        const ext = String(file.name || '').split('.').pop().toLowerCase()
+        let headers = []
+        let rows = []
+        if (ext === 'xlsx' || ext === 'xls') {
+          const table = await readExcelTable(file)
+          headers = table.headers.slice()
+          rows = (table.rows || []).slice(table.headerRowNumber)
+        } else {
+          const parsed = parseCsv(await readFileAsText(file))
+          if (!parsed.length) { this.$message.warning('文件为空或格式无法识别'); return }
+          headers = parsed[0]
+          rows = parsed.slice(1)
+        }
         if (!rows.length) { this.$message.warning('文件为空或格式无法识别'); return }
         this.importFileName = file.name
-        this.importHeaders = rows[0]
-        this.importRows = rows.slice(1)
+        this.importHeaders = headers.map((header, index) => String(header || '列' + (index + 1)).trim())
+        this.importRows = rows
         this.importMapping = suggestMapping(this.importHeaders, this.importTargetFields)
         if (!this.importMapping.length) {
           this.$message.warning('该章节无字段明细，无法建立字段映射')
@@ -8641,7 +8842,7 @@ export default {
         })
         t += '\n<b>补录方式（三选一）：</b>\n'
         t += '① 点击右侧对应行「去补录」，按引导填报\n'
-        t += '② 直接上传材料（PDF / Excel / 图片），系统解析后自动回填\n'
+        t += '② 直接上传材料（PDF / Excel / 图片），Excel 文件读取表头/行数，PDF/图片登记后人工审核\n'
         t += '③ 缺口较小时在对话中告知数据，系统代为落库\n'
       } else {
         t += '\n全部数据项已就绪，可直接进入生成与校验。\n'
@@ -8669,7 +8870,7 @@ export default {
       }
       if (item.suggest) lines.push('· 补录建议：' + item.suggest)
       lines.push('')
-      lines.push('补录方式：上传材料由系统解析回填，或直接在对话中告知数据（可逐项提供）。')
+      lines.push('补录方式：上传 Excel 读取表头/行数，PDF/图片登记后人工审核，或直接在对话中告知数据（可逐项提供）。')
       this.wbMessages.push({ role: 'agent', text: lines.join('\n') })
       this.$nextTick(() => { if (this.$refs.wbMsgs) this.$refs.wbMsgs.scrollTo({ top: this.$refs.wbMsgs.scrollHeight, behavior: 'smooth' }) })
     },
@@ -8762,7 +8963,7 @@ export default {
         } else {
           const tips = {
             1: '可核对报送三要素与用能单位概况，确认无误后进入数据采集。',
-            2: '可在对话中补录缺项数据，或上传材料由系统解析回填；缺项清零后自动放行。',
+            2: '可在对话中补录缺项数据，或上传 Excel 读取表头/行数，PDF/图片登记后人工审核；缺项清零后自动放行。',
             3: '可在面板顶部校验区查看校验结果并处置异常（确认处置 / 转人工核实），下方可展开章节查看换算依据与叙述；异常清零后可产出文件。',
             4: '可核验定稿版式通读与修订留痕，复核签发身份与内容指纹后签字归档；确需改动核心数值可对我说「退回阶段三重新计算」。'
           }

@@ -59,7 +59,11 @@ Thumbs.db
 
 # ===== 环境变量 =====
 .env.local
-.env.*.local
+.env*.local
+# 后端共享演示库入库，便于团队成员直接查看同一份数据；
+# SQLite 的 WAL/SHM 运行期文件仍排除（见 server/README.md）。
+agent/server/data/*
+!agent/server/data/app.db
 
 # ===== 缓存 =====
 .cache/

@@ -8,6 +8,101 @@
  * 流程：读取文件 → 解析为二维数组 → 表头识别 → 字段映射建议（含置信度）→ 预览确认 → 写入采集项
  */
 
+import * as XLSX from 'xlsx'
+
+const MATERIAL_EXCEL_RE = /\.(xlsx|xls)$/i
+const MATERIAL_IMAGE_RE = /\.(jpg|jpeg|png|gif|bmp|webp)$/i
+
+function rawMaterialFile(file) {
+  return file && file.raw ? file.raw : file
+}
+
+function hasMaterialCell(value) {
+  return value !== undefined && value !== null && String(value).trim() !== ''
+}
+
+export function isExcelFile(file) {
+  const raw = rawMaterialFile(file)
+  return !!raw && MATERIAL_EXCEL_RE.test(raw.name || '')
+}
+
+export function isImageFile(file) {
+  const raw = rawMaterialFile(file)
+  return !!raw && MATERIAL_IMAGE_RE.test(raw.name || '')
+}
+
+export async function readExcelTable(file) {
+  const raw = rawMaterialFile(file)
+  if (!raw) throw new Error('未取得文件')
+  if (!MATERIAL_EXCEL_RE.test(raw.name || '')) throw new Error('仅支持 .xlsx / .xls 文件')
+  let workbook
+  try {
+    const data = new Uint8Array(await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = event => resolve(event.target.result)
+      reader.onerror = () => reject(new Error('文件读取失败'))
+      reader.readAsArrayBuffer(raw)
+    }))
+    workbook = XLSX.read(data, { type: 'array' })
+  } catch (error) {
+    throw new Error('Excel 解析失败：' + (error.message || '文件格式不支持'))
+  }
+  for (const sheetName of workbook.SheetNames || []) {
+    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', raw: false }).filter(row => (row || []).some(hasMaterialCell))
+    if (!rows.length) continue
+    let headerIndex = 0
+    for (let i = 0; i < rows.length; i++) {
+      const filled = (rows[i] || []).filter(hasMaterialCell).length
+      if (filled >= 2 && rows.slice(i + 1).some(row => (row || []).some(hasMaterialCell))) { headerIndex = i; break }
+    }
+    const headerCells = (rows[headerIndex] || []).map((cell, index) => ({ index, name: String(cell || '').trim() })).filter(cell => cell.name)
+    const dataRows = rows.slice(headerIndex + 1)
+    const width = Math.max(...rows.map(row => (row || []).length), headerCells.length ? Math.max(...headerCells.map(cell => cell.index + 1)) : 0)
+    return {
+      fileName: raw.name || '', fileSize: raw.size || 0, sheetName, sheetCount: (workbook.SheetNames || []).length,
+      headerRowNumber: headerIndex + 1, headers: headerCells.map(cell => cell.name), headerCells,
+      columnCount: headerCells.length || width, rowCount: dataRows.length, totalRowCount: rows.length,
+      samples: dataRows.slice(0, 5).map((row, index) => ({ rowNumber: headerIndex + index + 2, values: Array.from({ length: width }, (_, cellIndex) => String((row || [])[cellIndex] ?? '').trim()) })),
+      rows
+    }
+  }
+  throw new Error('Excel 中没有可识别的数据行')
+}
+
+export function formatExcelSummary(table) {
+  if (!table) return '未读取到 Excel 数据'
+  const headers = (table.headers || []).slice(0, 12).join('、')
+  return '工作表「' + table.sheetName + '」：表头 ' + table.columnCount + ' 列、有效数据 ' + table.rowCount + ' 行；表头：' + (headers || '未识别')
+}
+
+export function normalizeMaterialFile(file) {
+  const raw = rawMaterialFile(file)
+  if (!raw) return { kind: 'unknown', fileName: '' }
+  if (isExcelFile(raw)) return { kind: 'excel', fileName: raw.name }
+  if (isImageFile(raw)) return { kind: 'image', fileName: raw.name }
+  return { kind: 'document', fileName: raw.name }
+}
+
+/** 读取 Excel（xlsx/xls）首个工作表为二维数组；CSV 继续走文本解析 */
+export function readExcelRows(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = e => {
+      try {
+        const data = new Uint8Array(e.target.result)
+        const workbook = XLSX.read(data, { type: 'array' })
+        const sheet = workbook.Sheets[workbook.SheetNames[0]]
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false })
+        resolve((rows || []).filter(r => (r || []).some(c => String(c).trim() !== '')))
+      } catch (err) {
+        reject(new Error('Excel 解析失败：' + (err.message || '文件格式不支持')))
+      }
+    }
+    reader.onerror = () => reject(new Error('Excel 文件读取失败'))
+    reader.readAsArrayBuffer(file)
+  })
+}
+
 /** 读取文件为文本（自动去除 UTF-8 BOM，避免表头首列带隐藏字符） */
 export function readFileAsText(file) {
   return new Promise((resolve, reject) => {

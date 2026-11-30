@@ -104,7 +104,8 @@
 import AgentAppLayout from './components/AgentAppLayout.vue'
 import CarbonRightPanel from './components/CarbonRightPanel.vue'
 import OnboardingGuide from '../components/OnboardingGuide.vue'
-import { loadCfpProducts } from '@/utils/productStore'
+import { listAccountingTasks, createAccountingTask, deleteAccountingTask } from '@/api/accounting'
+import { chatWithAi } from '@/api/ai'
 
 export default {
   name: 'PefAccountingCenter',
@@ -120,15 +121,7 @@ export default {
       onboardingStep: 0,
       newTask: { name: '', productId: '', product: '', standard: 'EU PEF', sopId: null },
       messages: [],
-      tasks: [
-        { id: 7, name: '6.5MW陆上风电机组环境足迹核算', product: '6.5MW陆上风电机组 (叶轮171m)', status: '运行中', progress: 15, currentStage: '阶段2·LCI数据采集', updateTime: '2026-09-11', taskId: 'TASK-WIND-171' },
-        { id: 6, name: '风电叶片环境足迹核算', product: '玻纤环氧叶片 78.5m', status: '运行中', progress: 25, currentStage: '阶段2·LCI数据采集', updateTime: '2026-07-14', taskId: 'TASK-BLADE-785' },
-        { id: 1, name: '塔筒钢材环境足迹核算', product: 'Q355E 塔筒 128t', status: '运行中', progress: 65, currentStage: '阶段5·影响评价', updateTime: '2026-06-29', taskId: 'T-001' },
-        { id: 2, name: '齿轮箱LCA分析', product: '3.0MW 齿轮箱 22t', status: '已完成', progress: 100, currentStage: '阶段9·报告生成', updateTime: '2026-06-28', taskId: 'T-002' },
-        { id: 3, name: '变流器设备核算', product: '全功率变流器 3.0MW', status: '异常', progress: 40, currentStage: '阶段3·数据采集', updateTime: '2026-06-30', taskId: 'T-003' },
-        { id: 4, name: '机舱罩复合材料核算', product: '玻璃钢机舱罩', status: '运行中', progress: 30, currentStage: '阶段2·范围界定', updateTime: '2026-06-30', taskId: 'T-004' },
-        { id: 5, name: '基础混凝土环境足迹', product: 'C40 混凝土基础', status: '已完成', progress: 100, currentStage: '阶段9·报告生成', updateTime: '2026-06-26', taskId: 'T-005' }
-      ],
+      tasks: [],
       conversations: [
         { id: 'C-001', name: '塔筒钢材环境足迹咨询', preview: '关于Q355E塔筒128t的多类别环境影响核算流程...', messageCount: 12, updateTime: '2026-07-14 10:30' },
         { id: 'C-002', name: '风电叶片LCA标准选择', preview: 'EU PEF与ISO 14040/14044在叶片核算中的差异...', messageCount: 8, updateTime: '2026-07-12 15:20' },
@@ -159,7 +152,8 @@ export default {
   beforeDestroy() {
     window.removeEventListener('cfp-products-changed', this._onProductsChanged)
   },
-  mounted() {
+  async mounted() {
+    await this.loadTasksFromBackend()
     // 从企业产品库统一存取（cfp_products_v4，与 EnterpriseProductLibrary 同源）
     try {
       this.enterpriseProducts = loadCfpProducts()
@@ -188,23 +182,44 @@ export default {
     this.pushWelcomeMessage()
   },
   methods: {
+    async loadTasksFromBackend() {
+      try {
+        const res = await listAccountingTasks({ scenarioCode: 'PEF' })
+        const rows = res.data || []
+        this.tasks = rows.map(function(item) {
+          return { id: item.id, name: item.productName || item.name, product: item.standard, status: item.status === 'completed' ? '已完成' : '运行中', progress: Math.min(100, Math.round(((Number(item.currentStepIndex) || 0) + 1) / 9 * 100)), currentStage: '阶段' + ((Number(item.currentStepIndex) || 0) + 1) + '·进行中', updateTime: item.updatedAt || item.createdAt, taskId: item.id }
+        })
+      } catch (e) { this.tasks = [] }
+    },
     onUserSend(text) {
       this.messages.push({ role: 'user', text, time: '刚刚', type: 'text' })
       if (text.includes('新建') || text.includes('创建') || text.includes('开始核算') || text.includes('新建任务')) {
-        this.messages.push({ role: 'agent', text: '正在为您启动九阶段核算流程，即将进入产品碳足迹智能体工作区...', time: '刚刚', type: 'text' })
+        this.messages.push({ role: 'agent', text: '正在为您启动九阶段核算流程，即将进入产品环境足迹智能体工作区...', time: '刚刚', type: 'text' })
         setTimeout(() => {
           this.enterTask()
         }, 800)
         return
       }
-      setTimeout(() => {
-        this.messages.push({ role: 'agent', text: this.reply(text), time: '刚刚', type: 'text' })
-      }, 500)
+      const ruleReply = this.reply(text)
+      if (ruleReply) {
+        this.messages.push({ role: 'agent', text: ruleReply, time: '刚刚', type: 'text' })
+        return
+      }
+      chatWithAi({
+        agentName: '小易',
+        scenario: 'PEF产品环境足迹核算',
+        stageName: '核算工作台',
+        content: text
+      }).then(ai => {
+        this.messages.push({ role: 'agent', text: ai.content || '暂未生成有效回复。', time: '刚刚', type: 'text' })
+      }).catch(() => {
+        this.messages.push({ role: 'agent', text: '智能体服务暂不可用，请稍后重试。', time: '刚刚', type: 'text' })
+      })
     },
     reply(input) {
       if (input.includes('进度') || input.includes('状态')) return '当前共有 ' + this.tasks.length + ' 个核算任务，其中 ' + this.tasks.filter(t => t.status === '运行中').length + ' 个运行中，' + this.tasks.filter(t => t.status === '已完成').length + ' 个已完成。点击右侧"任务列表"可查看详情。'
       if (input.includes('异常') || input.includes('错误')) return '发现1个异常任务：充电桩设备核算（T-003），3月用电量数据缺失。点击右侧该任务进行查看和处理。'
-      return '我理解您的问题。输入"新建任务"可直接进入九阶段核算流程，或点击右侧面板切换查看。'
+      return ''
     },
     goToProductLibrary() {
       if (this.$router) this.$router.push('/agent-center/apps/enterprise-product-library')
@@ -231,20 +246,38 @@ export default {
         this.messages.splice(guideIdx >= 0 ? guideIdx : lastFormIdx, guideIdx >= 0 ? 2 : 1)
       }
     },
-    submitCreate() {
+    async submitCreate() {
       if (!this.newTask.name || !this.newTask.productId) {
         this.$message.warning('请选择核算产品并填写任务名称')
         return
       }
+      const cfpTaskId = 'task-' + Date.now()
+      const rawTask = {
+        id: cfpTaskId,
+        productName: this.newTask.name,
+        standard: this.newTask.standard,
+        sopId: this.newTask.sopId || null,
+        currentStepIndex: 0,
+        createdAt: new Date().toLocaleString('zh-CN'),
+        updatedAt: new Date().toLocaleString('zh-CN'),
+        status: 'in-progress',
+        scenarioCode: 'PEF'
+      }
+      try {
+        await createAccountingTask(rawTask)
+      } catch (e) {
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       const task = {
-        id: this.tasks.length + 1,
+        id: cfpTaskId,
         name: this.newTask.name,
         product: this.newTask.product,
         status: '运行中',
         progress: 5,
         currentStage: '阶段1·目标定义',
         updateTime: '刚刚',
-        taskId: 'T-' + String(this.tasks.length + 1).padStart(3, '0')
+        taskId: cfpTaskId
       }
       this.tasks.unshift(task)
       const lastFormIdx = this.messages.findIndex((m, i) => i >= this.messages.length - 2 && m.type === 'form')
@@ -255,7 +288,7 @@ export default {
       }
       if (this.newTask.sopId) {
         this.writeSopInheritance()
-        this.messages.push({ role: 'agent', text: '已创建核算任务"' + task.name + '"，产品：' + task.product + '，标准：' + this.newTask.standard + '（已关联SOP，将自动继承模型配置）。正在进入九阶段核算流程...', time: '刚刚', type: 'text' })
+        this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '，标准：' + this.newTask.standard + '（已关联SOP，将自动继承模型配置）。正在进入九阶段核算流程...', time: '刚刚', type: 'text' })
         this.rightPanel = 'tasks'
         var self = this
         setTimeout(function() {
@@ -263,7 +296,7 @@ export default {
           self.newTask = { name: '', productId: '', product: '', standard: 'ISO 14067', sopId: null }
         }, 800)
       } else {
-        this.messages.push({ role: 'agent', text: '已创建核算任务"' + task.name + '"，产品：' + task.product + '，标准：' + this.newTask.standard + '。请在右侧点击进入九阶段核算流程。', time: '刚刚', type: 'text' })
+        this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '，标准：' + this.newTask.standard + '。请在右侧点击进入九阶段核算流程。', time: '刚刚', type: 'text' })
         this.rightPanel = 'tasks'
         this.newTask = { name: '', productId: '', product: '', standard: 'ISO 14067', sopId: null }
         this.$message.success('任务创建成功')

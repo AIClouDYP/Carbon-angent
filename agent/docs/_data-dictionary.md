@@ -14,9 +14,11 @@
 | emission_factor_library | agent-center · 排放因子库 | 公域排放因子（官方缺省 / 分时分区电力 / 国际因子） | 配置数据（长期） | GET /factors |
 | enterprise_measured_factors | 企业因子库（私域） | 企业实测因子（P1/P0 私因数） | 台账数据（长期） | GET/POST /factors/enterprise |
 | cfp_factor_mapping_memory | 因子匹配服务 | 因子匹配记忆与人工纠偏结果（回写 P0） | 台账数据（长期） | POST /factors/mapping-memory |
+| cfp_factor_import_batches | 排放因子库 | 因子批量导入批次（文件名、库版本、成功/失败数、错误清单），最多保留最近50批 | 配置审计数据（长期） | GET /factors/import-batches |
+| cfp_factor_traces | 因子匹配服务 | 因子匹配 Evidence Trace（按 traceId 索引，记录候选、决策链、单位换算与置信度） | 审计数据（长期） | GET /factors/traces/{traceId} |
 | cfp_formula_library | agent-center · 核算公式库 | 核算公式（含内置公式幂等合并兜底） | 配置数据（长期） | GET /formulas |
 | cfp_org_accounting_templates | agent-center · 组织模板库 | 企业侧核算模板 | 配置数据（长期） | GET/POST /accounting-templates |
-| cfp_sops / cfp_products / cfp_processes | 产品 SOP 库 / 产品与物料库 / 单元过程库 | 私域台账（SOP、产品与物料、单元过程） | 台账数据（长期） | GET/POST /products、/sops、/processes |
+| cfp_sops / cfp_products / cfp_processes | 产品 SOP 库 / 企业产品库 / 单元过程库 | 私域台账（SOP、企业产品、单元过程） | 台账数据（长期） | GET/POST /products、/sops、/processes |
 | cfp_inherit_sop / pef_inherit_sop | 产品碳足迹 / PEF | 跨模块带入的 SOP 继承项（一次性消费） | 会话数据（短周期） | 无需接口（前端传递） |
 | org_resources_v2 | agent-center · 组织资源库 | 主体、表计与档案台账（资格核验与场景路由的数据来源） | 台账数据（长期） | GET/POST /org-resources |
 | org_carbon_reports_v2 / org_carbon_reports | 报告与档案中心 | 归档报告底卷（v2 现行；v1 兼容读取） | 归档数据（长期） | GET/POST /reports/archive |
@@ -53,7 +55,7 @@
 | zero-carbon-factory | 核算模型草稿 | object | 指标 → 构成子模块 → 输入项三级模型（含特殊口径：含/不含原料用能、绿电四类来源），确认后版本化冻结 | 阶段② 模型搭建 | POST /zcf/model |
 | zero-carbon-factory | 指标核算结果 | array | 核心指标两级判定（基本要求 / 目标要求）+ 引导指标；逐行验算式与数据来源标注 | 阶段④ 指标核算与评价 | POST /zcf/evaluate |
 | zero-carbon-factory | 材料包 | object | 建设方案（官方大纲六章）+ 证明材料附件与目录 + 内容指纹 | 阶段⑥ 材料编制 | POST /zcf/materials |
-| agent-center | DEFAULT_SKILLS | array | 10 个默认 Skill 配置的唯一来源；含 id/name/promptScope/icon/color/desc/modified/knowledgeBase/updatedAt/promptTemplate；promptScope=global 为全局单模板，scenario 为按业务场景拆分模板 | `agent-center/data/skillPrompts.js` | GET /skills |
+| agent-center | DEFAULT_SKILLS | array | 11 个默认 Skill 配置的唯一来源；含 id/name/promptScope/icon/color/desc/modified/knowledgeBase/updatedAt/promptTemplate；promptScope=global 为全局单模板，scenario 为按业务场景拆分模板 | `agent-center/data/skillPrompts.js` | GET /skills |
 | agent-center | skill.promptTemplate | string | Prompt 模板全文；`{{\w+}}` 变量由系统运行时填充，编辑时只允许修改描述文字，不允许丢失原变量 | SkillManagement.vue + skillPrompts.js | PUT /skills/{id}/template |
 | agent-center | boundary-config 默认边界 | object | `policyStandardService.BOUNDARY_DEFAULTS` 仅按需要核算边界的 PCF/PEF/ORG/BJ/PARK 场景维护结构化默认边界；`getBoundaryDefaults(scenarioKey)` 始终读取 Skill 场景模板并返回 `{ template, sourceMeta }` 或 `null` | `policyStandardService.js` | GET /skills/boundary-config/defaults?scenario= |
 | org-accounting | org_resources_v2 / ghg_cycle_config / ghg_task_list | 见第一节 | 组织资源台账 / 核算周期配置 / 任务列表 | agentCoreMixin | 见第一节 |

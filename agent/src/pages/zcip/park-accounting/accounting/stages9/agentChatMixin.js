@@ -1,4 +1,8 @@
 import * as echarts from 'echarts'
+import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
+import { createAccountingTask, updateAccountingTask, listAccountingTasks } from '@/api/accounting'
+import { chatWithAi } from '@/api/ai'
+import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 
 export default {
   methods: {
@@ -64,6 +68,8 @@ export default {
 
       // 模拟重新发送
       setTimeout(() => {
+        this.isTyping = false
+        const response = this.generateAIResponse(text)
         this.sendUserMessage(lastUserMsg.content)
       }, 300)
     },    /** 阶段6 · 完成消息（园区版） */
@@ -260,6 +266,27 @@ export default {
     // ===== 任务管理方法 =====
     persistTaskList() {
       try { localStorage.setItem('park_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
+      this.syncTasksToBackend()
+    },
+    async syncTasksToBackend() {
+      const list = Array.isArray(this.taskList) ? this.taskList : []
+      for (const task of list) {
+        if (!task || !task.id) continue
+        const payload = { ...task, scenarioCode: 'PARK' }
+        try {
+          if (task.backendSynced) await updateAccountingTask(task.id, payload)
+          else { await createAccountingTask(payload); task.backendSynced = true }
+        } catch (e) { /* 后端不可用时保留本地缓存 */ }
+      }
+    },
+    async loadTasksFromBackend() {
+      try {
+        const res = await listAccountingTasks({ scenarioCode: 'PARK' })
+        if (Array.isArray(res.data)) {
+          this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
+          try { localStorage.setItem('park_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
+        }
+      } catch (e) { /* 保留本地缓存 */ }
     },
     saveStageSnapshot() {
       if (!this.currentTaskId) return
@@ -372,6 +399,7 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'PARK', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
@@ -424,6 +452,7 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'PARK', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
@@ -452,6 +481,7 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'PARK', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
@@ -770,15 +800,12 @@ export default {
       this.inputText = ''
       this.scrollToBottom()
       this.isTyping = true
-
-      setTimeout(() => {
+      this.resolveChatResponse(text).then(response => {
         this.isTyping = false
-        const response = this.generateAIResponse(text)
         if (!response) {
           this.saveStageSnapshot()
           return
         }
-        // 第一条消息：阶段完成
         const aiMsg = {
           id: `MSG-${Date.now()}`,
           role: 'assistant',
@@ -788,46 +815,62 @@ export default {
         }
         this.messages.push(aiMsg)
         this.scrollToBottom()
-
-        // 如果有后续消息（下一阶段开始），延迟推送第二条
         if (response.followUpContent) {
           this.isTyping = true
           setTimeout(() => {
             this.isTyping = false
-            const followUpMsg = {
+            this.messages.push({
               id: `MSG-${Date.now()}`,
               role: 'assistant',
               content: response.followUpContent,
               timestamp: new Date().toLocaleTimeString('zh-CN'),
               suggestions: response.followUpSuggestions
-            }
-            this.messages.push(followUpMsg)
+            })
             if (response.nextStepIndex !== undefined) {
+              const _prevStep = this.currentStepIndex
               this.currentStepIndex = response.nextStepIndex
+              if (this.onStepChanged) this.onStepChanged(_prevStep, this.currentStepIndex)
             }
-            if (response.validationStep !== undefined) {
-              this.validationStep = response.validationStep
-            }
+            if (response.validationStep !== undefined) this.validationStep = response.validationStep
             this.scrollToBottom()
             this.saveStageSnapshot()
           }, 1200)
         } else {
-          // 无后续消息，立即处理状态变更
           if (response.nextStepIndex !== undefined) {
+            const _prevStep2 = this.currentStepIndex
             this.currentStepIndex = response.nextStepIndex
+            if (this.onStepChanged) this.onStepChanged(_prevStep2, this.currentStepIndex)
           }
-          if (response.validationStep !== undefined) {
-            this.validationStep = response.validationStep
-          }
+          if (response.validationStep !== undefined) this.validationStep = response.validationStep
           this.scrollToBottom()
           this.saveStageSnapshot()
         }
-      }, 1000)
+      }).catch(() => {
+        this.isTyping = false
+        this.saveStageSnapshot()
+      })
     },
     /** 生成 AI 响应（所有对话消息与阶段跳转的唯一出口）
      *  返回值结构：{ content, suggestions, followUpContent, followUpSuggestions, nextStepIndex, ... }
      *  注意：请勿在 processInput() 的前置拦截区 return 消息，那里 return 会被丢弃
      */
+    async resolveChatResponse(text) {
+      const response = this.generateAIResponse(text)
+      if (response) return response
+      try {
+        const ai = await chatWithAi({
+          agentName: '园区碳核算智能体',
+          scenario: '园区碳核算',
+          stageName: (this.stageName || ('阶段' + (this.currentStepIndex + 1))),
+          content: text
+        })
+        const content = String(ai.content || '').trim()
+        if (!content) return null
+        return { content: content, suggestions: [] }
+      } catch (e) {
+        return null
+      }
+    },
     generateAIResponse(input) {
       const lower = input.toLowerCase()
 
@@ -1178,7 +1221,7 @@ export default {
     },
     handleValItemClick(item) {
       if (item.status === 'resolved') return
-      
+
       let text = ''
       if (item.id === 'val-1') {
         const val = item.value || '30'
@@ -1205,7 +1248,7 @@ export default {
         const val = item.value || '3.0'
         text = `接受并确认玻纤处置因子地理评分: ${val}`
       }
-      
+
       // Update UI status immediately
       item.status = 'resolved'
       item.statusLabel = '已处理'
@@ -1228,51 +1271,61 @@ export default {
       link.click()
       URL.revokeObjectURL(link.href)
     },
-    handleSupplementFile(file) {
+    async handleSupplementFile(file) {
       if (!file || !file.name) return
-      // 添加到文件列表
-      this.supplementFiles.push({ name: file.name, raw: file.raw, parsed: false })
-      // 模拟解析文件并自动填充缺失数据
+      const raw = file.raw || file
+      const fItem = { name: raw.name, raw, parsed: false, reviewStatus: 'pending' }
+      this.supplementFiles.push(fItem)
+      if (!isExcelFile(raw)) {
+        this.messages.push({
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          content: '**【材料已登记】** 「' + raw.name + '」\n未执行 OCR，也未自动写入任何数值。请人工审核原始材料后，在右侧逐项填报或确认。',
+          timestamp: new Date().toLocaleTimeString('zh-CN')
+        })
+        this.$message.info('已登记材料，请人工审核后填报')
+        this.saveStageSnapshot()
+        this.scrollToBottom()
+        return
+      }
       this.isTyping = true
       this.messages.push({
         id: 'MSG-' + Date.now(),
         role: 'assistant',
-        content: `**【数据补充】** 正在解析上传文件「${file.name}」...\n提取活动数据中，请稍候。`,
+        content: '**【数据补充】** 正在读取 Excel「' + raw.name + '」...',
         timestamp: new Date().toLocaleTimeString('zh-CN')
       })
       this.scrollToBottom()
-      setTimeout(() => {
-        this.isTyping = false
-        // 标记文件已解析
-        const fItem = this.supplementFiles.find(f => f.name === file.name)
-        if (fItem) fItem.parsed = true
-        // 模拟：根据文件类型自动填充缺失项
-        const filled = []
-        this.validationItems.forEach(item => {
-          if (item.status === 'missing' && !item.value) {
-            if (item.id === 'val-1') { item.value = '30'; filled.push(`铜(线束) 30 kg`) }
-            else if (item.id === 'val-2') { item.value = '850'; filled.push(`天然气 850 Nm³（确认仅计使用侧）`) }
-          }
+      try {
+        const table = await readExcelTable(raw)
+        fItem.parsed = true
+        fItem.table = table
+        fItem.reviewStatus = 'pending'
+        const sampleText = (table.samples || []).slice(0, 3).map(sample =>
+          '• 第 ' + sample.rowNumber + ' 行：' + sample.values.filter(Boolean).slice(0, 8).join(' | ')
+        ).join('\n')
+        this.messages.push({
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          content: '**【Excel 读取完成】** 「' + raw.name + '」\n' + formatExcelSummary(table) +
+            '\n表头行：第 ' + table.headerRowNumber + ' 行\n' +
+            (sampleText ? '\n样例行：\n' + sampleText + '\n' : '') +
+            '\n已读取实际表格统计，未自动写入固定数值。请在右侧逐项核对并确认。',
+          timestamp: new Date().toLocaleTimeString('zh-CN')
         })
-        if (filled.length > 0) {
-          this.messages.push({
-            id: 'MSG-' + Date.now(),
-            role: 'assistant',
-            content: `**【文件解析完成】** 「${file.name}」已成功解析，提取到以下补充数据：\n${filled.map(f => '• ' + f).join('\n')}\n\n已自动填入对应缺失项，请在校验列表中确认后提交。`,
-            timestamp: new Date().toLocaleTimeString('zh-CN'),
-            suggestions: ['全部确认提交', '暂不处理，直接计算']
-          })
-        } else {
-          this.messages.push({
-            id: 'MSG-' + Date.now(),
-            role: 'assistant',
-            content: `**【文件解析完成】** 「${file.name}」已解析，未发现与当前缺失项直接匹配的数据。您仍可在校验列表中手动填报。`,
-            timestamp: new Date().toLocaleTimeString('zh-CN')
-          })
-        }
+      } catch (error) {
+        fItem.reviewStatus = 'error'
+        this.messages.push({
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          content: '**【Excel 读取失败】** 「' + raw.name + '」\n' + (error.message || '文件格式不支持') + '\n请检查文件后重新上传，或手工填报。',
+          timestamp: new Date().toLocaleTimeString('zh-CN')
+        })
+      } finally {
+        this.isTyping = false
         this.scrollToBottom()
         this.saveStageSnapshot()
-      }, 1500)
+      }
     },
     // 采纳智能体推荐值：一键填入推荐值并按当前流程提交确认
     adoptRecommended(item) {
@@ -1652,7 +1705,8 @@ export default {
       this._onWinResize = () => this.handleChartResize()
       window.addEventListener('resize', this._onWinResize)
     }
-    // 从localStorage加载历史任务列表
+    // 后端为主数据源，localStorage 仅作兼容缓存
+    this.loadTasksFromBackend()
     try {
       const saved = localStorage.getItem('park_task_list')
       if (saved) this.taskList = JSON.parse(saved)

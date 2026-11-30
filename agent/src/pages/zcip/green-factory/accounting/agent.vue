@@ -127,6 +127,7 @@
           </div>
         </div>
         <!-- 输入框 -->
+        <input ref="greenAttachmentInput" type="file" accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png" style="display:none;" @change="onGreenAttachmentSelected" />
         <div class="chat-input-area">
           <div class="input-box">
             <textarea class="input-textarea" v-model="tlInputText" placeholder="输入「开始自评」启动绿色工厂自评流程，或输入问题…" rows="1"
@@ -136,7 +137,7 @@
                 <span class="toolbar-icon" title="快捷指令" @click="showCmdPanel = !showCmdPanel"><i class="el-icon-s-opportunity"></i></span>
                 <span class="toolbar-icon" title="语音输入" @click="$message.info('语音输入功能开发中')"><i class="el-icon-microphone"></i></span>
                 <span class="toolbar-icon" title="图片上传" @click="$message.info('图片上传功能开发中')"><i class="el-icon-picture"></i></span>
-                <span class="toolbar-icon" title="附件上传" @click="$message.info('附件上传功能开发中')"><i class="el-icon-upload2"></i></span>
+                <span class="toolbar-icon" title="附件上传" @click="openGreenAttachmentPicker"><i class="el-icon-upload2"></i></span>
               </div>
               <button class="send-btn" :disabled="!tlInputText.trim()" @click="handleTlSend" :style="{ background: themeColor }">
                 <i class="el-icon-s-promotion"></i>
@@ -258,6 +259,7 @@
             </div>
           </div>
           <!-- 输入框 -->
+          <input ref="greenAttachmentInput" type="file" accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png" style="display:none;" @change="onGreenAttachmentSelected" />
           <div class="chat-input-area">
             <div class="input-box">
               <textarea class="input-textarea" v-model="inputText" placeholder="提问或输入指令（输入 / 呼出快捷指令）…" rows="1"
@@ -267,7 +269,7 @@
                   <span class="toolbar-icon" title="快捷指令" @click="showCmdPanel = !showCmdPanel"><i class="el-icon-s-opportunity"></i></span>
                   <span class="toolbar-icon" title="语音输入" @click="$message.info('语音输入功能开发中')"><i class="el-icon-microphone"></i></span>
                   <span class="toolbar-icon" title="图片上传" @click="$message.info('图片上传功能开发中')"><i class="el-icon-picture"></i></span>
-                  <span class="toolbar-icon" title="附件上传" @click="$message.info('附件上传功能开发中')"><i class="el-icon-upload2"></i></span>
+                  <span class="toolbar-icon" title="附件上传" @click="openGreenAttachmentPicker"><i class="el-icon-upload2"></i></span>
                 </div>
                 <button class="send-btn" :disabled="!inputText.trim() || isTyping" @click="handleSend" :style="{ background: themeColor }">
                   <i class="el-icon-s-promotion"></i>
@@ -603,7 +605,7 @@
                               </el-tag>
                               <span class="cp-src-text" :title="r.data.source">{{ r.data.source || '—' }}</span>
                               <el-button size="mini" type="text" icon="el-icon-folder-opened" title="从佐证材料库选择" @click.stop="linkCollectProof(r, '数据', 'link')"></el-button>
-                              <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料识别" @click.stop="linkCollectProof(r, '数据', 'upload')"></el-button>
+                              <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料（Excel 读取统计，其他文件人工审核）" @click.stop="linkCollectProof(r, '数据', 'upload')"></el-button>
                             </span>
                             <span class="pm-c-status">
                               <el-tag size="mini" :type="itemConfirmStatus(r.data).type" effect="plain" class="pm-status-tag" @click.stop="toggleItemConfirm(r.data)">{{ itemConfirmStatus(r.data).text }}</el-tag>
@@ -645,7 +647,7 @@
                                 </el-tag>
                                 <span class="cp-src-text" :title="it.source">{{ it.source || '—' }}</span>
                                 <el-button size="mini" type="text" icon="el-icon-folder-opened" title="从佐证材料库选择" @click.stop="linkCollectProof({ item: it.item, data: it }, '数据', 'link')"></el-button>
-                                <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料识别" @click.stop="linkCollectProof({ item: it.item, data: it }, '数据', 'upload')"></el-button>
+                                <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料（Excel 读取统计，其他文件人工审核）" @click.stop="linkCollectProof({ item: it.item, data: it }, '数据', 'upload')"></el-button>
                               </span>
                               <span class="pm-c-status">
                                 <el-tag size="mini" :type="itemConfirmStatus(it).type" effect="plain" class="pm-status-tag" @click="toggleItemConfirm(it)">{{ itemConfirmStatus(it).text }}</el-tag>
@@ -665,7 +667,7 @@
                                 </el-tag>
                                 <span class="cp-src-text" :title="grp.productOutputs[p.name].source">{{ grp.productOutputs[p.name].source }}</span>
                                 <el-button size="mini" type="text" icon="el-icon-folder-opened" title="从佐证材料库选择" @click.stop="linkCollectProof({ item: grp.denLabel, data: grp.productOutputs[p.name] }, '数据', 'link')"></el-button>
-                                <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料识别" @click.stop="linkCollectProof({ item: grp.denLabel, data: grp.productOutputs[p.name] }, '数据', 'upload')"></el-button>
+                                <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料（Excel 读取统计，其他文件人工审核）" @click.stop="linkCollectProof({ item: grp.denLabel, data: grp.productOutputs[p.name] }, '数据', 'upload')"></el-button>
                               </span>
                               <span class="pm-c-status">
                                 <el-tag size="mini" :type="itemConfirmStatus(grp.productOutputs[p.name]).type" effect="plain" class="pm-status-tag" @click="toggleItemConfirm(grp.productOutputs[p.name])">{{ itemConfirmStatus(grp.productOutputs[p.name]).text }}</el-tag>
@@ -722,7 +724,7 @@
                                   </el-tag>
                                   <span class="cp-src-text" :title="it.source">{{ it.source || '—' }}</span>
                                   <el-button size="mini" type="text" icon="el-icon-folder-opened" title="从佐证材料库选择" @click.stop="linkCollectProof({ item: it.item, data: it }, '数据', 'link')"></el-button>
-                                  <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料识别" @click.stop="linkCollectProof({ item: it.item, data: it }, '数据', 'upload')"></el-button>
+                                  <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料（Excel 读取统计，其他文件人工审核）" @click.stop="linkCollectProof({ item: it.item, data: it }, '数据', 'upload')"></el-button>
                                 </span>
                                 <span class="pm-c-status">
                                   <el-tag size="mini" :type="itemConfirmStatus(it).type" effect="plain" class="pm-status-tag" @click="toggleItemConfirm(it)">{{ itemConfirmStatus(it).text }}</el-tag>
@@ -767,7 +769,7 @@
                                   </el-tag>
                                   <span class="cp-src-text" :title="grp.productOutputs[p.name].source">{{ grp.productOutputs[p.name].source }}</span>
                                   <el-button size="mini" type="text" icon="el-icon-folder-opened" title="从佐证材料库选择" @click.stop="linkCollectProof({ item: p.name + ' 产量', data: grp.productOutputs[p.name] }, '数据', 'link')"></el-button>
-                                  <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料识别" @click.stop="linkCollectProof({ item: p.name + ' 产量', data: grp.productOutputs[p.name] }, '数据', 'upload')"></el-button>
+                                  <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料（Excel 读取统计，其他文件人工审核）" @click.stop="linkCollectProof({ item: p.name + ' 产量', data: grp.productOutputs[p.name] }, '数据', 'upload')"></el-button>
                                 </span>
                                 <span class="pm-c-factor">{{ (allocRatio(grp, p.name) * 100).toFixed(1) }}%</span>
                                 <span class="pm-c-energy">{{ allocValue(grp, p.name).toFixed(1) }} {{ grp.sumUnit }}</span>
@@ -805,7 +807,7 @@
                               </el-tag>
                               <span class="cp-src-text" :title="r.data.source">{{ r.data.source || '—' }}</span>
                               <el-button size="mini" type="text" icon="el-icon-folder-opened" :title="r.data.sourceType === 'platform' ? '用材料替换（覆盖底座数据）' : '从佐证材料库选择'" @click="linkCollectProof(r, '数据', 'link')"></el-button>
-                              <el-button size="mini" type="text" icon="el-icon-upload2" :title="r.data.sourceType === 'platform' ? '上传材料替换（覆盖底座数据）' : '上传材料识别'" @click="linkCollectProof(r, '数据', 'upload')"></el-button>
+                              <el-button size="mini" type="text" icon="el-icon-upload2" title="上传材料（Excel 读取统计，其他文件人工审核）" @click="linkCollectProof(r, '数据', 'upload')"></el-button>
                               <el-button v-if="r.data.overridden" size="mini" type="text" icon="el-icon-refresh-left" title="恢复底座数据" @click="restorePlatformData(r)"></el-button>
                             </span>
                             <span class="cp-c-status">

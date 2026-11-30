@@ -1,4 +1,8 @@
 import * as echarts from 'echarts'
+import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
+import { listAccountingTasks, createAccountingTask, updateAccountingTask, deleteAccountingTask } from '@/api/accounting'
+import { chatWithAi } from '@/api/ai'
+import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 
 export default {
   methods: {
@@ -169,9 +173,30 @@ export default {
     },
     // ===== 任务管理方法 =====
     persistTaskList() {
+      // localStorage 仅作为离线兼容缓存；后端是任务数据源。
       try { localStorage.setItem('cfp_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
+      this.syncTasksToBackend()
       // 通知工作台（CarbonAccountingCenter）实时刷新任务列表
       try { window.dispatchEvent(new CustomEvent('cfp-tasks-changed')) } catch (e2) { /* ignore */ }
+    },
+    async syncTasksToBackend() {
+      const list = Array.isArray(this.taskList) ? this.taskList : []
+      for (const task of list) {
+        if (!task || !task.id) continue
+        const payload = { ...task, scenarioCode: task.scenarioCode || 'PCF' }
+        try {
+          if (task.backendSynced) {
+            await updateAccountingTask(task.id, payload)
+          } else {
+            await createAccountingTask(payload)
+            task.backendSynced = true
+          }
+        } catch (e) {
+          if (e && e.status === 409) {
+            try { await updateAccountingTask(task.id, payload); task.backendSynced = true } catch (e2) { /* ignore */ }
+          }
+        }
+      }
     },
     saveStageSnapshot() {
       if (!this.currentTaskId) return
@@ -190,6 +215,8 @@ export default {
         isModelBuilt: this.isModelBuilt,
         validationStep: this.validationStep,
         validationActiveTab: this.validationActiveTab,
+        stage6FocusFlowId: this.stage6FocusFlowId,
+        stage6FocusIssueId: this.stage6FocusIssueId,
         validationItems: JSON.parse(JSON.stringify(this.validationItems || [])),
         analysisActiveTab: this.analysisActiveTab,
         analysisSubStep: this.analysisSubStep,
@@ -198,6 +225,19 @@ export default {
         isReportArchived: this.isReportArchived,
         isSopPublished: this.isSopPublished,
         modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
+        modelEntryInitialized: this.modelEntryInitialized,
+        modelSourceType: this.modelSourceType,
+        stage3SopApplied: this.stage3SopApplied ? JSON.parse(JSON.stringify(this.stage3SopApplied)) : null,
+        stage3ParsedMaterial: this.stage3ParsedMaterial ? JSON.parse(JSON.stringify(this.stage3ParsedMaterial)) : null,
+        stage3SkillState: JSON.parse(JSON.stringify(this.stage3SkillState || {})),
+        stage456Orchestration: JSON.parse(JSON.stringify(this.stage456Orchestration || {})),
+        stage456DataCollection: JSON.parse(JSON.stringify(this.stage456DataCollection || {})),
+        stage456FactorMatches: JSON.parse(JSON.stringify(this.stage456FactorMatches || {})),
+        stage456ValidationResult: JSON.parse(JSON.stringify(this.stage456ValidationResult || {})),
+        stage456SkillInputs: JSON.parse(JSON.stringify(this.stage456SkillInputs || {})),
+        stage7Calculation: JSON.parse(JSON.stringify(this.stage7Calculation || {})),
+        stage9Report: JSON.parse(JSON.stringify(this.stage9Report || {})),
+        stage8Analysis: JSON.parse(JSON.stringify(this.stage8Analysis || {})),
         emissionValueMap: JSON.parse(JSON.stringify(this.emissionValueMap || {})),
         standards: JSON.parse(JSON.stringify(this.standards || [])),
         // 任务标识：快照落库后任何入口都不应把它再当成「空壳/副本」重建
@@ -218,6 +258,8 @@ export default {
       this.isModelBuilt = snapshot.isModelBuilt || false
       this.validationStep = snapshot.validationStep || 0
       this.validationActiveTab = snapshot.validationActiveTab || 'validation'
+      this.stage6FocusFlowId = snapshot.stage6FocusFlowId || ''
+      this.stage6FocusIssueId = snapshot.stage6FocusIssueId || ''
       this.validationItems = snapshot.validationItems ? JSON.parse(JSON.stringify(snapshot.validationItems)) : this.validationItems
       this.analysisActiveTab = snapshot.analysisActiveTab || 'routine'
       this.analysisSubStep = snapshot.analysisSubStep || 0
@@ -228,7 +270,28 @@ export default {
       this.modelStages = (snapshot.modelStages && snapshot.modelStages.length)
         ? JSON.parse(JSON.stringify(snapshot.modelStages))
         : this.modelStages
-      this.emissionValueMap = snapshot.emissionValueMap ? JSON.parse(JSON.stringify(snapshot.emissionValueMap)) : this.emissionValueMap
+      this.modelEntryInitialized = snapshot.modelEntryInitialized || false
+      this.modelSourceType = snapshot.modelSourceType || ''
+      this.stage3SopApplied = snapshot.stage3SopApplied ? JSON.parse(JSON.stringify(snapshot.stage3SopApplied)) : null
+      this.stage3ParsedMaterial = snapshot.stage3ParsedMaterial ? JSON.parse(JSON.stringify(snapshot.stage3ParsedMaterial)) : null
+      this.stage3SkillState = snapshot.stage3SkillState ? JSON.parse(JSON.stringify(snapshot.stage3SkillState)) : { parseStatus: 'idle', buildStatus: 'idle', parsed: false, built: false, error: '' }
+      this.stage456Orchestration = snapshot.stage456Orchestration ? JSON.parse(JSON.stringify(snapshot.stage456Orchestration)) : { running: false, currentStage: null, steps: [], completed: false, error: '' }
+      this.stage456DataCollection = snapshot.stage456DataCollection ? JSON.parse(JSON.stringify(snapshot.stage456DataCollection)) : { records: [], missing: [], warnings: [], errors: [] }
+      this.stage456FactorMatches = snapshot.stage456FactorMatches ? JSON.parse(JSON.stringify(snapshot.stage456FactorMatches)) : { matches: [], unmatched: [], warnings: [], errors: [] }
+      this.stage456ValidationResult = snapshot.stage456ValidationResult ? JSON.parse(JSON.stringify(snapshot.stage456ValidationResult)) : { dqr: null, issues: [], summary: null, warnings: [], errors: [] }
+      this.stage456SkillInputs = snapshot.stage456SkillInputs ? JSON.parse(JSON.stringify(snapshot.stage456SkillInputs)) : {}
+      this.stage7Calculation = {
+        status: 'idle', skillId: 'calculation-orchestration', toolId: 'emission-calculator', runId: '', startedAt: '', finishedAt: '', inputSnapshot: null, result: null, error: '',
+        ...(snapshot.stage7Calculation || {})
+      }
+      this.stage8Analysis = {
+        status: 'idle', skillId: 'analysis-orchestration', runId: '', startedAt: '', finishedAt: '', inputSnapshot: null, result: null, error: '',
+        ...(snapshot.stage8Analysis || {})
+      }
+      this.stage9Report = {
+        status: 'idle', skillId: 'report-generation', templateId: 'standard-carbon-report-v1', runId: '', startedAt: '', finishedAt: '', inputSnapshot: null, result: null, error: '',
+        ...(snapshot.stage9Report || {})
+      }
       if (Array.isArray(snapshot.standards) && snapshot.standards.length) {
         this.standards = JSON.parse(JSON.stringify(snapshot.standards))
       }
@@ -261,7 +324,7 @@ export default {
       // 禁止默认新建：返回、刷新或路由残留都必须还原既有任务。
       var queryProductNameForReuse = this.$route.query.productName ? decodeURIComponent(this.$route.query.productName) : ''
       var candidates = this.taskList.filter(t =>
-        t && t.id && t.id !== 'task-wind-preset' && t.id !== 'task-ice-a160-preset' &&
+        t && t.id &&
         (t.stageSnapshot || (t.currentStepIndex || 0) > 0 || t.status === 'completed') &&
         (!queryProductNameForReuse || t.productName === queryProductNameForReuse)
       )
@@ -270,7 +333,7 @@ export default {
         candidates.find(t => t.stageSnapshot && t.stageSnapshot.isModelBuilt) ||
         (candidates.length === 1 ? candidates[0] : null)
       var existsSameProduct = queryProductNameForReuse && this.taskList.some(t =>
-        t && t.productName === queryProductNameForReuse && t.id !== 'task-wind-preset' && t.id !== 'task-ice-a160-preset'
+        t && t.productName === queryProductNameForReuse
       )
       if (existsSameProduct && !reusableTask) {
         reusableTask = this.taskList.find(t => t.productName === queryProductNameForReuse)
@@ -293,8 +356,7 @@ export default {
       // 只有创建表单/产品一键核算显式声明 create=1 才允许创建。
       // 返回、刷新、页签切换、残留 query 一律不允许触发新建。
       if (this.$route.query.create !== '1') {
-        var fallbackTask = this.taskList.find(t => t && t.id && t.id !== 'task-wind-preset' && t.id !== 'task-ice-a160-preset') ||
-          this.taskList.find(t => t && (t.id === 'task-wind-preset' || t.id === 'task-ice-a160-preset'))
+        var fallbackTask = this.taskList.find(t => t && t.id)
         if (fallbackTask) {
           this.continueTask(fallbackTask)
           return
@@ -324,22 +386,42 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'PCF', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
       this.resetSession()
+      this.modelEntryInitialized = false
+      this.stage3SopCandidates = []
+      this.stage3SopStatus = 'idle'
+      this.modelSourceType = ''
+      this.stage3SopApplied = null
+      this.stage3ParsedMaterial = null
+      this.stage3SkillState = { parseStatus: 'idle', buildStatus: 'idle', parsed: false, built: false, error: '' }
+      this.stage456Orchestration = { running: false, currentStage: null, steps: [], completed: false, error: '' }
+      this.stage456DataCollection = { records: [], missing: [], warnings: [], errors: [] }
+      this.stage456FactorMatches = { matches: [], unmatched: [], warnings: [], errors: [] }
+      this.stage456ValidationResult = { dqr: null, issues: [], summary: null, warnings: [], errors: [] }
+      this.stage456SkillInputs = {}
 
       if (inheritData && inheritData.modelSnapshot) {
-        // 恢复模型快照，跳过阶段0/1直接到阶段2
+        // 恢复模型快照，进入阶段3核对；仍需模型校核确认
         this.restoreStageSnapshot(inheritData.modelSnapshot)
         this.currentStepIndex = 2
         this.isModelBuilt = true
+        this.modelEntryInitialized = true
+        this.modelSourceType = 'sop'
+        this.stage3SopApplied = { id: inheritData.sopId, name: inheritData.sopName, standard: inheritData.standard }
+        this.stage3SopCandidates = []
+        this.stage3SopStatus = 'done'
+        this.stage3CreateMode = 'sop'
+        this.modelValidated = false
         // 用新消息替代旧对话
         this.messages = [{
           id: 'msg-sop-' + Date.now(),
           role: 'assistant',
-          content: `**【SOP模型继承成功】**\n\n已从SOP"${inheritData.sopName}"继承核算模型配置：\n* **核算产品**：${inheritData.productName}\n* **核算标准**：${inheritData.standard}\n* **系统边界**：已配置（C2C全生命周期）\n* **核算模型**：已构建\n\n系统已自动完成 **阶段0（目标定义）** 和 **阶段1（系统边界）**，当前进入 **阶段2·数据采集**。\n\n请录入本期活动数据（用电量、原材料用量等），系统将基于继承的模型自动计算排放量。`,
-          suggestions: ['录入活动数据', '查看模型配置', '下一步'],
+          content: `**【SOP模型继承成功】**\n\n已从SOP"${inheritData.sopName}"继承核算模型配置：\n* **核算产品**：${inheritData.productName}\n* **核算标准**：${inheritData.standard}\n* **模型来源**：SOP复用\n* **模型结构**：已覆盖到当前任务\n\n当前仍处于 **阶段3·核算模型**，请先核对继承的模型，必要时微调后重新校核并确认。`,
+          suggestions: ['确认模型，启动数据收集'],
           timestamp: '刚刚'
         }]
         this.pageMode = 'task-active'
@@ -375,6 +457,7 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'PCF', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
@@ -414,6 +497,7 @@ export default {
         updatedAt: nowStr,
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'PCF', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
@@ -451,6 +535,32 @@ export default {
         if (task.currentStepIndex >= 2) this.isModelBuilt = true
         this.initChatFlow()
       }
+      // 阶段4/5是自动编排段，刷新恢复时不得停留在半执行状态
+      if ((this.currentStepIndex === 3 || this.currentStepIndex === 4) && !this.stage456Orchestration.running) {
+        const wasCompleted = this.stage456Orchestration.completed
+        this.stage456Orchestration.running = false
+        this.stage456Orchestration.currentStage = 5
+        this.currentStepIndex = 5
+        this.validationStep = 1
+        this.validationActiveTab = 'validation'
+        if (!wasCompleted) {
+          this.stage456Orchestration.steps = (this.stage456Orchestration.steps || []).map(step =>
+            step.status === 'running' ? { ...step, status: 'pending' } : step
+          )
+        }
+      }
+      // 阶段3尚未选创建方式时，刷新恢复后重新给出左侧创建路径
+      if (this.currentStepIndex === 2 && !this.isModelBuilt) {
+        this.initializeStage3Model()
+        const stage3Entry = this.buildStage3EntryMessage()
+        this.messages = [{
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          content: stage3Entry.content,
+          suggestions: stage3Entry.suggestions,
+          timestamp: new Date().toLocaleTimeString('zh-CN')
+        }]
+      }
       // 快照恢复可能带回汽车口径（旧快照），风机任务最后强制校准
       if (this.isWindTask()) {
         this.applyWindTaskProfile()
@@ -468,6 +578,7 @@ export default {
       }
       this.taskList = this.taskList.filter(t => t.id !== taskId)
       this.persistTaskList()
+      deleteAccountingTask(taskId).catch(() => {})
       if (this.currentTaskId === taskId) {
         this.currentTaskId = null
         // 删除当前任务后回工作台（原页内 task-list 模式已回退）
@@ -533,6 +644,20 @@ export default {
       this.validationStep = 0
       this.validationActiveTab = 'validation'
       this.isModelBuilt = false
+      this.modelValidated = false
+      this.modelEntryInitialized = false
+      this.stage3SopStatus = 'idle'
+      this.stage3SopCandidates = []
+      this.stage3CreateMode = ''
+      this.modelSourceType = ''
+      this.stage3SopApplied = null
+      this.stage3ParsedMaterial = null
+      this.stage3SkillState = { parseStatus: 'idle', buildStatus: 'idle', parsed: false, built: false, error: '' }
+      this.stage456Orchestration = { running: false, currentStage: null, steps: [], completed: false, error: '' }
+      this.stage456DataCollection = { records: [], missing: [], warnings: [], errors: [] }
+      this.stage456FactorMatches = { matches: [], unmatched: [], warnings: [], errors: [] }
+      this.stage456ValidationResult = { dqr: null, issues: [], summary: null, warnings: [], errors: [] }
+      this.stage456SkillInputs = {}
       this.analysisActiveTab = 'routine'
       this.analysisSubStep = 0
       this.sensitivityRatio = 10
@@ -593,59 +718,26 @@ export default {
     confirmValidationIssues() {
       const unresolved = this.validationItems.filter(v => v.status !== 'resolved' && v.status !== 'skipped')
       if (unresolved.length > 0) {
-        this.messages.push({
-          id: 'MSG-' + Date.now(),
-          role: 'assistant',
-          content: `**【提示】** 当前还有 **${unresolved.length}** 项问题未处理：\n${unresolved.map(u => `* ${u.label}（${u.statusLabel}）`).join('\n')}\n\n请先处理所有待补充/待确认问题后再进入下一步，或在对话中选择「暂不处理」跳过。`,
-          timestamp: new Date().toLocaleTimeString('zh-CN')
-        })
-        this.scrollToBottom()
+        this.$message.warning('还有 ' + unresolved.length + ' 项校验未处理')
         return
       }
-      // 全部已处理，进入阶段7（碳足迹计算结果）
-      this.currentStepIndex = 6
       this.validationStep = 5
-      this.messages.push({
-        id: 'MSG-' + Date.now(),
-        role: 'assistant',
-        content: '**【阶段6·数据校验】全部通过！**\n所有质检问题均已处理完毕，系统进入 **【阶段7·碳足迹计算结果】**。\n\n右侧展示最终碳足迹计算结果及各单元过程排放贡献树形表。',
-        timestamp: new Date().toLocaleTimeString('zh-CN'),
-        suggestions: ['查看排放贡献分析', '进入碳足迹分析']
-      })
-      this.scrollToBottom()
-      this.saveStageSnapshot()
+      this.runStage7Calculation()
     },
     confirmActivityData() {
-      // 重置验证项为初始状态
+      // 数据调整后由智能体重新执行阶段4→5→6；只在阶段6保留人工确认
       this.validationItems.forEach(item => {
         item.status = item.type === 'completeness' ? 'missing' : 'pending'
         item.statusLabel = item.type === 'completeness' ? '待补充' : '待确认'
       })
-      // 一次性展示：数据调整→重新采集→因子匹配→数据校验，全部结果合并为一条消息
-      this.isTyping = true
       this.messages.push({
         id: 'MSG-' + Date.now(),
         role: 'assistant',
-        content: '**【数据调整已确认】**\n系统已重新执行核算循环（数据采集→因子匹配→数据校验），结果如下：',
+        content: '**【数据调整已确认】**\n智能体将重新执行数据采集、因子匹配和数据校验，结果统一在阶段6展示。',
         timestamp: new Date().toLocaleTimeString('zh-CN')
       })
       this.scrollToBottom()
-      // 1.2秒后推送校验汇总（与 buildValidationSummary 统一模式）
-      setTimeout(() => {
-        this.isTyping = false
-        this.currentStepIndex = 5
-        this.validationStep = 1
-        this.validationActiveTab = 'validation'
-        this.messages.push({
-          id: 'MSG-' + Date.now(),
-          role: 'assistant',
-          content: this.buildValidationSummary(),
-          timestamp: new Date().toLocaleTimeString('zh-CN'),
-          suggestions: ['全部使用建议值确认', '暂不处理，直接计算']
-        })
-        this.scrollToBottom()
-        this.saveStageSnapshot()
-      }, 1200)
+      this.runStage456Orchestration()
     },
     sendSuggestion(text) {
       this.inputText = text
@@ -653,10 +745,30 @@ export default {
     },
     jumpToPhase(idx) {
       if (idx === this.currentStepIndex) return
+      if (idx > 2 && (!this.isModelBuilt || !this.modelValidated)) {
+        this.$message.warning('请先在阶段3完成模型创建并确认模型，再进入后续阶段')
+        return
+      }
       this.currentStepIndex = idx
+      if (idx === 6 && (!this.stage7Calculation.result || this.stage7Calculation.status === 'failed')) {
+        this.runStage7Calculation()
+      }
+      if (idx === 7 && this.stage7Calculation.result && (!this.stage8Analysis.result || this.stage8Analysis.status === 'failed')) {
+        this.runStage8Analysis()
+      }
+      if (idx === 8 && this.stage7Calculation.result && this.stage8Analysis.result && (!this.stage9Report.result || this.stage9Report.status === 'failed')) {
+        this.runStage9ReportGeneration()
+      }
+      if (idx === 2 && !this.modelEntryInitialized) {
+        this.initializeStage3Model()
+        this.messages.push({
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          ...this.buildStage3EntryMessage(),
+          timestamp: new Date().toLocaleTimeString('zh-CN')
+        })
+      }
       if (idx === 1) this.initBoundaryFromSkill()
-      // 阶段2+需要标记模型已构建
-      if (idx >= 2) this.isModelBuilt = true
       // 阶段5（数据校验）：确保 validationStep 在 1-4 范围内，否则右侧面板不显示
       if (idx === 5 && (this.validationStep === 0 || this.validationStep > 4)) {
         this.validationStep = 1
@@ -676,7 +788,7 @@ export default {
       var summaries = [
         '**【阶段1·政策标准】**\n请从右侧政策标准库选择核算标准，查看标准解析结果。选择标准后系统将自动进入下一阶段。',
         '**【阶段2·核算边界】**\n配置生命周期范围、量化单位、分配规则、取舍规则和时间边界共5个步骤。',
-        '**【阶段3·核算模型】**\n右侧已初始化核算模型框架，请上传工艺流程图、BOM清单、能源消耗台账等材料，系统将自动解析生成工艺拓扑模型。',
+        '**【阶段3·核算模型】**\n系统已自动初始化并校验SOP库，右侧已生成可编辑的空白模型。可直接手动编辑，也可在左侧选择SOP复用或上传材料自动生成。',
         '**【阶段4·活动数据（自动执行）】**\n确认模型后系统自动并发拉取多源活动数据（BOM清单、能耗数据等），无需人工操作。',
         '**【阶段5·核算因子（自动执行）】**\n活动数据采集完成后系统自动匹配排放因子并完成绑定，无需人工操作。',
         '**【阶段6·数据校验】**\n对活动数据与因子进行完整性、一致性、DQR 多重校验，处理待补充项与待确认项。',
@@ -687,7 +799,7 @@ export default {
       var suggestionsMap = [
         this.isWindTask() ? ['选择 GB/T 24067-2024 标准', '选择 ISO 14067 标准'] : ['选择 QC/T 1248-2025 标准', '选择 ISO 14067 标准'],
         ['确认边界配置'],
-        ['上传全部材料并构建模型', '确认模型，启动数据收集'],
+        ['上传材料创建'],
         ['确认数据，进入因子匹配'],
         ['确认因子，进入数据校验'],
         ['启动数据校验'],
@@ -705,6 +817,15 @@ export default {
       this.scrollToBottom()
     },
     processInput(text) {
+      if (String(text).indexOf('返回补数工作台') > -1) {
+        this.validationActiveTab = 'validation'
+        this.inputText = ''
+        this.$nextTick(() => {
+          const issue = (this.validationItems || []).find(v => (v.id || v.issueId) === this.stage6FocusIssueId)
+          if (issue) this.focusStage6IssueBack(issue)
+        })
+        return
+      }
       // 数据清单行编辑指令优先处理（确认 / 因子来源 / 改数值）
       if (this.activeActivityRow) {
         if (text.indexOf('确认无误') > -1 && this.confirmActivityRow) {
@@ -740,9 +861,8 @@ export default {
       this.scrollToBottom()
       this.isTyping = true
 
-      setTimeout(() => {
+      this.resolveChatResponse(text).then(response => {
         this.isTyping = false
-        const response = this.generateAIResponse(text)
         if (!response) {
           this.saveStageSnapshot()
           return
@@ -791,7 +911,33 @@ export default {
           this.scrollToBottom()
           this.saveStageSnapshot()
         }
-      }, 1000)
+        // 编排类响应在消息和阶段状态落定后再启动，避免与当前对话状态更新竞争
+        if (typeof response.afterRender === 'function') {
+          this.$nextTick(() => {
+            setTimeout(() => response.afterRender(), 100)
+          })
+        }
+      }).catch(() => {
+        this.isTyping = false
+        this.saveStageSnapshot()
+      })
+    },
+    async resolveChatResponse(text) {
+      const response = this.generateAIResponse(text)
+      if (response) return response
+      try {
+        const ai = await chatWithAi({
+          agentName: '产品碳足迹核算智能体',
+          scenario: '产品碳足迹核算',
+          stageName: (this.stageName || ('阶段' + (this.currentStepIndex + 1))),
+          content: text
+        })
+        const content = String(ai.content || '').trim()
+        if (!content) return null
+        return { content: content, suggestions: [] }
+      } catch (e) {
+        return null
+      }
     },
     generateAIResponse(input) {
       const lower = input.toLowerCase()
@@ -893,19 +1039,15 @@ export default {
               }
             }
           this.boundarySubStep = 5
-          // 模型保持空骨架，由用户在阶段3「上传材料并构建模型」后填充
-          this.isModelBuilt = false
-          if (!this.modelStages || !this.modelStages.length) {
-            this.modelStages = this.createEmptyModelStages()
-          }
+          this.initializeStage3Model()
+          const stage3Entry = this.buildStage3EntryMessage()
           return {
             content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **生命周期范围**：${this.lifecycleScopeLabel}\n* **量化单位**：${this.unitTypeLabel} — ${this.boundaryConfig.unitDetail}\n* **分配规则**：${this.allocationRuleLabel}\n* **取舍规则**：${this.boundaryConfig.cutoffThreshold}（单项 < ${this.boundaryConfig.cutoffItemThreshold}，累计 ≤ ${this.boundaryConfig.cutoffTotalThreshold}）\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n所有边界参数已保存。`,
-            followUpContent: `**【阶段三：核算模型】**\n右侧已初始化核算模型框架（5个生命周期阶段已就绪，单元过程及输入/输出待录入）。\n\n请上传以下核算模型构建所需的材料，系统将自动解析并生成工艺拓扑模型：\n* **工艺流程图**：定义各阶段单元过程及输入/输出流拓扑关系\n* **BOM清单**：原材料种类及用量数据\n* **能源消耗台账**：各工序电力、热力、燃气等能耗数据\n* **包装信息**：包装材料种类及用量\n* **物流运输数据**：运输方式、距离及载重量\n* **废弃物处理记录**：废气、废水、固废等排放数据`,
-            followUpSuggestions: ['上传全部材料并构建模型'],
+            followUpContent: stage3Entry.content,
+            followUpSuggestions: stage3Entry.suggestions,
             nextStepIndex: 2
           }
         }
-
         if (this.boundarySubStep === 0) {
           let scope = 'cradle-to-grave'
           if (lower.includes('摇篮到大门') || lower.includes('gate')) scope = 'cradle-to-gate'
@@ -1000,32 +1142,64 @@ export default {
             this.boundaryConfig.timeBoundary = input
           }
           this.boundarySubStep = 5
-          // 模型保持空骨架，由用户在阶段3「上传材料并构建模型」后填充
-          this.isModelBuilt = false
-          if (!this.modelStages || !this.modelStages.length) {
-            this.modelStages = this.createEmptyModelStages()
-          }
+          this.initializeStage3Model()
+          const stage3Entry = this.buildStage3EntryMessage()
           return {
             content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **生命周期范围**：${this.lifecycleScopeLabel}\n* **量化单位**：${this.unitTypeLabel} — ${this.boundaryConfig.unitDetail}\n* **分配规则**：${this.allocationRuleLabel}\n* **取舍规则**：${this.boundaryConfig.cutoffThreshold}（单项 < ${this.boundaryConfig.cutoffItemThreshold}，累计 ≤ ${this.boundaryConfig.cutoffTotalThreshold}）\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n所有边界参数已保存。`,
-            followUpContent: `**【阶段三：核算模型】**\n右侧已初始化核算模型框架（5个生命周期阶段已就绪，单元过程及输入/输出待录入）。\n\n请上传以下核算模型构建所需的材料，系统将自动解析并生成工艺拓扑模型：\n* **工艺流程图**：定义各阶段单元过程及输入/输出流拓扑关系\n* **BOM清单**：原材料种类及用量数据\n* **能源消耗台账**：各工序电力、热力、燃气等能耗数据\n* **包装信息**：包装材料种类及用量\n* **物流运输数据**：运输方式、距离及载重量\n* **废弃物处理记录**：废气、废水、固废等排放数据`,
-            followUpSuggestions: ['上传全部材料并构建模型'],
+            followUpContent: stage3Entry.content,
+            followUpSuggestions: stage3Entry.suggestions,
             nextStepIndex: 2
           }
         }
       }
-
+      // ===== 阶段三：SOP候选与三种创建方式（均在左侧对话） =====
+      if (this.currentStepIndex === 2 && lower.includes('使用sop创建')) {
+        const matched = (this.stage3SopCandidates || []).find(sop => input.includes(sop.name))
+        if (!matched) {
+          return {
+            content: '**未匹配到SOP候选**\n\n请从左侧对话列出的SOP候选中选择，或改用上传材料创建；也可以直接在右侧手动编辑当前空白模型。',
+            suggestions: (this.stage3SopCandidates || []).map(sop => `使用SOP创建：${sop.name}`).concat(['上传材料创建'])
+          }
+        }
+        this.applyStage3Sop(matched)
+        return null
+      }
+      if (this.currentStepIndex === 2 && (lower.includes('上传材料创建') || lower.includes('上传材料'))) {
+        this.chooseStage3UploadMode()
+        return {
+          content: '**【阶段三：上传材料创建】**\n请选择包含 BOM、能源台账或产品参数的 Excel 文件。上传后将依次调用「模型材料解析 Skill」和「模型构建 Skill」。',
+          nextStepIndex: 2
+        }
+      }
       // ===== 阶段三：材料上传与模型构建 (currentStepIndex === 2) =====
       if (lower.includes('上传全部') || lower.includes('上传工艺流程') || lower.includes('上传bom') || lower.includes('上传能源') || lower.includes('解析工艺') || lower.includes('工艺平衡') || lower.includes('物料平衡')) {
-        this.isModelBuilt = true
-        this.modelStages = this.buildModelStages()
+        if (!this.modelEntryInitialized) this.initializeStage3Model()
+        if (this.stage3CreateMode !== 'upload') {
+          this.stage3CreateMode = 'upload'
+          this.modelSourceType = 'upload'
+        }
+        if (!this.bomRows.length && !this.energyRows.length && !this.paramRows.length) {
+          this.triggerUpload()
+          return {
+            content: '**【阶段三：上传材料创建】**\n请选择包含 BOM、能源台账或产品参数的 Excel 文件。上传后将依次调用「模型材料解析 Skill」和「模型构建 Skill」。',
+            suggestions: ['上传全部材料并构建模型']
+          }
+        }
+        this.runStage3UploadSkills(this.inputFileName || '已上传核算清单')
         return {
-          content: `**【阶段三：核算模型】工艺拓扑构建完毕**\n已成功解析上传的材料数据（工艺流程图、BOM清单、能源消耗台账等），**右侧已自动为您构建各阶段的工艺及公式模型！**\n\n在启动多源活动数据收集前，您可以直接在右侧列表中对工艺拓扑进行**模型微调（增/删/改）**：\n- 修改单元过程名称或输入/输出流名称\n- 点击「+」新增输入/输出流或单元过程\n- 点击「✕」删除输入/输出流\n\n调整完成后，点击右侧「确认模型，启动数据收集」进入下一阶段。`,
+          content: `**【阶段三：材料解析与模型构建】**\n材料解析 Skill 与模型构建 Skill 已启动，完成后右侧将显示模型草稿。\n\n当前来源：${this.stage3SourceLabel()}`,
           suggestions: ['确认模型，启动数据收集'],
           nextStepIndex: 2
         }
       }
-
       // ===== 确认模型 / 重新确认（先校验模型结构，有问题抛出，无误才进下一阶段） =====
+      if (this.currentStepIndex === 2 && lower.includes('确认模型') && !this.isModelBuilt) {
+        return {
+          content: '**当前模型尚未就绪**\n\n请在右侧继续编辑当前空白模型，或选择SOP复用、上传材料创建。',
+          suggestions: (this.stage3SopCandidates || []).map(sop => `使用SOP创建：${sop.name}`).concat(['上传材料创建']),
+          nextStepIndex: 2
+        }
+      }
       if (lower.includes('确认模型') || lower.includes('数据收集') || lower.includes('启动多源') || lower.includes('重新确认') || lower.includes('已修正')) {
         // 第一次确认：进行模型校验
         if (!this.modelValidated) {
@@ -1050,13 +1224,11 @@ export default {
             this.validationItems[3].status = 'pending'
             this.validationItems[3].statusLabel = '待确认'
 
-            // 阶段4、5 自动运行（后台执行，不展示），直接进入阶段6
+            // 阶段4、5、6由智能体连续编排；阶段4/5自动执行，阶段6统一人工确认
             return {
-              content: `**【阶段三：核算模型 - 完成】**\n模型结构校验通过！工艺拓扑模型结构完整、逻辑合理。\n\n**【阶段四：活动数据 - 自动完成】**\n系统已并发拉取各单元过程活动数据，覆盖 BOM 清单、能源消耗台账、包装与运输数据等多源信息，全部活动数据已自动匹配并归档。\n\n**【阶段五：核算因子 - 自动完成】**\n排放因子库已按标准优先级自动匹配各单元过程因子，所有输入输出流均已完成因子绑定。\n\n**【阶段六：数据校验】**\n已完成完整性、一致性、DQR 多重校验，以下为校验结果：`,
-              followUpContent: this.buildValidationSummary(),
-              followUpSuggestions: ['全部使用建议值确认', '暂不处理，直接计算'],
-              nextStepIndex: 5,
-              validationStep: 1
+              content: `**【阶段三：核算模型 - 完成】**\n当前模型来源：${this.stage3SourceLabel()}。\n模型结构校验通过。\n\n智能体将自动执行：\n1. 阶段四 · 数据采集 Skill\n2. 阶段五 · 因子匹配 Skill\n3. 阶段六 · 数据校验 Skill\n\n阶段4、5无需单独确认，执行结果将统一进入阶段6由您确认。`,
+              suggestions: ['查看智能体执行进度'],
+              afterRender: () => this.runStage456Orchestration()
             }
           }
         } else {
@@ -1065,37 +1237,30 @@ export default {
         }
       }
 
-      // ===== 阶段4→5：确认数据，进入因子匹配 =====
-      if (this.currentStepIndex === 3 && (lower.includes('确认数据') || lower.includes('因子匹配'))) {
-        return {
-          content: `**【阶段四：活动数据 - 完成】**\n活动数据已锁定，所有实测数据已归档。`,
-          followUpContent: `**【阶段五：核算因子】**\n排放因子库已自动匹配各单元过程对应因子，右侧模型已显示因子绑定标签。\n\n请确认因子匹配结果：`,
-          followUpSuggestions: ['确认因子，进入数据校验'],
-          nextStepIndex: 4
-        }
+      if (this.currentStepIndex === 5 && (lower.includes('确认数据，进入碳足迹计算') || lower.includes('进入碳足迹计算'))) {
+        this.finishValidation()
+        return null
       }
 
-      // ===== 阶段5→6：确认因子，进入数据校验 =====
-      if (this.currentStepIndex === 4 && (lower.includes('确认因子') || lower.includes('数据校验'))) {
-        // 重置验证项为初始状态
-        this.validationItems.forEach(item => {
-          item.status = item.type === 'completeness' ? 'missing' : 'pending'
-          item.statusLabel = item.type === 'completeness' ? '待补充' : '待确认'
-        })
+      if (this.currentStepIndex === 6 && lower.includes('重新计算碳足迹')) {
+        this.runStage7Calculation()
+        return null
+      }
+      if (this.currentStepIndex === 7 && lower.includes('重新执行碳足迹分析')) {
+        this.runStage8Analysis()
+        return null
+      }
+      if (this.currentStepIndex === 5 && lower.includes('重新执行数据采集')) {
+        this.runStage456Orchestration()
         return {
-          content: `**【阶段五：核算因子 - 完成】**\n排放因子匹配已确认，所有单元过程均已绑定对应因子。`,
-          followUpContent: this.buildValidationSummary(),
-          followUpSuggestions: ['全部使用建议值确认', '暂不处理，直接计算'],
-          nextStepIndex: 5,
-          validationStep: 1
+          content: '**【重新执行阶段4-6】**\n智能体将重新执行数据采集、因子匹配和数据校验，结果统一进入阶段6确认。',
+          nextStepIndex: 3
         }
       }
-
       // ===== 数据校验：逐项处理 + 一次性处理全部 =====
       if (this.validationStep === 1 && this.currentStepIndex === 5) {
         // 逐项处理（来自右侧面板点击 handleValItemClick，汽车+风机项文案均匹配）
-        if (lower.includes('补充铜') || lower.includes('确认天然气') || lower.includes('确认汽油') || lower.includes('废钢因子地理评分')
-          || lower.includes('补充钕铁硼') || lower.includes('确认废玻纤') || lower.includes('确认年发电小时数') || lower.includes('玻纤处置因子地理评分')) {
+        if (lower.includes('校验项已确认') || lower.includes('已处理该项') || lower.includes('确认数据项')) {
           const resolved = this.validationItems.filter(v => v.status === 'resolved' || v.status === 'skipped')
           const remaining = this.validationItems.filter(v => v.status !== 'resolved' && v.status !== 'skipped')
           if (remaining.length > 0) {
@@ -1104,18 +1269,15 @@ export default {
               suggestions: ['全部使用建议值确认', '暂不处理，直接计算']
             }
           } else {
-            // 所有项均已处理，进入阶段7
             return {
               content: `**【阶段六：数据校验 - 全部完成】**\n所有校验项均已逐项处理通过，数据质量满足核算要求。`,
-              followUpContent: this.buildPhase7Content(),
-              followUpSuggestions: ['进入碳足迹分析'],
+              afterRender: () => this.runStage7Calculation(),
               nextStepIndex: 6,
               validationStep: 5
             }
           }
-        }
-        // 全部使用建议值确认（需同时包含"全部"和"确认/建议值"，通用：按 recommended 回填）
-        if (lower.includes('全部') && (lower.includes('确认') || lower.includes('建议值'))) {
+        }        // 全部使用建议值确认（需同时包含"全部"和"确认/建议值"，通用：按 recommended 回填）
+        if (this.validationItems.length === 0 || (lower.includes('全部') && (lower.includes('确认') || lower.includes('建议值')))) {
           this.validationItems.forEach(v => {
             if (v.recommended !== undefined) v.value = v.recommended
             v.status = 'resolved'
@@ -1123,8 +1285,7 @@ export default {
           })
           return {
             content: `**【阶段六：数据校验 - 全部完成】**\n${this.validationItems.length}项校验均已处理通过：\n${this.validationItems.map(v => `* ✅ ${this.valTypeName(v.type)}：【${v.stage}·${v.process}】${v.ioName} ${v.value}${v.unit ? ' ' + v.unit : ''} 已确认`).join('\n')}\n\n数据质量满足核算要求。`,
-            followUpContent: this.buildPhase7Content(),
-            followUpSuggestions: ['进入碳足迹分析'],
+            afterRender: () => this.runStage7Calculation(),
             nextStepIndex: 6,
             validationStep: 5
           }
@@ -1142,8 +1303,7 @@ export default {
           })
           return {
             content: `**【阶段六：数据校验 - 已完成】**\n已跳过缺失项，确认项已处理：\n${this.validationItems.map(v => `* ${v.status === 'skipped' ? '⏭️' : '✅'} ${this.valTypeName(v.type)}：【${v.stage}·${v.process}】${v.ioName}${v.status === 'skipped' ? ' 暂未补充（已跳过）' : ` ${v.value}${v.unit ? ' ' + v.unit : ''} 已确认`}`).join('\n')}\n\n注意：跳过的缺失项可能影响核算精度。`,
-            followUpContent: this.buildPhase7Content(),
-            followUpSuggestions: ['进入碳足迹分析'],
+            afterRender: () => this.runStage7Calculation(),
             nextStepIndex: 6,
             validationStep: 5
           }
@@ -1156,29 +1316,19 @@ export default {
         this.analysisActiveTab = 'routine'
         this.uncertaintyParams.sampleSize = 10000
         this.uncertaintyParams.confidenceLevel = 95
-        const analysisSummary = this.isWindTask()
-          ? `**【阶段八：碳足迹分析 - 全部完成】**\n\n系统已一次性完成三项分析，右侧可通过页签切换查看：\n\n**❶ 常规分析**\n* **排放总量**：${this.formatEmission(this.totalCarbonEmission)} kgCO₂e\n* **度电碳足迹**：**≈ ${this.degreeEmission} gCO₂e/kWh**（对比火电约832，减排99.3%）\n* **排放热点**：原材料生产环节占正排放**49.3%**，风场建设安装占**40.1%**，为前两大减排抓手。\n\n**❷ 不确定性分析**（蒙特卡洛模拟 N=10,000，95%置信度）\n* **相对不确定度**：**±11.6%**（符合规范限值要求）\n* **置信区间界限**：**${this.confidenceIntervalText} kgCO₂e**\n\n**❸ 敏感性分析**（Tornado 敏感度排行）\n* **分母端首要杠杆**：年发电小时数（敏感度系数 **-0.91**，负相关）\n* **材料端首要热点**：稀土采选冶因子（敏感度系数 **+0.46**，正相关）\n* **末端减排路径**：回收钢抵扣系数（敏感度系数 **-0.24**，负相关）\n\n三项分析均已完成，可导出碳足迹核算报告：`
-          : `**【阶段八：碳足迹分析 - 全部完成】**\n\n系统已一次性完成三项分析，右侧可通过页签切换查看：\n\n**❶ 常规分析**\n* **排放总量**：${this.formatEmission(this.totalCarbonEmission)} kgCO₂e\n* **同比变化**：较历史车型**同比下降 1.8%**\n* **环比变化**：本季度精益车间减排**环比下降 0.6%**\n* **企业可控减排热点**：原材料获取阶段占企业可控排放的**60.3%**，为首要减排抓手。\n* **减排路径**：原材料阶段采用再生含量法（钢45%/铝30%），较原生材料方案降低约674 kgCO₂e。\n\n**❷ 不确定性分析**（蒙特卡洛模拟 N=10,000，95%置信度）\n* **相对不确定度**：**±11.6%**（符合规范限值要求）\n* **置信区间界限**：**${this.confidenceIntervalText} kgCO₂e**\n\n**❸ 敏感性分析**（Tornado 敏感度排行）\n* **企业可控首要热点**：原铝冶炼电力因子（敏感度系数 **+0.42**，正相关）\n* **减排杠杆**：再生钢含量比例（敏感度系数 **-0.22**，负相关）\n* **次要热点**：拆解能耗（敏感度系数 **+0.32**，正相关）\n\n三项分析均已完成，可导出碳足迹核算报告：`
-        return {
-          content: analysisSummary,
-          suggestions: ['导出碳足迹报告'],
-          nextStepIndex: 7
-        }
+        this.runStage8Analysis()
+        return null
+      }
+      if (lower.includes('生成碳足迹报告') || lower.includes('导出碳足迹报告')) {
+        this.runStage9ReportGeneration()
+        return null
       }
 
-      if (lower.includes('报告') || lower.includes('导出')) {
-        const filePrefix = this.isWindTask() ? '6.5MW陆上风电机组' : '燃油汽车_ICE-A160'
-        return {
-          content: `**【阶段九：碳足迹报告】已编写导出完毕**\n系统已生成以下审计就绪成果：\n* ${filePrefix}_碳足迹审计报告.pdf\n* ${filePrefix}_碳足迹核算明细.xlsx\n\n本次核算摘要已归档至长期记忆中。\n\n💡 您还可进一步：\n* **数据溯源** — 查看每项活动数据与排放因子的来源追溯记录\n* **核查推荐** — 查看内置第三方核查机构名片，获取独立验证建议`,
-          suggestions: ['数据溯源', '核查推荐', '重新开始核算'],
-          nextStepIndex: 8
-        }
-      }
 
       if (lower.includes('数据溯源') || lower.includes('溯源') || lower.includes('来源追溯')) {
         this.reportViewMode = 'traceability'
         return {
-          content: `**【数据溯源】已加载**\n右侧已切换至数据溯源视图，展示每项活动数据与排放因子的来源、版本与可信度等级。\n\n所有数据项均可追溯到原始来源：\n* 高可信度数据（85%）— 来自实测记录或权威官方数据库\n* 中等可信度数据（15%）— 来自行业报告或推算模型\n\n您可以切换回报告视图继续查看。`,
+          content: '**【数据溯源】已加载**\\n右侧已切换至数据溯源视图，展示每项活动数据与排放因子的来源、版本与可信度等级。\\n\\n所有数据项均可追溯到原始来源：\\n* 高可信度数据（85%）— 来自实测记录或权威官方数据库\\n* 中等可信度数据（15%）— 来自行业报告或推算模型\\n\\n您可以切换回报告视图继续查看。',
           suggestions: ['核查推荐', '返回报告']
         }
       }
@@ -1230,44 +1380,33 @@ export default {
       return map[step] || '数据校验'
     },
     handleValItemClick(item) {
-      if (item.status === 'resolved') return
-      
-      let text = ''
-      if (item.id === 'val-1') {
-        const val = item.value || '30'
-        text = `补充铜(线束)实测数据: ${val} kg`
-      } else if (item.id === 'val-2') {
-        const val = item.value || '850'
-        text = `确认天然气核算口径: ${val} Nm³（仅计使用侧）`
-      } else if (item.id === 'val-3') {
-        const val = item.value || '8880'
-        text = `确认汽油L→kg折算: ${val} kg`
-      } else if (item.id === 'val-4') {
-        const val = item.value || '3.5'
-        text = `接受并确认废钢因子地理评分: ${val}`
-      } else if (item.id === 'wval-1') {
-        const val = item.value || '6000'
-        text = `补充钕铁硼实测数据: ${val} kg`
-      } else if (item.id === 'wval-2') {
-        const val = item.value || '1200'
-        text = `确认废玻纤核算口径: ${val} kg（仅计出厂转运）`
-      } else if (item.id === 'wval-3') {
-        const val = item.value || '4200'
-        text = `确认年发电小时数: ${val} h/年（SCADA实测）`
-      } else if (item.id === 'wval-4') {
-        const val = item.value || '3.0'
-        text = `接受并确认玻纤处置因子地理评分: ${val}`
+      if (!item || item.status === 'resolved' || item.status === 'skipped') return
+      const value = item.value == null ? '' : String(item.value)
+      const missingValue = !value.trim()
+      if (missingValue && item.status === 'missing') {
+        this.$message.warning('请先填写该数据项，或使用智能体推荐值')
+        return
       }
-      
-      // Update UI status immediately
       item.status = 'resolved'
       item.statusLabel = '已处理'
-
-      if (text) {
-        this.sendSuggestion(text)
+      item.resolvedAt = new Date().toLocaleTimeString('zh-CN')
+      const remaining = this.validationItems.filter(v => v.status !== 'resolved' && v.status !== 'skipped')
+      if (remaining.length === 0) {
+        this.validationActiveTab = 'activity'
+        this.stage6FocusIssueId = ''
+        this.stage6FocusFlowId = ''
       }
-    },
-    downloadMissingChecklist() {
+      const label = item.ioName || item.label || '数据项'
+      this.messages.push({
+        id: 'MSG-' + Date.now() + '-val',
+        role: 'assistant',
+        content: `**【校验项已确认】**\n${label}：${value}${item.unit ? ' ' + item.unit : ''}\n\n${remaining.length ? '还有 **' + remaining.length + '** 项待处理。' : '全部校验项已处理，可在右侧进入下一步。'}`,
+        timestamp: new Date().toLocaleTimeString('zh-CN'),
+        suggestions: remaining.length ? [] : ['确认数据，进入下一步']
+      })
+      this.scrollToBottom()
+      this.saveStageSnapshot()
+    },    downloadMissingChecklist() {
       var rows = [['序号', '阶段', '数据项', '状态', '问题描述', '处理建议']]
       var missing = this.validationItems.filter(function(v) { return v.status === 'missing' })
       missing.forEach(function(item, idx) {
@@ -1281,63 +1420,89 @@ export default {
       link.click()
       URL.revokeObjectURL(link.href)
     },
-    handleSupplementFile(file) {
+    async handleSupplementFile(file) {
       if (!file || !file.name) return
-      // 添加到文件列表
-      this.supplementFiles.push({ name: file.name, raw: file.raw, parsed: false })
-      // 模拟解析文件并自动填充缺失数据
+      const raw = file.raw || file
+      const fItem = { name: raw.name, raw, parsed: false, reviewStatus: 'pending' }
+      this.supplementFiles.push(fItem)
+      if (!isExcelFile(raw)) {
+        this.messages.push({
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          content: '**【材料已登记】** 「' + raw.name + '」\n未执行 OCR，也未自动写入任何数值。请人工审核原始材料后，在右侧逐项填报或确认。',
+          timestamp: new Date().toLocaleTimeString('zh-CN')
+        })
+        this.$message.info('已登记材料，请人工审核后填报')
+        this.saveStageSnapshot()
+        this.scrollToBottom()
+        return
+      }
       this.isTyping = true
       this.messages.push({
         id: 'MSG-' + Date.now(),
         role: 'assistant',
-        content: `**【数据补充】** 正在解析上传文件「${file.name}」...\n提取活动数据中，请稍候。`,
+        content: '**【数据补充】** 正在读取 Excel「' + raw.name + '」...',
         timestamp: new Date().toLocaleTimeString('zh-CN')
       })
       this.scrollToBottom()
-      setTimeout(() => {
-        this.isTyping = false
-        // 标记文件已解析
-        const fItem = this.supplementFiles.find(f => f.name === file.name)
-        if (fItem) fItem.parsed = true
-        // 模拟：根据文件类型自动填充缺失项
-        const filled = []
-        this.validationItems.forEach(item => {
-          if (item.status === 'missing' && !item.value) {
-            if (item.id === 'val-1') { item.value = '30'; filled.push(`铜(线束) 30 kg`) }
-            else if (item.id === 'val-2') { item.value = '850'; filled.push(`天然气 850 Nm³（确认仅计使用侧）`) }
-          }
+      try {
+        const table = await readExcelTable(raw)
+        fItem.parsed = true
+        fItem.table = table
+        fItem.reviewStatus = 'pending'
+        const sampleText = (table.samples || []).slice(0, 3).map(sample =>
+          '• 第 ' + sample.rowNumber + ' 行：' + sample.values.filter(Boolean).slice(0, 8).join(' | ')
+        ).join('\n')
+        this.messages.push({
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          content: '**【Excel 读取完成】** 「' + raw.name + '」\n' + formatExcelSummary(table) +
+            '\n表头行：第 ' + table.headerRowNumber + ' 行\n' +
+            (sampleText ? '\n样例行：\n' + sampleText + '\n' : '') +
+            '\n已读取实际表格统计，未自动写入固定数值。请在右侧逐项核对并确认。',
+          timestamp: new Date().toLocaleTimeString('zh-CN')
         })
-        if (filled.length > 0) {
-          this.messages.push({
-            id: 'MSG-' + Date.now(),
-            role: 'assistant',
-            content: `**【文件解析完成】** 「${file.name}」已成功解析，提取到以下补充数据：\n${filled.map(f => '• ' + f).join('\n')}\n\n已自动填入对应缺失项，请在校验列表中确认后提交。`,
-            timestamp: new Date().toLocaleTimeString('zh-CN'),
-            suggestions: ['全部确认提交', '暂不处理，直接计算']
-          })
-        } else {
-          this.messages.push({
-            id: 'MSG-' + Date.now(),
-            role: 'assistant',
-            content: `**【文件解析完成】** 「${file.name}」已解析，未发现与当前缺失项直接匹配的数据。您仍可在校验列表中手动填报。`,
-            timestamp: new Date().toLocaleTimeString('zh-CN')
-          })
-        }
+      } catch (error) {
+        fItem.reviewStatus = 'error'
+        this.messages.push({
+          id: 'MSG-' + Date.now(),
+          role: 'assistant',
+          content: '**【Excel 读取失败】** 「' + raw.name + '」\n' + (error.message || '文件格式不支持') + '\n请检查文件后重新上传，或手工填报。',
+          timestamp: new Date().toLocaleTimeString('zh-CN')
+        })
+      } finally {
+        this.isTyping = false
         this.scrollToBottom()
         this.saveStageSnapshot()
-      }, 1500)
+      }
     },
     // 采纳智能体推荐值：一键填入推荐值并按当前流程提交确认
     adoptRecommended(item) {
-      if (item.status === 'resolved' || item.status === 'skipped') return
-      if (item.recommended !== undefined) item.value = item.recommended
+      if (!item || item.status === 'resolved' || item.status === 'skipped') return
+      if (item.recommended !== undefined && item.recommended !== '') {
+        item.value = item.recommended
+      } else {
+        this.$message.warning('该项没有可直接采纳的推荐值，请手工填写')
+        return
+      }
       this.handleValItemClick(item)
     },
     valTypeName(type) {
-      return { completeness: '完整性校验', consistency: '一致性校验', dqr: 'DQR校验' }[type] || '数据校验'
-    },
-    // 右侧校验面板：全部校验项处理完毕后，点击按钮直接进入阶段七
+      return {
+        completeness: '完整性校验',
+        consistency: '一致性校验',
+        accuracy: '准确性校验',
+        timeliness: '时效性校验',
+        geography: '地理代表性校验',
+        dqr: 'DQR校验'
+      }[type] || '数据校验'
+    },    // 右侧校验面板：全部校验项处理完毕后，点击按钮直接进入阶段七
     finishValidation() {
+      const unresolved = this.validationItems.filter(v => v.status !== 'resolved' && v.status !== 'skipped')
+      if (unresolved.length) {
+        this.$message.warning('还有 ' + unresolved.length + ' 项校验未处理')
+        return
+      }
       const resolved = this.validationItems.filter(v => v.status === 'resolved')
       const skipped = this.validationItems.filter(v => v.status === 'skipped')
       const lines = this.validationItems.map(v => `* ${v.status === 'skipped' ? '⏭️' : '✅'} ${this.valTypeName(v.type)}：【${v.stage}·${v.process}】${v.ioName}${v.status === 'skipped' ? ' 暂未补充（已跳过）' : ` ${v.value}${v.unit ? ' ' + v.unit : ''} 已确认`}`).join('\n')
@@ -1349,19 +1514,13 @@ export default {
         timestamp: now(),
         suggestions: ['进入碳足迹分析']
       })
-      this.messages.push({
-        id: 'MSG-' + (Date.now() + 1),
-        role: 'assistant',
-        content: this.buildPhase7Content(),
-        timestamp: now()
-      })
+      this.validationActiveTab = 'activity'
+      this.stage6FocusFlowId = ''
       this.currentStepIndex = 6
       this.validationStep = 5
-      this.saveStageSnapshot()
-      this.scrollToBottom()
+      this.runStage7Calculation()
     },
     getFileIcon(name) {
-      if (!name) return 'el-icon-document'
       const ext = name.split('.').pop().toLowerCase()
       if (['xlsx', 'xls', 'csv'].includes(ext)) return 'el-icon-tickets'
       if (['pdf'].includes(ext)) return 'el-icon-document'
@@ -1698,42 +1857,21 @@ export default {
       const all = [].concat(this._chartInstances || [], this._analysisChartInstances || [])
       all.forEach(c => { try { c && c.resize() } catch (e) { /* ignore */ } })
     },
-    // 载入示例任务（燃油汽车 / 陆上风电机组），已存在则跳过；返回新增条数
-    loadPresetTasks() {
-      let added = 0
-      // 预置燃油汽车产品碳足迹计算任务（基于0714燃油汽车产品碳模型样例）
-      const iceTaskId = 'task-ice-a160-preset'
-      if (!this.taskList.find(t => t.id === iceTaskId)) {
-        this.taskList.unshift({
-          id: iceTaskId,
-          productName: '燃油汽车 ICE-A160 产品碳足迹',
-          standard: 'ISO 14067',
-          sopId: 'SOP-ICE-A160',
-          currentStepIndex: 1,
-          createdAt: '2026/7/14 20:30:00',
-          updatedAt: '2026/7/14 20:39:00',
-          status: 'in-progress'
-        })
-        added++
-      }
-      // 预置陆上风电机组产品碳足迹任务（基于远景《风机碳足迹与低碳发展报告2023》公开数据：
-      // EN-171/6.5 机型度电碳足迹 5.56 gCO2e/kWh；五环节 LCA：原材料开采/零部件生产/风场建设安装/运营维护/废弃回收；
-      // 碳排放占比：零部件生产 49.3% > 风场建设 40.1% > 运维最低；年发电小时数 3500~4500h、设计年限 20 年）
-      const windTaskId = 'task-wind-preset'
-      if (!this.taskList.find(t => t.id === windTaskId)) {
-        this.taskList.unshift({
-          id: windTaskId,
-          productName: '6.5MW陆上风电机组产品碳足迹',
-          standard: 'GB/T 24067-2024',
-          currentStepIndex: 0,
-          createdAt: '2026/9/10 09:00:00',
-          updatedAt: '2026/9/10 09:10:00',
-          status: 'in-progress'
-        })
-        added++
-      }
-      if (added) this.persistTaskList()
-      return added
+    // 已移除燃油汽车/风电机组预置任务；任务列表仅保留用户创建的任务。
+    async loadTasksFromBackend() {
+      try {
+        const res = await listAccountingTasks({ scenarioCode: 'PCF' })
+        if (Array.isArray(res.data)) {
+          this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
+          try { localStorage.setItem('cfp_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
+        }
+      } catch (e) { /* 后端不可用时保留本地兼容缓存 */ }
+    },
+    removeLegacyPresetTasks() {
+      const before = this.taskList.length
+      this.taskList = this.taskList.filter(t => t && t.id !== 'task-wind-preset' && t.id !== 'task-ice-a160-preset')
+      if (this.taskList.length !== before) this.persistTaskList()
+      return before - this.taskList.length
     }
   },
   created() {
@@ -1742,7 +1880,8 @@ export default {
       this._onWinResize = () => this.handleChartResize()
       window.addEventListener('resize', this._onWinResize)
     }
-    // 从localStorage加载历史任务列表（按 id 去重，历史遗留的重复任务一次性收敛）
+    // 先从后端加载任务；localStorage 仅作为离线兼容缓存。
+    this.loadTasksFromBackend()
     try {
       const saved = localStorage.getItem('cfp_task_list')
       if (saved) {
@@ -1752,8 +1891,6 @@ export default {
           this.taskList = parsed.filter(t => {
             if (!t || !t.id || seen[t.id]) return false
             seen[t.id] = true
-            // 预置示例任务保留
-            if (t.id === 'task-wind-preset' || t.id === 'task-ice-a160-preset') return true
             // 剔除旧 bug 产生、从未保存过进度的空壳任务（无对话快照且未建模型）
             var snap = t.stageSnapshot
             var hasSnap = snap && ((snap.messages && snap.messages.length) || snap.isModelBuilt)
@@ -1764,13 +1901,8 @@ export default {
         }
       }
     } catch (e) { /* ignore */ }
-    // 示例任务按需载入：默认不再自动插入（用户要求任务列表保持精简），
-    // 只有显式设置 cfp_preset_tasks_enabled = '1' 时才载入示例任务。
-    const presetFlag = localStorage.getItem('cfp_preset_tasks_enabled')
-    // 兼容旧值：'0' = 已关闭（不再插入）；'1' = 显式开启；null/undefined = 保持历史默认（插入示例任务，不擅自删除用户可见数据）
-    if (presetFlag !== '0') {
-      this.loadPresetTasks()
-    }
+    // 清除历史版本曾自动写入的两个预置任务
+    this.removeLegacyPresetTasks()
   },
   beforeDestroy() {
     if (typeof window !== 'undefined' && this._onWinResize) {

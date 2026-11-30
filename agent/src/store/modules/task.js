@@ -1,4 +1,5 @@
-import { getTasks } from '../../mock/tasks'
+import { getTasks } from '@/api/tasks'
+import { handleError } from '@/api/request'
 
 export default {
   namespaced: true,
@@ -15,9 +16,14 @@ export default {
   actions: {
     async fetchTasks({ commit, state }) {
       commit('SET_LOADING', true)
-      const res = await getTasks(state.filters)
-      commit('SET_TASKS', res.data)
-      commit('SET_LOADING', false)
+      try {
+        const res = await getTasks(state.filters)
+        commit('SET_TASKS', res.data || [])
+      } catch (e) {
+        handleError(e)
+      } finally {
+        commit('SET_LOADING', false)
+      }
     }
   }
 }

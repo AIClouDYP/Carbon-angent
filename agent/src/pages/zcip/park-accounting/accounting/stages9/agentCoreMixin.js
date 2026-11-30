@@ -1,6 +1,7 @@
 import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@/utils/factorMatchingService'
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
 import { loadParkStandardsForAgent, ensureSeed } from '@/utils/policyStandardService'
+import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 ﻿export default {
   data() {
     return {
@@ -3174,23 +3175,34 @@ import { loadParkStandardsForAgent, ensureSeed } from '@/utils/policyStandardSer
       return (bytes / Math.pow(k, i)).toFixed(1) + ' ' + sizes[i]
     },
     /** 选择文件后加入列表 */
-    onProofFileChange(file, fileList) {
+    async onProofFileChange(file, fileList) {
       if (!this.actTraceRow) return
       const raw = file.raw || file
-      // 大小校验 20MB
       if (raw.size && raw.size > 20 * 1024 * 1024) {
-        this.$message.warning(`「${raw.name}」超过 20MB，请压缩后重新上传`)
+        this.$message.warning('「' + raw.name + '」超过 20MB，请压缩后重新上传')
         return
       }
       if (!this.actTraceRow.proofFiles) this.$set(this.actTraceRow, 'proofFiles', [])
-      this.actTraceRow.proofFiles.push({
+      const proof = {
         name: raw.name,
         size: raw.size || 0,
         sizeText: this.formatFileSize(raw.size || 0),
-        uploadTime: new Date().toLocaleString('zh-CN')
-      })
-      this.$message.success(`已添加佐证材料：${raw.name}`)
-      // 清空 uploader 内部列表，便于继续添加
+        uploadTime: new Date().toLocaleString('zh-CN'),
+        reviewStatus: 'pending'
+      }
+      if (isExcelFile(raw)) {
+        try {
+          const table = await readExcelTable(raw)
+          proof.table = table
+          this.$message.success(formatExcelSummary(table))
+        } catch (error) {
+          proof.parseError = error.message || 'Excel 解析失败'
+          this.$message.warning(proof.parseError)
+        }
+      } else {
+        this.$message.info('已登记材料，请人工审核')
+      }
+      this.actTraceRow.proofFiles.push(proof)
       this.$nextTick(() => {
         if (this.$refs.proofUploader) this.$refs.proofUploader.clearFiles()
       })

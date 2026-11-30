@@ -484,6 +484,7 @@
 
 <script>
 import { SCENARIOS, recordDiffOnApprove, validateIndicatorsWeight } from '@/utils/policyStandardService'
+import { listStandards } from '@/api/standards'
 import { normalizeGroupsByTemplate, hasGroupTemplate, GROUP_TYPES } from '../data/skillGroupTemplates'
 
 const STORE_KEY = 'carbon-library-standards-v2'
@@ -598,11 +599,16 @@ export default {
   },
   methods: {
     // 从数据源（localStorage）按唯一标识定位并加载单条详情
-    loadDetail() {
+    async loadDetail() {
       this.loading = true
       try {
         const saved = localStorage.getItem(STORE_KEY)
-        let list = saved ? JSON.parse(saved) : []
+        const parsed = saved ? JSON.parse(saved) : []
+        let list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.data) ? parsed.data : [])
+        try {
+          const res = await listStandards()
+          if (res && Array.isArray(res.data)) list = res.data
+        } catch (e) { /* 后端不可用时使用本地缓存 */ }
         const item = list.find(s => (s.code || '') + '@' + (s.version || '') === this.itemKey)
         if (item) {
           this.form = {

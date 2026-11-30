@@ -1,4 +1,5 @@
-import { sendMessage } from '../../mock/chat'
+import { sendMessage } from '@/api/chat'
+import { handleError } from '@/api/request'
 
 let convIdCounter = 100
 
@@ -12,12 +13,9 @@ export default {
     conversations: [],
     currentConversationId: '',
     models: [
-      { id: 'claude-opus-4', name: 'Claude Opus 4', tag: '推荐' },
-      { id: 'claude-sonnet-4', name: 'Claude Sonnet 4', tag: '快速' },
-      { id: 'claude-haiku-4', name: 'Claude Haiku 4', tag: '轻量' },
-      { id: 'gpt-4o', name: 'GPT-4o', tag: '' }
+      { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', tag: '已接入' }
     ],
-    currentModel: 'claude-opus-4',
+    currentModel: 'deepseek-v4.1-flash',
     sending: false
   },
   getters: {
@@ -94,7 +92,24 @@ export default {
       }
 
       var agentId = (conv && conv.agentId) ? conv.agentId : ''
-      var res = await sendMessage({ agentId: agentId, content: content, model: state.currentModel })
+      var res
+      try {
+        res = await sendMessage({ agentId: agentId, content: content, model: state.currentModel })
+      } catch (e) {
+        handleError(e)
+        commit('SET_SENDING', false)
+        commit('ADD_MESSAGE', {
+          conversationId: convId,
+          msg: {
+            role: 'agent',
+            content: '抱歉，暂时无法连接智能体服务，请确认本地后端（server/）已启动。',
+            model: state.currentModel,
+            time: Date.now(),
+            error: true
+          }
+        })
+        return null
+      }
       var msgData = Object.assign({ role: 'agent', model: state.currentModel, time: Date.now() }, res.data)
       commit('ADD_MESSAGE', { conversationId: convId, msg: msgData })
       commit('SET_SENDING', false)

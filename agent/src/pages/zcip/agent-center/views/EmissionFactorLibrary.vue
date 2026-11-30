@@ -798,6 +798,7 @@ import {
 } from '@/utils/electricityFactorService'
 import { hourLabel, LEVEL_LABELS } from '@/utils/regionDict'
 import { loadMatchingRules, saveMatchingRules, resetMatchingRules } from '@/utils/factorMatchingService'
+import { normalizeFactor, recordImportBatch } from '@/utils/factorDataContract'
 
 // ===== 地区标准字典（因子匹配的地域结构化基础） =====
 // 标准名 → { code: activityId地区后缀, level: 层级, aliases: 别名 }
@@ -1720,6 +1721,7 @@ export default {
           const parsed = JSON.parse(saved)
           if (parsed && parsed.length > 0) { this.databases = parsed; return }
         }
+        this.persistDatabases()
         // v4 → v5 迁移：GWP系数从IPCC库剥离为独立参数库（旧值27.9非AR6官方值，统一替换为标准库）
         const old = localStorage.getItem('cfp_factor_databases_v4')
         if (old) {
@@ -1913,10 +1915,10 @@ export default {
       return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
     },
     downloadFactorTemplate() {
-      const headers = ['因子编码', '活动标识', '因子名称', '英文原名', '类别', '气体口径', '强度口径', '因子值', '因子单位', '活动数据单位', '适用地区', '年份', '质量表征类型', 'DQR评分', '不确定度', '匹配关键词', '技术适用条件', '出处', '技术路线', '材料属性']
+      const headers = ['因子编码', '活动标识', '因子名称', '英文原名', '类别', '气体口径', '强度口径', '因子值', '因子单位', '活动数据单位', '适用地区', '年份', '质量表征类型', 'DQR评分', '不确定度', '匹配关键词', '技术适用条件', '出处', '技术路线', '材料属性', '系统边界', '场景编码', '标准编码', '来源库', '来源版本', '来源记录ID', '授权说明', '生效日期', '失效日期']
       const rows = [
-        ['', 'electricity_generation_pv', '光伏发电排放因子', 'Photovoltaic', '能源', 'CO₂e', '', '0.048', 'kgCO₂e/kWh', 'kWh', '全国', '2023', 'DQR评分', '4', '', '光伏,绿电,电力', '适用于自发自用光伏电力', 'CPCD 2026版', '光伏发电', ''],
-        ['', 'material_steel_eaf', '电炉再生钢材', '', '原材料', 'CO₂e', '', '0.67', 'kgCO₂e/kg', 'kg', '全国', '2024', 'DQR评分', '4', '', '钢材,电炉,废钢,再生钢', '全废钢电炉冶炼', '行业统计', '电炉', '再生']
+        ['', 'electricity_generation_pv', '光伏发电排放因子', 'Photovoltaic', '能源', 'CO₂e', '', '0.048', 'kgCO₂e/kWh', 'kWh', '全国', '2023', 'DQR评分', '4', '', '光伏,绿电,电力', '适用于自发自用光伏电力', 'CPCD 2026版', '光伏发电', '', 'cradle-to-gate', 'footprint,pef', '', 'CPCD', '2026版', 'CPCD-EN-004', '', '', ''],
+        ['', 'material_steel_eaf', '电炉再生钢材', '', '原材料', 'CO₂e', '', '0.67', 'kgCO₂e/kg', 'kg', '全国', '2024', 'DQR评分', '4', '', '钢材,电炉,废钢,再生钢', '全废钢电炉冶炼', '行业统计', '电炉', '再生', 'cradle-to-gate', 'footprint,pef', '', 'CUSTOM', 'v1.0', '', '', '', '']
       ]
       const csv = '\uFEFF' + [headers].concat(rows).map(r => r.map(this.csvEscape).join(',')).join('\n')
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
@@ -1937,7 +1939,7 @@ export default {
         '因子单位': 'factorUnit', '活动数据单位': 'activityUnit', '适用地区': 'region', '年份': 'year',
         '质量表征类型': 'qualityType', 'DQR评分': 'dqr', '不确定度': 'uncertainty',
         '匹配关键词': 'tags', '技术适用条件': 'techInfo', '出处': 'citation',
-        '技术路线': 'techRoute', '材料属性': 'materialOrigin'
+        '技术路线': 'techRoute', '材料属性': 'materialOrigin', '系统边界': 'systemBoundary', '场景编码': 'scenarioCodes', '标准编码': 'standardCodes', '来源库': 'sourceLibraryId', '来源版本': 'sourceVersionId', '来源记录ID': 'sourceRecordId', '授权说明': 'license', '生效日期': 'validFrom', '失效日期': 'validTo'
       }
       const reader = new FileReader()
       reader.onload = (ev) => {
@@ -2031,7 +2033,16 @@ export default {
             name: get('name'), category: categoryVal || '能源', gasType: gasType,
             value: get('value'), factorUnit: get('factorUnit'), activityUnit: activityUnitVal,
             region: this.normalizeRegion(get('region')) || '全国', year: get('year') || String(new Date().getFullYear()),
-            tags: get('tags').split(/[,，]/).map(t => t.trim()).filter(Boolean)
+            tags: get('tags').split(/[,，]/).map(t => t.trim()).filter(Boolean),
+            sourceLibraryId: get('sourceLibraryId') || (this.currentDb ? this.currentDb.id : ''),
+            sourceVersionId: get('sourceVersionId') || (this.currentDb ? this.currentDb.version : ''),
+            sourceRecordId: get('sourceRecordId'),
+            systemBoundary: get('systemBoundary'),
+            scenarioCodes: get('scenarioCodes'),
+            standardCodes: get('standardCodes'),
+            license: get('license'),
+            validFrom: get('validFrom'),
+            validTo: get('validTo')
           }
           // 地区归一提示（写法被标准化时记录）
           if (get('region') && factor.region !== get('region')) preFilled.push('地区归一')
@@ -2077,18 +2088,33 @@ export default {
       reader.readAsText(file, 'UTF-8')
     },
     doImport() {
-      this.importRows.forEach(f => {
+      const batchId = 'batch-' + Date.now()
+      const normalizedRows = this.importRows.map(f => {
         if (!f.factorId) f.factorId = this.genFactorId(this.currentDb, f.category)
         if (!f.activityId && f.suggestedActivityId) f.activityId = f.suggestedActivityId
         delete f.suggestedActivityId
         delete f.preFilled
-        this.currentDb.factors.push(f)
+        return normalizeFactor(f, {
+          libraryId: this.currentDb ? this.currentDb.id : '',
+          libraryVersion: this.currentDb ? this.currentDb.version : '',
+          publisher: this.currentDb ? this.currentDb.publisher : ''
+        })
       })
+      normalizedRows.forEach(f => this.currentDb.factors.push(f))
       this.currentDb.factorCount = this.currentDb.factors.length
       this.persistDatabases()
-      this.$message.success('成功导入 ' + this.importRows.length + ' 条因子')
-      this.resetImport()
+      recordImportBatch({
+        batchId,
+        fileName: this.importFileName,
+        libraryId: this.currentDb ? this.currentDb.id : '',
+        libraryVersion: this.currentDb ? this.currentDb.version : '',
+        importedCount: normalizedRows.length,
+        errorCount: this.importErrors.length,
+        errors: this.importErrors.slice(0, 100)
+      })
+      this.$message.success('成功导入 ' + normalizedRows.length + ' 条因子（批次 ' + batchId + '）')
       this.showImportDialog = false
+      this.resetImport()
     },
     resetImport() {
       this.importStep = 1

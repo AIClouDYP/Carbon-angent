@@ -46,7 +46,7 @@
         </el-table-column>
         <el-table-column label="被引用" min-width="200">
           <template slot-scope="{ row }">
-            <el-tag v-for="ref in row.references" :key="ref" size="mini" type="info" effect="plain" style="margin:1px;">{{ ref }}</el-tag>
+            <el-tag v-for="(ref, refIndex) in row.references" :key="referenceLabel(ref) + refIndex" size="mini" type="info" effect="plain" style="margin:1px;">{{ referenceLabel(ref) }}</el-tag>
             <span v-if="!row.references || !row.references.length" style="color:#c0c4cc;">未被引用</span>
           </template>
         </el-table-column>
@@ -60,8 +60,8 @@
     </div>
 
     <!-- 预览抽屉 -->
-    <el-drawer title="材料详情" :visible.sync="previewVisible" size="440px" append-to-body>
-      <div v-if="current" class="detail-content" style="padding: 0 20px;">
+    <el-drawer title="材料详情" :visible.sync="previewVisible" size="460px" append-to-body>
+      <div v-if="current" class="detail-content">
         <el-descriptions :column="1" border size="small">
           <el-descriptions-item label="材料编号">{{ current.code }}</el-descriptions-item>
           <el-descriptions-item label="材料名称">{{ current.name }}</el-descriptions-item>
@@ -70,12 +70,26 @@
           <el-descriptions-item label="上传时间">{{ current.uploadTime }}</el-descriptions-item>
           <el-descriptions-item label="有效期至">{{ current.expireDate }}</el-descriptions-item>
           <el-descriptions-item label="有效性"><el-tag size="mini" :type="current.status === '有效' ? 'success' : 'warning'">{{ current.status }}</el-tag></el-descriptions-item>
-          <el-descriptions-item label="被引用条件">{{ (current.references || []).join('；') || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="被引用条件">{{ currentReferencesText }}</el-descriptions-item>
         </el-descriptions>
+        <div class="audit-section">
+          <div class="audit-title"><i class="el-icon-time"></i>引用审计</div>
+          <div v-if="current.referenceHistory && current.referenceHistory.length" class="audit-list">
+            <div v-for="(entry, idx) in current.referenceHistory" :key="idx" class="audit-item">
+              <el-tag size="mini" :type="entry.action === 'register' ? 'success' : 'info'">{{ entry.action === 'register' ? '登记' : '释放' }}</el-tag>
+              <div class="audit-main">
+                <span class="audit-label">{{ referenceLabel(entry.reference) }}</span>
+                <span class="audit-meta">任务 {{ entry.reference.sourceTaskId || '—' }} · 字段 {{ entry.reference.fieldPath || '—' }} · 操作人 {{ entry.reference.operator || '—' }}</span>
+              </div>
+              <span class="audit-time">{{ formatAuditTime(entry.time) }}</span>
+            </div>
+          </div>
+          <div v-else class="audit-empty">暂无结构化引用审计记录</div>
+        </div>
       </div>
     </el-drawer>
-
     <!-- 上传对话框 -->
+
     <el-dialog title="上传申报材料" :visible.sync="editVisible" width="520px" append-to-body>
       <el-form :model="editForm" label-width="100px" size="small">
         <el-form-item label="材料名称" required>
@@ -102,6 +116,9 @@
 </template>
 
 <script>
+import { normalizeAssetReferences, referenceLabel } from '@/utils/assetReferenceContract'
+import { getAssetReferences, getAssetReferenceHistory } from '@/utils/assetReferenceStore'
+import { listEvidenceMaterials, createEvidenceMaterial, deleteEvidenceMaterial } from '@/api/resources'
 export default {
   name: 'DeclarationMaterialLibrary',
   data() {
@@ -114,22 +131,14 @@ export default {
       editVisible: false,
       current: null,
       editForm: { name: '', type: '', subject: '', expireDate: '' },
-      materials: [
-        { code: 'PM-001', name: '法定代表人零碳工厂申报承诺书', type: '承诺书', subject: '绿算智算中心', uploadTime: '2026-07-02', expireDate: '2027-07-01', status: '有效', references: ['合法性承诺', '数据真实性承诺', '不重复申报承诺'] },
-        { code: 'PM-002', name: '独立供配电系统设施图纸', type: '图纸文件', subject: '绿算智算中心', uploadTime: '2026-07-02', expireDate: '—', status: '有效', references: ['拥有独立供配电和制冷系统'] },
-        { code: 'PM-003', name: 'PUE年度检测报告（2025）', type: '检测报告', subject: '绿算智算中心', uploadTime: '2026-07-05', expireDate: '2027-07-04', status: '有效', references: ['电能利用效率达GB 40879 2级及以上'] },
-        { code: 'PM-004', name: '机架规模审计材料', type: '凭证', subject: '绿算智算中心', uploadTime: '2026-07-05', expireDate: '—', status: '有效', references: ['规模≥3000个标准机架'] },
-        { code: 'PM-005', name: '能碳管理中心验收证明', type: '资格证明', subject: '绿算智算中心', uploadTime: '2026-06-20', expireDate: '—', status: '有效', references: ['能碳管理中心已建成'] },
-        { code: 'PM-006', name: '绿电交易合同（2025年度）', type: '凭证', subject: '绿算智算中心', uploadTime: '2026-01-15', expireDate: '2026-12-31', status: '有效', references: ['绿电消费占比核算'] },
-        { code: 'PM-007', name: '自建光伏并网凭证', type: '凭证', subject: '绿算智算中心', uploadTime: '2026-01-15', expireDate: '—', status: '有效', references: ['自建光伏装机容量'] },
-        { code: 'PM-008', name: 'ISO 50001能源管理体系证书', type: '证书', subject: '绿算智算中心', uploadTime: '2025-11-08', expireDate: '2026-11-07', status: '待更新', references: ['能源管理体系认证'] },
-        { code: 'PM-009', name: '上年度综合能耗统计报表', type: '凭证', subject: '绿算智算中心', uploadTime: '2026-02-10', expireDate: '—', status: '有效', references: ['年综合能耗≥1000吨标准煤'] },
-        { code: 'PM-010', name: '行业能效对标结果报告', type: '检测报告', subject: '绿算智算中心', uploadTime: '2026-03-01', expireDate: '—', status: '有效', references: ['主要产品单位能耗达行业标杆'] },
-        { code: 'PM-011', name: '碳排放信息披露报告（2024版）', type: '检测报告', subject: '绿算智算中心', uploadTime: '2025-04-12', expireDate: '2026-04-11', status: '已过期', references: ['碳排放信息披露透明度与质量'] }
-      ]
+      materials: []
     }
   },
   computed: {
+    currentReferencesText() {
+      const list = normalizeAssetReferences(this.current && this.current.references)
+      return list.map(referenceLabel).filter(Boolean).join('；') || '—'
+    },
     filteredMaterials() {
       return this.materials.filter(m =>
         (!this.searchText || m.name.includes(this.searchText) || m.code.includes(this.searchText)) &&
@@ -138,29 +147,71 @@ export default {
       )
     }
   },
+  async mounted() {
+    await this.loadMaterials()
+  },
   methods: {
-    previewMaterial(row) { this.current = row; this.previewVisible = true },
+    async loadMaterials() {
+      try {
+        const res = await listEvidenceMaterials()
+        this.materials = res.data || []
+        this.syncMaterialCache()
+      } catch (e) {
+        this.materials = []
+        this.$message.error('佐证材料加载失败：' + (e.message || '请检查后端服务'))
+      }
+    },
+    syncMaterialCache() {
+      try { localStorage.setItem('cfp_enterprise_evidence_materials', JSON.stringify(this.materials)) } catch (e) { /* ignore */ }
+    },
+    previewMaterial(row) {
+      const legacy = normalizeAssetReferences(row.references)
+      this.current = { ...row, references: legacy, referenceHistory: getAssetReferenceHistory(row.code) }
+      this.previewVisible = true
+      this.$nextTick(() => this.mergeIndexedReferences(row.code))
+    },
+    mergeIndexedReferences(assetId) {
+      const indexed = getAssetReferences(assetId)
+      const legacy = normalizeAssetReferences(this.current && this.current.references)
+      const merged = [...legacy]
+      indexed.forEach(ref => {
+        const key = ref.referenceId || ref.assetId || ref.label
+        if (!merged.some(item => (item.referenceId || item.assetId || item.label) === key)) merged.push(ref)
+      })
+      this.current = { ...this.current, references: merged }
+    },
+    referenceLabel,
+    formatAuditTime(value) {
+      if (!value) return ''
+      const date = new Date(value)
+      if (Number.isNaN(date.getTime())) return value
+      return date.toLocaleString('zh-CN', { hour12: false })
+    },
     openAdd() {
       this.editForm = { name: '', type: '', subject: '', expireDate: '' }
       this.editVisible = true
     },
-    submitAdd() {
+    async submitAdd() {
       if (!this.editForm.name || !this.editForm.type || !this.editForm.subject) {
         this.$message.warning('请填写材料名称、类型与申报主体')
         return
       }
-      this.materials.unshift({
-        code: 'PM-' + String(this.materials.length + 101).padStart(3, '0'),
-        name: this.editForm.name,
-        type: this.editForm.type,
-        subject: this.editForm.subject,
-        uploadTime: new Date().toISOString().slice(0, 10),
-        expireDate: this.editForm.expireDate || '—',
-        status: '有效',
-        references: []
-      })
-      this.editVisible = false
-      this.$message.success('材料已入库')
+      try {
+        await createEvidenceMaterial({
+          name: this.editForm.name,
+          type: this.editForm.type,
+          subject: this.editForm.subject,
+          expireDate: this.editForm.expireDate || '—',
+          status: '有效',
+          source: 'manual',
+          references: []
+        })
+        await this.loadMaterials()
+        this.editVisible = false
+        this.$message.success('材料已入库')
+      } catch (e) {
+        this.$message.error('材料入库失败：' + (e.message || '请检查后端服务'))
+      }
     },
     deleteMaterial(row) {
       if (row.references && row.references.length) {
@@ -168,8 +219,11 @@ export default {
         return
       }
       this.$confirm('确认删除材料"' + row.name + '"？', '删除确认', { type: 'warning' }).then(() => {
-        this.materials = this.materials.filter(m => m.code !== row.code)
-        this.$message.success('材料已删除')
+        deleteEvidenceMaterial(row.code).then(() => this.loadMaterials()).then(() => {
+          this.$message.success('材料已删除')
+        }).catch(e => {
+          this.$message.error('材料删除失败：' + (e.message || '请检查后端服务'))
+        })
       }).catch(() => {})
     }
   }
@@ -188,5 +242,15 @@ export default {
 .table-title-count { font-size: 13px; color: #909399; }
 .code-font { font-family: 'Exo 2', monospace; font-size: 13px; color: #475569; }
 .btn-danger { color: #f56c6c; }
-.detail-content { padding-bottom: 20px; }
+.detail-content { padding-bottom: 24px; }
+.audit-section { margin-top: 20px; }
+.audit-title { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; font-size: 13px; font-weight: 600; color: #334155; }
+.audit-title i { color: #0067FE; }
+.audit-list { display: flex; flex-direction: column; gap: 6px; }
+.audit-item { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid #edf1f7; border-radius: 7px; background: #fbfcfe; font-size: 12px; }
+.audit-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.audit-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #52637a; }
+.audit-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #94a3b8; font-size: 10px; }
+.audit-time { flex: 0 0 auto; color: #94a3b8; font-size: 11px; }
+.audit-empty { padding: 16px 12px; text-align: center; border-radius: 7px; background: #fafbfc; color: #a0acbd; font-size: 12px; }
 </style>

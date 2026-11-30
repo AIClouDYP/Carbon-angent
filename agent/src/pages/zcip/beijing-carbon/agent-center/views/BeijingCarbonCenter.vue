@@ -103,6 +103,7 @@ const ORG_DATA_VERSION = '2026-11-04.1'
 import AgentAppLayout from '@/pages/zcip/agent-center/views/components/AgentAppLayout.vue'
 import OrgRightPanel from '@/pages/zcip/agent-center/views/components/OrgRightPanel.vue'
 import OnboardingGuide from '@/pages/zcip/agent-center/components/OnboardingGuide.vue'
+import { chatWithAi } from '@/api/ai'
 
 export default {
   name: 'BeijingCarbonCenter',
@@ -212,7 +213,7 @@ export default {
       }
     } catch (e) { /* ignore */ }
 
-    // 从统一数据源（org_task_list）加载任务
+    // 后端为主数据源，localStorage 仅作兼容缓存
     this.loadTasks()
 
     // 首次访问自动弹出新手引导
@@ -231,26 +232,17 @@ export default {
       // 用 replace 避免平台页签栏新增一个页签
       this.$router.replace({ path: '/beijing-carbon/accounting/agent', query: { task: task.id } })
     },
-    /** 从统一数据源加载任务列表（org_task_list）并映射为卡片结构 */
-    loadTasks() {
+    /** 任务列表：后端优先，localStorage 仅作离线缓存；空库保持空状态 */
+    async loadTasks() {
       let raw = []
-      try { raw = JSON.parse(localStorage.getItem('bj_task_list') || '[]') } catch (e) { raw = [] }
-      if (Array.isArray(raw) && raw.length) {
-        this.tasks = raw.map(this.mapTask)
-      } else {
-        // 无数据 → 用演示数据初始化并落库
-        this.tasks = [{
-          id: 'OA-2025',
-          name: '年度二氧化碳排放核算',
-          periodText: '2025-01-01 ~ 2025-12-31',
-          standard: 'DB11/T 1787-2020',
-          status: '运行中',
-          currentStepIndex: 1,
-          currentStage: '阶段2·核算边界',
-          updateTime: '2026-09-11'
-        }]
-        this.saveTasks()
+      try {
+        const res = await listAccountingTasks({ scenarioCode: 'BJ' })
+        raw = res.data || []
+        localStorage.setItem('bj_task_list', JSON.stringify(raw))
+      } catch (e) {
+        try { raw = JSON.parse(localStorage.getItem('bj_task_list') || '[]') } catch (e2) { raw = [] }
       }
+      this.tasks = (Array.isArray(raw) ? raw : []).map(this.mapTask)
     },
     /** 任务数据 → 卡片结构 */
     mapTask(t) {
@@ -276,7 +268,8 @@ export default {
         confirmButtonText: '删除',
         cancelButtonText: '取消',
         type: 'warning'
-      }).then(() => {
+      }).then(async () => {
+        try { await deleteAccountingTask(task.id) } catch (e) { /* ignore */ }
         this.tasks = this.tasks.filter(t => t.id !== task.id)
         this.saveTasks()
         this.$message.success('已删除任务')
@@ -431,7 +424,18 @@ export default {
       const reply = this.reply(t)
       if (reply) {
         this.messages.push({ role: 'agent', text: reply, time: '刚刚', type: 'text' })
+        return
       }
+      chatWithAi({
+        agentName: '小易',
+        scenario: '北京碳核算',
+        stageName: '核算工作台',
+        content: t
+      }).then(ai => {
+        this.messages.push({ role: 'agent', text: ai.content || '暂未生成有效回复。', time: '刚刚', type: 'text' })
+      }).catch(() => {
+        this.messages.push({ role: 'agent', text: '智能体服务暂不可用，请稍后重试。', time: '刚刚', type: 'text' })
+      })
     },
     reply(input) {
       const t = input || ''
@@ -476,7 +480,7 @@ export default {
       if (/企业|主体/.test(t)) {
         return '当前核算主体：<strong>' + this.enterprise.name + '</strong>（' + this.enterprise.industry + '）<br/>边界口径：' + this.enterprise.boundary + '<br/>基准年：' + this.enterprise.baseYear + '<br/><br/>组织碳核算只核算当前登录企业，无需输入企业名称。'
       }
-      return '我可以帮您：<br/>• <strong>新建核算</strong> — 创建本企业核算任务<br/>• <strong>核算进度</strong> — 查看任务所处环节<br/>• <strong>任务进度</strong> — 查看任务阶段<br/>• <strong>排放因子</strong> — 查询因子来源<br/>• <strong>核算标准</strong> — 查看核算依据'
+      return ''
     },
     startOnboarding() {
       this.onboardingStep = 0

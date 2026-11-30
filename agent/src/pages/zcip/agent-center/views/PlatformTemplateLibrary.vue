@@ -103,6 +103,7 @@
               <!-- 本页不承担审核职责：仅提供查看 / 微调 / 删除 -->
               <el-button type="text" size="mini" @click="viewDetail(row)">查看</el-button>
               <el-button type="text" size="mini" @click="editTemplate(row)">微调</el-button>
+              <el-button type="text" size="mini" @click="createOrgTemplate(row)">生成组织模板</el-button>
               <el-button type="text" size="mini" class="btn-danger" @click="deleteTemplate(row)">删除</el-button>
             </template>
           </el-table-column>
@@ -128,7 +129,7 @@
               <el-descriptions-item label="模板名称" :span="2">{{ currentTemplate.name }}</el-descriptions-item>
               <el-descriptions-item label="模板文档全称" :span="2">{{ currentTemplate.docName || '—' }}</el-descriptions-item>
               <el-descriptions-item label="业务场景">{{ currentTemplate.scope }}</el-descriptions-item>
-              <el-descriptions-item label="适用报告类型" v-if="currentTemplate.type === '报告模板'">{{ currentTemplate.reportType || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="适用报告类型" v-if="currentTemplate.type === platformTemplateReportType">{{ currentTemplate.reportType || '—' }}</el-descriptions-item>
               <el-descriptions-item label="匹配维度" :span="2">
                 <template v-if="currentTemplate.matchFields && currentTemplate.matchFields.length">
                   <el-tag v-for="f in currentTemplate.matchFields" :key="f.key" size="mini" effect="plain" style="margin-right:4px;">{{ f.label }}</el-tag>
@@ -235,12 +236,7 @@
         </el-form-item>
         <el-form-item label="模板类型" required>
           <el-select v-model="editForm.type" placeholder="选择模板类型" style="width: 100%;">
-            <el-option label="边界模板" value="边界模板"></el-option>
-            <el-option label="模型模板" value="模型模板"></el-option>
-            <el-option label="数据模板" value="数据模板"></el-option>
-            <el-option label="报告模板" value="报告模板"></el-option>
-            <el-option label="申报模板" value="申报模板"></el-option>
-            <el-option label="全流程模板" value="全流程模板"></el-option>
+            <el-option v-for="item in platformTemplateTypeOptions" :key="item" :label="item" :value="item"></el-option>
           </el-select>
         </el-form-item>
         <el-form-item label="业务场景" required>
@@ -252,7 +248,7 @@
         <el-form-item label="模板文档全称">
           <el-input v-model="editForm.docName" placeholder="对外展示的文档全称，如：《用能单位能源利用状况报告》（附件2规范）"></el-input>
         </el-form-item>
-        <el-form-item label="适用报告类型" v-if="editForm.type === '报告模板'">
+        <el-form-item label="适用报告类型" v-if="editForm.type === platformTemplateReportType">
           <el-input v-model="editForm.reportType" placeholder="与任务的报告类型精确匹配，如：碳排放报告 / 能源审计报告"></el-input>
           <div class="form-hint">智慧报告智能体按此字段匹配模板，须与报送计划的「报告类型」一致</div>
         </el-form-item>
@@ -324,6 +320,8 @@
 <script>
 import { loadPlatformTemplates } from '../data/platformTemplates'
 import TemplateSectionsPreview from '../components/TemplateSectionsPreview.vue'
+import { PLATFORM_TEMPLATE_TYPES, withPlatformTemplateTaxonomy } from '@/utils/assetReferenceContract'
+import { listPlatformTemplates, createPlatformTemplate, updatePlatformTemplate, deletePlatformTemplate } from '@/api/assets'
 
 export default {
   name: 'PlatformTemplateLibrary',
@@ -337,6 +335,8 @@ export default {
       filterStatus: '',
       currentPage: 1,
       pageSize: 10,
+      platformTemplateTypeOptions: Object.values(PLATFORM_TEMPLATE_TYPES),
+      platformTemplateReportType: PLATFORM_TEMPLATE_TYPES.REPORT,
       headerCellStyle: { background: 'var(--bg-hover, #f8fafc)', color: 'var(--text-primary, #0f172a)', fontWeight: 600, textAlign: 'center' },
       detailVisible: false,
       detailTab: 'info',
@@ -374,7 +374,7 @@ export default {
       const base = this.scopeFilteredTemplates
       const map = {}
       base.forEach(t => { map[t.type] = (map[t.type] || 0) + 1 })
-      const order = ['报告模板', '边界模板', '模型模板', '数据模板', '申报模板']
+      const order = [PLATFORM_TEMPLATE_TYPES.ACCOUNTING, PLATFORM_TEMPLATE_TYPES.REPORT, PLATFORM_TEMPLATE_TYPES.DECLARATION, PLATFORM_TEMPLATE_TYPES.GENERAL]
       const keys = Object.keys(map).sort((a, b) => {
         const ia = order.indexOf(a)
         const ib = order.indexOf(b)
@@ -442,19 +442,27 @@ export default {
       return map
     }
   },
-  mounted() {
-    this.loadData()
+  async mounted() {
+    await this.loadData()
   },
   methods: {
     // 数据源统一在 agent-center/data/platformTemplates.js（含智慧报告场景的模板），避免多份副本不一致
-    loadData() {
-      this.templates = loadPlatformTemplates()
+    async loadData() {
+      const builtIn = loadPlatformTemplates().map(withPlatformTemplateTaxonomy)
+      try {
+        const res = await listPlatformTemplates()
+        const remote = res.data || []
+        this.templates = remote.length ? remote : builtIn
+      } catch (e) {
+        this.templates = builtIn
+      }
+      try { localStorage.setItem('cfp_platform_templates', JSON.stringify(this.templates)) } catch (e) { /* ignore */ }
     },
     persist() {
       try { localStorage.setItem('cfp_platform_templates', JSON.stringify(this.templates)) } catch (e) { /* ignore */ }
     },
     typeTagType(type) {
-      const map = { '边界模板': '', '模型模板': 'success', '数据模板': 'warning', '报告模板': 'info', '申报模板': 'danger', '全流程模板': 'danger' }
+      const map = { [PLATFORM_TEMPLATE_TYPES.ACCOUNTING]: '', [PLATFORM_TEMPLATE_TYPES.REPORT]: 'info', [PLATFORM_TEMPLATE_TYPES.DECLARATION]: 'danger', [PLATFORM_TEMPLATE_TYPES.GENERAL]: 'warning' }
       return map[type] || ''
     },
     // 状态标签色：已发布=成功，已停用=中性
@@ -480,6 +488,40 @@ export default {
       this.detailTab = 'sections'
       this.detailVariantKey = v.key
       this.detailVisible = true
+    },
+    createOrgTemplate(row) {
+      try {
+        const key = 'cfp_org_accounting_templates'
+        const saved = localStorage.getItem(key)
+        const list = saved ? JSON.parse(saved) : []
+        const orgTemplate = {
+          id: 'ET-' + Date.now().toString().slice(-8),
+          name: row.name + '（企业副本）',
+          scenario: row.scope,
+          standard: (row.caliber && row.caliber.standardCode) || row.standard || '',
+          boundaryType: row.subType || '—',
+          version: 'v1.0',
+          status: '启用',
+          createTime: new Date().toISOString().slice(0, 10),
+          useCount: 0,
+          source: '平台模板复制',
+          originType: 'platform',
+          platformTemplateId: row.id,
+          platformTemplateVersion: row.version || '',
+          sourceTaskId: '',
+          configSummary: {
+            boundary: row.subType || '—',
+            model: row.description || '—',
+            data: (row.configItems || []).map(item => item.key + '：' + item.value).join('；') || '—',
+            report: row.docName || row.name
+          }
+        }
+        list.unshift(orgTemplate)
+        localStorage.setItem(key, JSON.stringify(list))
+        this.$message.success('已生成组织模板：' + orgTemplate.name)
+      } catch (e) {
+        this.$message.error('生成组织模板失败')
+      }
     },
     editTemplate(row) {
       this.editMode = true
@@ -513,7 +555,7 @@ export default {
       this.newConfigKey = ''
       this.newConfigVal = ''
     },
-    saveTemplate() {
+    async saveTemplate() {
       if (!this.editForm.name || !this.editForm.type || !this.editForm.scope) {
         this.$message.warning('请填写必填项')
         return
@@ -543,24 +585,24 @@ export default {
       delete payload.caliberFormulaStandard
       delete payload.caliberFactorVersion
       if (this.editMode) {
-        const idx = this.templates.findIndex(t => t.id === this.editForm.id)
-        if (idx > -1) {
-          payload.updateTime = new Date().toISOString().slice(0, 10)
-          // 合并而非整体替换：保留未在表单中编辑的扩展字段（variants / matchFields 等）
-          this.$set(this.templates, idx, { ...this.templates[idx], ...payload })
-        }
+        payload.id = this.editForm.id
+        payload.updateTime = new Date().toISOString().slice(0, 10)
       } else {
         const maxId = this.templates.reduce((max, t) => {
-          const num = parseInt(t.id.replace('PT-', ''))
+          const num = parseInt(String(t.id).replace('PT-', ''))
           return num > max ? num : max
         }, 0)
-        this.templates.push({
-          ...payload,
-          id: 'PT-' + String(maxId + 1).padStart(3, '0'),
-          updateTime: new Date().toISOString().slice(0, 10)
-        })
+        payload.id = 'PT-' + String(maxId + 1).padStart(3, '0')
+        payload.updateTime = new Date().toISOString().slice(0, 10)
       }
-      this.persist()
+      try {
+        if (this.editMode) await updatePlatformTemplate(payload.id, payload)
+        else await createPlatformTemplate(payload)
+        await this.loadData()
+      } catch (e) {
+        this.$message.error('模板保存失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       this.editVisible = false
       this.$message.success(this.editMode ? '模板已更新' : '模板已新增')
     },
@@ -570,9 +612,9 @@ export default {
       const tip = isReportTpl
         ? '确认删除模板"' + row.name + '"？该模板可能被在途任务锁定引用，删除后相关任务的模板依据将失效。'
         : '确认删除模板"' + row.name + '"？'
-      this.$confirm(tip, '删除确认', { type: 'warning' }).then(() => {
-        this.templates = this.templates.filter(t => t.id !== row.id)
-        this.persist()
+      this.$confirm(tip, '删除确认', { type: 'warning' }).then(async () => {
+        try { await deletePlatformTemplate(row.id) } catch (e) { /* ignore */ }
+        await this.loadData()
         this.$message.success('模板已删除')
       }).catch(() => {})
     },

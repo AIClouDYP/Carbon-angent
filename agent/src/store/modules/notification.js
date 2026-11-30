@@ -1,4 +1,5 @@
-import { getNotifications, getUnreadCount } from '../../mock/notifications'
+import { getNotifications, getUnreadCount } from '@/api/notifications'
+import { handleError } from '@/api/request'
 
 export default {
   namespaced: true,
@@ -15,10 +16,15 @@ export default {
   actions: {
     async fetchNotifications({ commit }) {
       commit('SET_LOADING', true)
-      const [listRes, countRes] = await Promise.all([getNotifications(), getUnreadCount()])
-      commit('SET_NOTIFICATIONS', listRes.data)
-      commit('SET_UNREAD_COUNT', countRes.data)
-      commit('SET_LOADING', false)
+      try {
+        const [listRes, countRes] = await Promise.all([getNotifications(), getUnreadCount()])
+        commit('SET_NOTIFICATIONS', listRes.data || [])
+        commit('SET_UNREAD_COUNT', countRes.data || 0)
+      } catch (e) {
+        handleError(e)
+      } finally {
+        commit('SET_LOADING', false)
+      }
     }
   }
 }

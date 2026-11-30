@@ -9,8 +9,8 @@
 智能体中心是全部智能体的统一入口与公共资源底座，按“公域权威规则 / 私域企业台账”分界：
 
 - **应用中心**：管理各类智能体应用（应用中心、碳核算中心），承载智能体矩阵的入口导航；
-- **资源库群 · 公域规则库**：支撑智能体运行的权威规则与配置资产——政策标准库、排放因子库、核算公式库、单元过程库、平台模板库、Skill 管理、组织模板库；
-- **资源库群 · 私域台账库**：企业侧数据资产——组织资源库、企业因子库、佐证材料库、产品与物料库、产品 SOP 库、改善措施库、报告与档案中心。
+- **资源库群 · 公域规则库**：支撑智能体运行的权威规则与配置资产——政策标准库、排放因子库、核算公式库、单元过程库、平台模板库、Skill 管理；
+- **资源库群 · 私域台账库**：企业侧数据资产——组织资源库、企业因子库、组织模板库、佐证材料库、企业产品库、产品 SOP 库、改善措施库、报告与档案中心。
 
 对应智能体设计理念中「标准即配置、技能库、知识库」的页面载体：业务场景只消费库，不重复维护规则本体。
 
@@ -49,16 +49,17 @@
 | A-10 | ProcessLibrary.vue（568 行） | /process-library | 单元过程库（工艺流程与单元过程数据） | 已实现 |
 | A-11 | PlatformTemplateLibrary.vue（1141 行） | /platform-template-library | 平台模板库（法定报表表样与 prefill 配置载体） | 已实现 |
 | A-12 | [SkillManagement.vue](skill-management.md) | /skill-management | Skill 管理（Prompt 模板配置、默认模板恢复、详情查看） | 已实现 |
-| A-13 | AccountingTemplateLibrary.vue（326 行） | /accounting-template-library | 组织模板库（企业侧核算模板） | 已实现 |
+
 
 ### 3.4 资源库群 · 私域台账库
 
 | 编号 | 视图 | 路由 | 说明 | 原型实现度 |
 |---|---|---|---|---|
+| A-13 | AccountingTemplateLibrary.vue（326 行） | /accounting-template-library | 组织模板库（企业私域核算模板） | 已实现 |
 | A-14 | OrganizationResourceLibrary.vue（840 行） | /organization-resource-library | 组织资源库（主体、表计与档案台账） | 已实现 |
 | A-15 | EnterpriseFactorLibrary.vue（223 行） | /enterprise-factor-library | 企业因子库（企业实测/自定义私因数，与排放因子库公因数分库） | 已实现 |
-| A-16 | DeclarationMaterialLibrary.vue（192 行） | /declaration-material-library | 佐证材料库（发票/证书等凭据） | 已实现 |
-| A-17 | EnterpriseProductLibrary.vue（560 行） | /enterprise-product-library | 产品与物料库（BOM 与物料） | 已实现 |
+| A-16 | DeclarationMaterialLibrary.vue（192 行） | /declaration-material-library | 佐证材料库（企业私域凭证与材料，持久化存储） | 已实现 |
+| A-17 | EnterpriseProductLibrary.vue（560 行） | /enterprise-product-library | 企业产品库（企业产品主数据维护） | 已实现 |
 | A-18 | ProductSOPLibrary.vue（359 行） | /product-sop-library | 产品 SOP 库 | 已实现 |
 | A-19 | ImprovementMeasuresLibrary.vue（173 行） | /improvement-measures-library | 改善措施库 | 已实现 |
 | A-20 | EnterpriseCarbonReport.vue（700 行） | /carbon-footprint-report | 报告与档案中心（归档底卷与报告资产库） | 已实现 |
@@ -67,7 +68,7 @@
 
 ### 4.1 应用中心（A-01 / A-02）
 - **位置**：模块入口页；A-02 为应用二层页
-- **交互**：应用卡片按分类展示，点击进入对应智能体工作台；产品碳足迹工作台左侧为历史对话栏、中间为对话与创建任务表单、右侧为任务列表和企业产品库两页签，可新建核算任务并跳转任务详情
+- **交互**：应用卡片按分类展示，点击进入对应智能体工作台；产品碳足迹工作台左侧为历史对话栏、中间为对话与创建任务表单、右侧为任务列表和企业产品库两页签；产品库仅维护产品主数据，核算任务在工作台创建后跳转任务详情
 - **边界**：工作台只做历史对话、任务入口与产品库入口，不承载九阶段核算逻辑；核算在独立任务详情页 `/#/footprint/accounting/agent` 内完成
 - **数据**：智能体应用清单、核算任务列表（会话与任务索引）
 - **验收**：[ ] 卡片点击进入正确工作台；[ ] 工作台可新建任务并跳转独立任务详情页
@@ -92,10 +93,11 @@
 |---|---|
 | **A-08 排放因子库** | 因子智能匹配的数据源；支持自定义因子替换与适用条件维护；分模块存储国内官方因子 / 企业实测因子 / 分时分区电力碳因子 / 国际主流因子，含可信度评分与版本回溯 |
 | **A-07 政策标准库** | 标准条文结构化存储（标准解析 → 结构化配置段）与详情穿透（独立路由）；支撑知识向量库构建；上传解析标准后进入“待人工审核”，审核通过方对智能体生效 |
-| **A-12 Skill 管理** | 默认 Skill 配置唯一来源在 `skillPrompts.js`；管理页只维护 Prompt 与模板状态，保存到 `carbon-skill-templates`；业务页按固定编排通过 `getSkillConfigById()` 读取配置，不再提供启停。当前“标准解析”已接入政策标准库的规则化模拟解析入口，“边界配置”供产品碳足迹阶段二预填 |
+| **A-12 Skill 管理** | 默认 Skill 配置唯一来源在 `skillPrompts.js`（11 个，含阶段3模型材料解析与模型构建）；管理页只维护 Prompt 与模板状态，保存到 `carbon-skill-templates`；业务页按固定编排通过 `getSkillConfigById()` 读取配置，不再提供启停。当前“标准解析”已接入政策标准库的规则化模拟解析入口，“边界配置”供产品碳足迹阶段二预填 |
 | **A-11 平台模板库** | 报告模板载体：`reportType / docName / version / prefill / variants / matchFields / periods / sections / body / caliber`；智慧报告按 `reportType` 匹配模板，`caliber.standardCode` 引用政策标准库规则集 |
 | **A-14 组织资源库** | 主体与表计档案台账，是资格核验（法人 / 规模 / 名单）与场景路由（行业 / 领域）的数据来源 |
 | **A-15 企业因子库** | 与 A-08 公因数**分库**：企业实测与历史记忆（P-1 / P0）私域存放，人工纠偏结果回写本库 |
+| **因子数据契约规范** | 见 [排放因子数据契约、导入与匹配规范](factor-data-contract.md)：统一字段、外部导入、匹配顺序、Evidence Trace 与验收用例 |
 | **A-20 报告与档案中心** | 归档底卷与报告资产库；承载报告查看 / 下载 / 全宗底卷查验（工作台存证底卷抽屉的穿透目标） |
 
 ### 4.5 跨视图：业务场景对基础库的需求登记

@@ -49,7 +49,11 @@
         </template>
       </el-table-column>
       <el-table-column label="发布机构" prop="issuer" width="170" show-overflow-tooltip></el-table-column>
-      <el-table-column label="发布年份" prop="year" width="90" align="center"></el-table-column>
+      <el-table-column label="发布年份" width="90" align="center">
+        <template slot-scope="{ row }">
+          <span>{{ row.year || row.yearNum || '—' }}</span>
+        </template>
+      </el-table-column>
       <el-table-column label="状态" prop="status" width="80" align="center">
         <template slot-scope="{ row }">
           <el-tag size="mini" :type="row.status === '现行' ? 'success' : 'info'">{{ row.status }}</el-tag>
@@ -100,7 +104,7 @@
       <el-pagination
         background
         layout="total, sizes, prev, pager, next, jumper"
-        :total="filteredStandards.length"
+        :total="standardTotal"
         :page-size="pageSize"
         :page-sizes="[10, 20, 50]"
         :current-page.sync="currentPage"
@@ -109,7 +113,6 @@
       ></el-pagination>
     </div>
     </div>
-
     <!-- 详情弹窗 -->
 
     <!-- 上传解析标准对话框（智能体引导入库） -->
@@ -140,7 +143,7 @@
       <div v-if="parseStep === 0" class="std-upload-zone">
         <div class="std-agent-tip">
           <i class="el-icon-cpu"></i>
-          <span>请上传标准文件（PDF / Word）。前端原型按「标准解析 Skill」规范执行模拟解析，生成待人工核对的草稿。</span>
+          <span>请上传标准文件（PDF / Word）。系统将提取正文并调用标准解析 Skill 生成草稿；未能提取正文时会明确提示，需人工核对。</span>
         </div>
         <div class="std-drop-zone"
           :class="{ 'drop-active': isDragOver }"
@@ -314,10 +317,11 @@ import {
   makeGenericAccountingSkeleton, validateParams, validateIndicatorsWeight,
   // 智慧报告场景的内置标准：数据源在服务层（唯一来源），此处仅作别名，
   // 保证「标准库管理页」与「智慧报告智能体」读到同一份种子，且 ensureSeed 可统一入库。
-  REPORT_SEEDS as EXTRA_STANDARDS
+  PCF_SEEDS
 } from '@/utils/policyStandardService'
 import { getGroupTemplate } from '@/pages/zcip/agent-center/data/skillGroupTemplates'
 import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
+import { listStandards, bulkUpsertStandards, createStandard, updateStandard, deleteStandard as deleteStandardApi } from '@/api/standards'
 
 export default {
   name: 'StandardsLibrary',
@@ -348,80 +352,30 @@ export default {
       editingStd: null,
       // 业务场景枚举（R040201 STORY-005：与场景路由 7 场景对齐，多对多映射）
       scenarioEnum: SCENARIOS,
-      standards: [
-        // ===== 智慧报告场景（内置新增标准见模块常量 EXTRA_STANDARDS） =====
-        ...EXTRA_STANDARDS,
-        // ===== 产品碳足迹场景 =====
-        { code: 'ISO 14067:2018', name: '温室气体 — 产品碳足迹 — 量化和声明指南', type: '国际标准', scope: '产品碳足迹', issuer: 'ISO', year: '2018', status: '现行', desc: '规定了产品碳足迹的量化方法和通报要求，基于LCA方法（ISO 14040/14044），涵盖从摇篮到坟墓的全生命周期GHG排放。' },
-        { code: 'PAS 2050:2011', name: '商品和服务的生命周期温室气体排放评价规范', type: '规范/指南', scope: '产品碳足迹', issuer: 'BSI', year: '2011', status: '现行', desc: '全球首个产品碳足迹评估标准，规定了商品和服务在全生命周期内GHG排放的量化方法，是ISO 14067的前身。' },
-        { code: 'GB/T 24067-2024', name: '温室气体 产品碳足迹 量化要求和指南', type: '国家标准', scope: '产品碳足迹', issuer: '国家市场监督管理总局', year: '2024', status: '现行', version: '2024版', parseStatus: 'effective', desc: '中国产品碳足迹核算的国家标准，等同采用ISO 14067:2018，规定了产品碳足迹量化的原则、方法和报告要求。',
-          structured: { kind: 'accounting', dimensions: [
-            { key: 'boundary', label: '核算边界', points: ['摇篮到坟墓全生命周期（含原材料获取/生产/分销/使用/报废）', '功能单位声明（如 1件产品 / 1km 运输）', '截断规则：舍弃阶段需论证其排放占比 <1%'] },
-            { key: 'model', label: '核算模型', points: ['基于 LCA 四阶段框架（目标定义/清单/影响评估/解释）', 'BOM 驱动的过程树建模', '副产品分配优先物理分配，其次经济分配'] },
-            { key: 'data', label: '数据要求', points: ['初级数据（现场实测）优先于次级数据', '数据质量评分 DQR 五维度（时间/地理/技术/完整性/可靠性）', '次要数据允许二手来源但须标注出处'] },
-            { key: 'factor', label: '因子优先级', points: ['场地特定因子 > 行业平均 > 国家缺省 > 国际缺省', 'GWP 采用 IPCC AR6（100年）', '电力因子区分消费侧/生产侧口径'] },
-            { key: 'validation', label: '校验规则', points: ['质量平衡校验（投入产出一致性）', '敏感性分析（关键参数±10%）', '不确定度评估（关键排放源）'] },
-            { key: 'report', label: '报告要求', points: ['披露功能单位/系统边界/数据来源/分配方法', '三期数据（前年/去年/今年）对比', '第三方核查声明（适用时）'] }
-          ] } },
-        { code: 'QC/T 1248-2025', name: '汽车生命周期碳足迹核算方法和要求', type: '行业标准', scope: '产品碳足迹', issuer: '工业和信息化部', year: '2025', status: '现行', desc: '汽车行业产品碳足迹核算标准，规定了燃油汽车、电动汽车等从原材料获取到报废回收全生命周期的碳足迹核算方法。' },
-        { code: 'GB/T 51366-2019', name: '建筑碳排放计算标准', type: '国家标准', scope: '产品碳足迹', issuer: '住房和城乡建设部', year: '2019', status: '现行', desc: '建筑行业碳排放计算标准，涵盖建材生产、运输、建造、运行、拆除等阶段。' },
-        { code: 'IEC 63366:2023', name: '电工产品碳足迹评估方法', type: '国际标准', scope: '产品碳足迹', issuer: 'IEC', year: '2023', status: '现行', desc: '电工电子产品碳足迹评估的国际标准，适用于电气设备的全生命周期碳排放核算。' },
-        // ===== 组织碳核算场景 =====
-        { code: 'ISO 14064-1:2018', name: '温室气体 — 组织层面量化与报告', type: '国际标准', scope: '组织碳核算', issuer: 'ISO', year: '2018', status: '现行', desc: '规定了组织层面GHG排放量和移除量的量化和报告要求，覆盖范围1/2/3排放。' },
-        { code: 'ISO 14064-3:2019', name: '温室气体 — 声明核查与验证', type: '国际标准', scope: '组织碳核算', issuer: 'ISO', year: '2019', status: '现行', desc: '规定了GHG声明的核查和验证过程的要求。' },
-        { code: 'GB/T 32150-2015', name: '工业企业温室气体排放核算和报告通则', type: '国家标准', scope: '组织碳核算', issuer: '国家市场监督管理总局', year: '2015', status: '现行', desc: '中国组织级温室气体排放核算的基础标准，适用于工业企业温室气体排放的量化与报告。' },
-        { code: 'GHG Protocol Corporate', name: '温室气体核算体系 — 企业核算与报告标准', type: '规范/指南', scope: '组织碳核算', issuer: 'WRI/WBCSD', year: '2004', status: '现行', desc: '全球最广泛使用的组织级GHG核算标准，定义了范围1/2/3排放的分类与核算方法。' },
-        { code: 'ISO 14064-2:2019', name: '温室气体 — 项目层面量化与报告', type: '国际标准', scope: '组织碳核算', issuer: 'ISO', year: '2019', status: '现行', desc: '规定了项目层面GHG减排量或清除增加量的量化、监测和报告要求。' },
-        // ===== 产品环境足迹场景 =====
-        { code: 'EU PEF Methodology', name: '欧盟产品环境足迹方法论（PEF）', type: '国际标准', scope: '产品环境足迹', issuer: '欧盟委员会', year: '2021', status: '现行', desc: '欧盟产品环境足迹评估方法，包含16个环境影响类别（气候变化/水资源/酸化/富营养化/资源消耗等），是欧盟绿色新政的核心工具。' },
-        { code: 'EU OEF Methodology', name: '欧盟组织环境足迹方法论（OEF）', type: '国际标准', scope: '产品环境足迹', issuer: '欧盟委员会', year: '2021', status: '现行', desc: '欧盟组织环境足迹评估方法，用于评估组织整体的环境影响，与PEF方法论配套使用。' },
-        // ===== 园区碳核算场景 =====
-        { code: '零碳园区碳排放核算方法（试行）', name: '零碳园区碳排放核算方法（试行）', type: '规范/指南', scope: '园区碳核算', issuer: '国家发展改革委/工业和信息化部/国家能源局', year: '2025', status: '现行', desc: '国家级零碳园区碳排放核算方法，规定了园区企业/公共配套/能源供应三维度碳排放核算边界、排放源识别与计算方法。' },
-        { code: '国家级零碳园区建设指标体系（试行）', name: '国家级零碳园区建设指标体系（试行）', type: '政策文件', scope: '园区碳核算', issuer: '国家发展改革委/工业和信息化部/国家能源局', year: '2025', status: '现行', parseStatus: 'effective', desc: '国家级零碳园区建设评价指标体系，含可再生能源占比、碳排放强度等核心指标。' },
-        { code: 'GB/T 39197-2020', name: '生态工业园区评价标准', type: '国家标准', scope: '园区碳核算', issuer: '国家市场监督管理总局', year: '2020', status: '现行', desc: '生态工业园区评价标准，规定了园区资源能源利用、污染控制、环境管理等方面的评价指标。' },
-        { code: 'ISO 14001:2015', name: '环境管理体系 — 要求与使用指南', type: '国际标准', scope: '园区碳核算', issuer: 'ISO', year: '2015', status: '现行', desc: '环境管理体系国际标准，适用于园区及企业的环境管理体系建立与认证。' },
-        // ===== 零碳工厂场景 =====
-        { code: '国家级零碳工厂建设评估指标体系（试行）', name: '国家级零碳工厂建设评估指标体系及指标说明（试行）', type: '政策文件', scope: '园区碳核算', issuer: '工业和信息化部', year: '2026', status: '现行', version: '试行', parseStatus: 'effective', desc: '国家级零碳工厂建设评估指标体系，规定了零碳工厂的基本要求、申报条件、评估指标与碳排放核算方法。',
-          structured: { kind: 'policy',
-            applyConditions: ['制造型企业：独立法人、规上企业、能耗规模达标', '已列入绿色工厂名单（或达到绿色工厂评价要求）', '能耗水平达到行业能耗限额标准先进值/标杆水平', '算力设施：机架规模达标、GB 40879 能效 2 级、独立供配电制冷（1.3 算力设施不设核心指标基本要求）', '体系与承诺类条件由企业确认后自动校验', '负面清单：近三年无重大安全/环保/质量处罚'],
-            indicators: [
-              { name: '单位能耗碳排放', basic: '行业基本要求（见指标说明）', target: '行业目标要求（见指标说明）', caliber: 'C ÷ E₁（E₁ 含原料用能）' },
-              { name: '非化石能源消费占比', basic: '行业基本要求（见指标说明）', target: '行业目标要求（见指标说明）', caliber: 'R = 非化石能源消费量 ÷ 能源消费总量（E₂ 不含原料用能）' },
-              { name: '非化石能源电力消费物理认定量占比', basic: '行业基本要求（见指标说明）', target: '行业目标要求（见指标说明）', caliber: '物理认定绿电量 ÷ 总用电量（支持绿证 GEC / 绿电 PPA 认定）' }
-            ],
-            materialRequirements: ['营业执照与法人证明', '绿色工厂证明材料', '能源计量器具配备证明', '碳排放核算报告与数据来源凭证', '绿电/绿证交易凭证（适用时）'],
-            mappings: [
-              { indicator: '单位能耗碳排放', dataSource: '能源消耗台账 + 碳排放核算', factorCategory: '燃料燃烧因子 / 电力因子（消费侧）', formula: 'C ÷ E₁' },
-              { indicator: '非化石能源消费占比', dataSource: '能源消费结构台账', factorCategory: '—（占比类指标）', formula: 'R = 非化石 ÷ 总量' },
-              { indicator: '非化石能源电力消费物理认定量占比', dataSource: '电费结算单 + 绿证台账', factorCategory: '绿电因子（物理认定口径）', formula: '认定绿电量 ÷ 总用电量' }
-            ] } },
-        { code: '关于开展零碳工厂建设工作的指导意见', name: '关于开展零碳工厂建设工作的指导意见', type: '政策文件', scope: '园区碳核算', issuer: '工业和信息化部等五部门', year: '2026', status: '现行', parseStatus: 'effective', desc: '五部门联合印发的零碳工厂建设工作指导意见，明确了零碳工厂建设的总体要求与实施路径。' },
-        // ===== 碳市场管控场景 =====
-        { code: '全国碳排放权交易管理办法', name: '碳排放权交易管理办法（试行）', type: '规范/指南', scope: '碳市场管控', issuer: '生态环境部', year: '2021', status: '现行', desc: '全国碳排放权交易市场的管理办法，规定了重点排放单位纳入、配额分配、清缴、交易等规则。' },
-        { code: '北京市企业CO₂核算和报告指南', name: '北京市企业（单位）二氧化碳核算和报告指南', type: '规范/指南', scope: '碳市场管控', issuer: '北京市生态环境局', year: '2024', status: '现行', desc: '北京市重点排放单位二氧化碳核算和报告的技术指南，规定了核算边界、排放源识别、活动数据获取、排放量计算等要求。' },
-        { code: '北京碳排放权交易管理办法', name: '北京市碳排放权交易管理办法', type: '规范/指南', scope: '碳市场管控', issuer: '北京市生态环境局', year: '2014', status: '现行', desc: '北京市碳排放权交易管理办法，规定了北京市重点排放单位的碳排放报告、核查与配额管理。' },
-        { code: 'EU ETS Directive', name: '欧盟排放交易体系指令（EU ETS）', type: '国际标准', scope: '碳市场管控', issuer: '欧盟委员会', year: '2003', status: '现行', desc: '欧盟排放交易体系指令，全球首个跨国碳排放交易机制，覆盖电力、工业、航空等行业。' },
-        { code: 'CBAM Regulation', name: '欧盟碳边境调节机制（CBAM）条例', type: '国际标准', scope: '碳市场管控', issuer: '欧盟委员会', year: '2023', status: '现行', desc: '欧盟碳边境调节机制实施条例，规定了进口商品嵌入式碳排放的核算、申报与核查要求，覆盖钢铁、铝、水泥、化肥、电力、氢六类商品。' },
-        // ===== LCA方法 =====
-        { code: 'ISO 14040:2006', name: '环境管理 — 生命周期评估 — 原则与框架', type: '国际标准', scope: 'LCA方法', issuer: 'ISO', year: '2006', status: '现行', desc: 'LCA方法的根本性标准，定义了生命周期评估的原则、框架及四个阶段（目标与范围定义、清单分析、影响评估、解释）。' },
-        { code: 'ISO 14044:2006', name: '环境管理 — 生命周期评估 — 要求与指南', type: '国际标准', scope: 'LCA方法', issuer: 'ISO', year: '2006', status: '现行', desc: 'ISO 14040的配套标准，提供了LCA的具体要求和技术指南，包括数据质量、分配方法、敏感性分析等。' },
-        { code: 'GB/T 24040-2008', name: '环境管理 生命周期评价 原则与框架', type: '国家标准', scope: 'LCA方法', issuer: '国家市场监督管理总局', year: '2008', status: '现行', desc: '中国LCA基础标准，等同采用ISO 14040:2006。' },
-        { code: 'GB/T 24044-2008', name: '环境管理 生命周期评价 要求与指南', type: '国家标准', scope: 'LCA方法', issuer: '国家市场监督管理总局', year: '2008', status: '现行', desc: '中国LCA技术要求标准，等同采用ISO 14044:2006。' },
-        // ===== 通则/术语 =====
-        { code: 'ISO 14050:2020', name: '环境管理 — 词汇', type: '国际标准', scope: '通则/术语', issuer: 'ISO', year: '2020', status: '现行', desc: '环境管理领域术语和定义的国际标准，统一了GHG、LCA、碳足迹等核心概念的定义。' },
-        { code: 'GB/T 32151-2015', name: '温室气体排放核算与报告要求 术语', type: '国家标准', scope: '通则/术语', issuer: '国家市场监督管理总局', year: '2015', status: '现行', desc: '中国温室气体排放核算与报告领域的术语标准，规范了核算边界、排放源、活动数据等核心术语。' }
-      ]
+      seedStandards: [
+        // 只保留已结构化解析的完整标准；目录型无解析内容记录不再补种。
+        ...PCF_SEEDS
+      ],
+      standards: PCF_SEEDS.slice()
     }
   },
   computed: {
     filteredStandards() {
-      return this.standards.filter(s => {
+      const list = Array.isArray(this.standards) ? this.standards : []
+      return list.filter(s => {
+        if (!s || typeof s !== 'object') return false
+        const code = String(s.code || '')
+        const name = String(s.name || '')
+        const keyword = String(this.searchText || '').toLowerCase()
         const matchSearch = !this.searchText ||
-          s.code.toLowerCase().includes(this.searchText.toLowerCase()) ||
-          s.name.includes(this.searchText)
+          code.toLowerCase().includes(keyword) ||
+          name.includes(this.searchText)
         const matchType = !this.filterType || s.type === this.filterType
         return matchSearch && matchType
       })
+    },
+    standardTotal() {
+      return Array.isArray(this.filteredStandards) ? this.filteredStandards.length : 0
     },
     // 当前页数据
     pagedStandards() {
@@ -495,7 +449,9 @@ export default {
           }
         })
 
-        localStorage.setItem('carbon-library-standards-v2', JSON.stringify(this.standards))
+        const synced = this.standards.filter(item => item.sourceSystem === 'policy-center' && item.syncTime === ts)
+        bulkUpsertStandards(synced).catch(() => {})
+        this.persistCustomStandards()
         this.lastSyncTime = ts
         this.syncRecords.unshift({
           time: ts,
@@ -547,13 +503,19 @@ export default {
       this.showEditDialog = true
     },
     // 保存编辑
-    saveEditStandard() {
+    async saveEditStandard() {
       if (!this.editingStd.code || !this.editingStd.name) {
         this.$message.warning('编号和名称为必填项')
         return
       }
       const idx = this.standards.indexOf(this._editingRow)
       if (idx > -1) {
+        try {
+          await updateStandard(this.editingStd.code, this.editingStd.version || '', this.editingStd)
+        } catch (e) {
+          this.$message.error('标准保存失败：' + (e.message || '请检查后端服务'))
+          return
+        }
         this.$set(this.standards, idx, { ...this.editingStd })
         this.persistCustomStandards()
         this.$message.success('标准已更新')
@@ -568,13 +530,18 @@ export default {
         confirmButtonText: '删除',
         cancelButtonText: '取消',
         type: 'warning'
-      }).then(() => {
+      }).then(async () => {
         const idx = this.standards.indexOf(row)
         if (idx > -1) {
+          try {
+            await deleteStandardApi(row.code, row.version || '')
+          } catch (e) {
+            this.$message.error('标准删除失败：' + (e.message || '请检查后端服务'))
+            return
+          }
           this.standards.splice(idx, 1)
           this.persistCustomStandards()
           this.$message.success('标准已删除')
-          // 删除后如果当前页无数据，回退一页
           if (this.pagedStandards.length === 0 && this.currentPage > 1) {
             this.currentPage--
           }
@@ -667,9 +634,9 @@ export default {
           this.$set(this.parseTasks[index + 1], 'running', true)
         }
         this.runParseTask(index + 1)
-      }, 600 + Math.random() * 500)
+      }, 350)
     },
-    // 前端原型无法接入大模型：以「标准解析 Skill」为规范，用规则化模拟器生成同构草稿。
+    // 标准解析 Skill：优先基于真实文件正文生成结构化草稿；当前前端流程保留人工核对。
     // 后续接真实模型时，只需把 runSkillParse 换成服务调用，并保留本映射层。
     runSkillParse() {
       const skillConfig = getSkillConfigById('standard-parsing')
@@ -748,7 +715,7 @@ export default {
         kind: isPolicy ? 'policy' : 'accounting',
         scenarioKind: scenario,
         parseMeta: {
-          source: 'skill-simulated',
+          source: 'file-name-only',
           skillId: 'standard-parsing',
           skillName: skillConfig ? skillConfig.name : '标准解析',
           promptModified: Boolean(skillConfig && skillConfig.modified),
@@ -904,7 +871,13 @@ export default {
         this.finishImport(newStd)
       }
     },
-    finishImport(newStd) {
+    async finishImport(newStd) {
+      try {
+        await createStandard(newStd)
+      } catch (e) {
+        this.$message.error('标准入库失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       this.persistCustomStandards()
       this.showUploadDialog = false
       this.resetUpload()
@@ -930,47 +903,50 @@ export default {
       } catch (e) { /* ignore */ }
     },
     // 加载标准（v2：含结构化解析内容/解析状态/版本；旧 v1 缓存无新字段，直接失效以加载升级后的内置数据）
-    loadCustomStandards() {
+    loadCustomStandards() { /* 缓存不参与首屏展示，统一以后端接口为准 */ },
+    async loadStandardsFromBackend() {
       try {
-        const saved = localStorage.getItem('carbon-library-standards-v2')
-        if (saved) {
-          this.standards = JSON.parse(saved)
-          // 幂等补种：内置标准对已有缓存用户补齐（按 code 判重）；
-          // 同时同步内置条目的「场景分类 / 场景枚举 / 结构化配置」——
-          // 平台场景改名（如「报告提报」→「智慧报告」）与口径规则集升级需推送到已有缓存。
-          // 判定为「结构性缺失」才覆盖（不改写用户对参数内容的微调）。
-          const byCode = new Map(this.standards.map(s => [s.code, s]))
-          let changed = false
-          EXTRA_STANDARDS.forEach(def => {
-            const cur = byCode.get(def.code)
-            if (!cur) {
-              this.standards.push(JSON.parse(JSON.stringify(def)))
-              changed = true
-              return
-            }
-            const stale = cur.scope !== def.scope ||
-              !cur.structured || !cur.structured.scenarioKind ||
-              !(cur.structured.params && cur.structured.params.length)
-            if (stale) {
-              Object.assign(cur, JSON.parse(JSON.stringify(def)))
-              changed = true
-            }
-          })
-          if (changed) this.persistCustomStandards()
-        } else {
-          // 首次加载：持久化内置标准，供其他模块（如智慧报告智能体校验模板引用的依据）读取
-          this.persistCustomStandards()
+        const res = await listStandards()
+        const remote = this.normalizeStandards(res && res.data)
+        this.standards = remote.length ? remote : this.normalizeStandards(this.seedStandards)
+        this.persistCustomStandards()
+      } catch (e) { /* 接口失败时保留解析种子 */ }
+    },
+    normalizeStandards(list) {
+      return (Array.isArray(list) ? list : []).map(item => {
+        if (!item || !item.code) return item
+        const structured = item.structured && typeof item.structured === 'object'
+          ? { ...item.structured }
+          : null
+        if (structured) {
+          if (!Array.isArray(structured.dimensions)) structured.dimensions = []
+          if (!Array.isArray(structured.params)) structured.params = []
+          if (!Array.isArray(structured.formulas)) structured.formulas = []
+          if (!Array.isArray(structured.parameters)) structured.parameters = []
+          if (!Array.isArray(structured.calcRules)) structured.calcRules = []
+          if (!structured.reportTemplate || typeof structured.reportTemplate !== 'object') {
+            structured.reportTemplate = { sections: [] }
+          } else if (!Array.isArray(structured.reportTemplate.sections)) {
+            structured.reportTemplate = { ...structured.reportTemplate, sections: [] }
+          }
         }
-      } catch (e) { /* ignore */ }
+        return {
+          ...item,
+          structured,
+          scenarios: Array.isArray(item.scenarios) ? item.scenarios : [],
+          version: item.version || '',
+          parseStatus: item.parseStatus || 'pending',
+          year: item.year || (item.yearNum == null ? '' : String(item.yearNum))
+        }
+      })
     }
   },
-  mounted() {
+  async mounted() {
     // R040201 STORY-010 前置：存量 PCF 标准参数化入库（种子合并，已有 params 的条目不动）
-    const merged = ensureSeed()
-    if (merged > 0) this.$message.info(`政策标准库升级：${merged} 条标准已完成参数化解析入库`)
-    this.loadCustomStandards()
+    await this.loadStandardsFromBackend()
   }
 }
+
 </script>
 
 <style scoped>
@@ -1002,6 +978,13 @@ export default {
 /* 分页 */
 .pagination-wrap { display: flex; justify-content: flex-end; margin-top: 16px; }
 /* 表格区 */
+.library-detail-header {
+  display: flex; align-items: center; gap: 14px;
+  margin-bottom: 12px; padding: 12px 16px;
+  background: #fff; border: 1px solid var(--border-color); border-radius: 8px;
+  flex-shrink: 0;
+}
+.library-detail-name { font-size: 16px; font-weight: 600; color: #303133; }
 .table-wrapper {
   flex: 1;
   display: flex;

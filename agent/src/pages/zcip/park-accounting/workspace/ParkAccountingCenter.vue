@@ -103,6 +103,7 @@ const ORG_DATA_VERSION = '2026-10-29.3'
 import AgentAppLayout from '@/pages/zcip/agent-center/views/components/AgentAppLayout.vue'
 import ParkRightPanel from './components/ParkRightPanel.vue'
 import OnboardingGuide from '@/pages/zcip/agent-center/components/OnboardingGuide.vue'
+import { chatWithAi } from '@/api/ai'
 
 export default {
   name: 'OrgAccountingCenter',
@@ -212,7 +213,7 @@ export default {
       }
     } catch (e) { /* ignore */ }
 
-    // 从统一数据源（org_task_list）加载任务
+    // 后端为主数据源，localStorage 仅作兼容缓存
     this.loadTasks()
 
     // 首次访问自动弹出新手引导
@@ -235,10 +236,16 @@ export default {
         query: { task: task.id, direct: 'true' }
       })
     },
-    /** 从统一数据源加载任务列表并映射为卡片结构 */
-    loadTasks() {
+    /** 任务列表：后端优先，localStorage 仅作离线缓存 */
+    async loadTasks() {
       let raw = []
-      try { raw = JSON.parse(localStorage.getItem('park_task_list') || '[]') } catch (e) { raw = [] }
+      try {
+        const res = await listAccountingTasks({ scenarioCode: 'PARK' })
+        raw = res.data || []
+        localStorage.setItem('park_task_list', JSON.stringify(raw))
+      } catch (e) {
+        try { raw = JSON.parse(localStorage.getItem('park_task_list') || '[]') } catch (e2) { raw = [] }
+      }
       // 清空重置：过滤掉历史遗留的三步模式默认任务
       const valid = (Array.isArray(raw) ? raw : []).filter(
         t => t && t.id && t.id !== 'PARK-DEFAULT' && t.mode !== 'default'
@@ -273,7 +280,8 @@ export default {
         confirmButtonText: '删除',
         cancelButtonText: '取消',
         type: 'warning'
-      }).then(() => {
+      }).then(async () => {
+        try { await deleteAccountingTask(task.id) } catch (e) { /* ignore */ }
         this.tasks = this.tasks.filter(t => t.id !== task.id)
         this.saveTasks()
         this.$message.success('已删除任务')
@@ -429,7 +437,18 @@ export default {
       const reply = this.reply(t)
       if (reply) {
         this.messages.push({ role: 'agent', text: reply, time: '刚刚', type: 'text' })
+        return
       }
+      chatWithAi({
+        agentName: '小易',
+        scenario: '园区碳核算',
+        stageName: '核算工作台',
+        content: t
+      }).then(ai => {
+        this.messages.push({ role: 'agent', text: ai.content || '暂未生成有效回复。', time: '刚刚', type: 'text' })
+      }).catch(() => {
+        this.messages.push({ role: 'agent', text: '智能体服务暂不可用，请稍后重试。', time: '刚刚', type: 'text' })
+      })
     },
     reply(input) {
       const t = input || ''
@@ -474,7 +493,7 @@ export default {
       if (/企业|主体/.test(t)) {
           return '当前核算主体：<strong>' + this.enterprise.name + '</strong>（零碳产业园区）<br/>边界口径：园区法定地理边界<br/>核算范围：四大法定分类<br/>气体范围：仅 CO₂';
       }
-          return '我可以帮您：<br/>• <strong>新建核算</strong> — 创建园区核算任务<br/>• <strong>核算进度</strong> — 查看任务所处环节<br/>• <strong>任务列表</strong> — 查看全部核算任务<br/>• <strong>核算边界</strong> — 查看园区边界与范围';
+      return ''
     },
     startOnboarding() {
       this.onboardingStep = 0

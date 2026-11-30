@@ -109,7 +109,8 @@
 </template>
 
 <script>
-import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
+import { loadCfpProducts } from '@/utils/productStore'
+import { listSOPs, deleteSOP as deleteSOPApi } from '@/api/assets'
 
 export default {
   name: 'ProductSOPLibrary',
@@ -146,33 +147,25 @@ export default {
       return this.filteredSOPs.slice(start, start + this.pageSize)
     }
   },
-  mounted() {
-    this.loadData()
+  async mounted() {
+    await this.loadData()
   },
   methods: {
-    loadData() {
+    async loadData() {
       try {
-        const savedSOPs = localStorage.getItem('cfp_sops')
-        if (savedSOPs) {
-          this.sops = JSON.parse(savedSOPs)
-        }
-        if (!this.sops || this.sops.length === 0) {
-          this.sops = [
-            { id: 'SOP-001', name: '动力电池碳足迹核算模型', productId: 'EP-001', sourceTaskId: 'T-001', publishTime: '2026-06-29', version: 'v1.0', verified: true, standard: 'ISO 14067', processIds: ['UP-001', 'UP-010', 'UP-007', 'UP-009'] },
-            { id: 'SOP-002', name: '配电变压器碳足迹核算模型', productId: 'EP-003', sourceTaskId: 'T-005', publishTime: '2026-06-26', version: 'v1.0', verified: true, standard: 'GB/T 32150', processIds: ['UP-001', 'UP-003', 'UP-005', 'UP-006', 'UP-007'] }
-          ]
-          this.persist()
-        }
-        const savedProducts = loadCfpProducts()
-        try {
-          const savedProcesses = localStorage.getItem('cfp_processes')
-          if (savedProcesses) {
-            this.processes = JSON.parse(savedProcesses)
-          }
-        } catch (e) { /* ignore */ }
+        const res = await listSOPs()
+        this.sops = res.data || []
+        this.syncSopCache()
+      } catch (e) {
+        this.sops = []
+      }
+      this.products = loadCfpProducts()
+      try {
+        const savedProcesses = localStorage.getItem('cfp_processes')
+        if (savedProcesses) this.processes = JSON.parse(savedProcesses)
       } catch (e) { /* ignore */ }
     },
-    persist() {
+    syncSopCache() {
       try { localStorage.setItem('cfp_sops', JSON.stringify(this.sops)) } catch (e) { /* ignore */ }
     },
     getProductName(productId) {
@@ -222,19 +215,9 @@ export default {
       this.$router.push('/footprint/accounting/agent?direct=true&inheritSop=1')
     },
     deleteSOP(sop) {
-      this.$confirm('确认删除SOP"' + sop.name + '"？关联产品将变为待构建状态。', '删除确认', { type: 'warning' }).then(() => {
-        this.sops = this.sops.filter(s => s.id !== sop.id)
-        this.persist()
-        try {
-          const products = loadCfpProducts()
-          products.forEach(p => {
-            if (p.sopIds) {
-              p.sopIds = p.sopIds.filter(id => id !== sop.id)
-            }
-          })
-          saveCfpProducts(products)
-          this.products = products
-        } catch (e) { /* ignore */ }
+      this.$confirm('确认删除SOP"' + sop.name + '"？关联产品将变为待构建状态。', '删除确认', { type: 'warning' }).then(async () => {
+        try { await deleteSOPApi(sop.id) } catch (e) { /* ignore */ }
+        await this.loadData()
         this.$message.success('SOP已删除')
       }).catch(() => {})
     },

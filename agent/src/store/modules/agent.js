@@ -1,4 +1,5 @@
-import { getAgents } from '../../mock/agents'
+import { getAgents } from '@/api/agents'
+import { handleError } from '@/api/request'
 
 export default {
   namespaced: true,
@@ -13,9 +14,14 @@ export default {
   actions: {
     async fetchAgents({ commit }) {
       commit('SET_LOADING', true)
-      const res = await getAgents()
-      commit('SET_AGENTS', res.data)
-      commit('SET_LOADING', false)
+      try {
+        const res = await getAgents()
+        commit('SET_AGENTS', res.data || [])
+      } catch (e) {
+        handleError(e)
+      } finally {
+        commit('SET_LOADING', false)
+      }
     }
   }
 }

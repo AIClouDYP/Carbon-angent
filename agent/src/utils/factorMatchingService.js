@@ -1,3 +1,10 @@
+import {
+  loadUnifiedFactors,
+  loadEnterpriseFactors,
+  isFactorUsable,
+  normalizeUnitCode
+} from './factorDataContract'
+
 /**
  * 排放因子匹配服务 (C-PSTGT-E v2.2 极简高可用公共模块)
  * 覆盖 7 大核算场景: 产品碳足迹(PCF)、产品环境足迹(PEF)、组织碳核算(Org)、北京碳市场(Beijing)、零碳园区(Park)、绿色工厂(GreenFactory)、零碳工厂(ZeroCarbon)
@@ -327,31 +334,57 @@ export function queryMappingMemory(itemName, targetRegion = '全国') {
 }
 
 // ============================================================================
-// 5.5 企业实测因子检索（企业因子库接入位：P-1 最高优先级，凭证有效期内方可命中）
-// 数据源：企业因子库（localStorage: enterprise_measured_factors），演示种子见 ENTERPRISE_FACTOR_SEEDS
-// 治理规则：状态非「有效」或超出有效期时返回 null——不参与命中，自动回退后续链路（留痕见调用方）
-// 与「排放因子库」的关系：公因数（权威缺省，平台运维）vs 私因数（企业实测，本库治理），严格分库
+// 数据源：企业因子库（localStorage: enterprise_measured_factors）。
+// 空库不回退演示种子，避免把能源折标参数误当作 P-1 排放因子命中。
 // ============================================================================
-const ENTERPRISE_FACTOR_SEEDS = [
-  { code: 'EF-001', name: '天然气低位热值（实测）', keyword: '天然气', factorId: 'ENT-GAS-001', factorName: '天然气低位热值（企业实测）', factorValue: '13.56', factorUnit: 'tce/万Nm³', scope: '厂区 · 锅炉与工艺用气', lab: '华测检测 CMA', reportNo: 'PM-012', testDate: '2026-03-18', expireDate: '2027-03-17', status: '有效' },
-  { code: 'EF-003', name: '外购电力排放因子（绿电剥离实测）', keyword: '电力', factorId: 'ENT-POWER-001', factorName: '外购电力排放因子（绿电剥离实测）', factorValue: '0.5792', factorUnit: 'kgCO₂/kWh', scope: '厂区 · 全厂（扣除市场化绿电）', lab: '中环联合认证', reportNo: 'PM-015', testDate: '2026-06-10', expireDate: '2027-06-09', status: '有效' },
-  { code: 'EF-002', name: '柴油低位热值（实测）', keyword: '柴油', factorId: 'ENT-DIESEL-001', factorName: '柴油低位热值（企业实测）', factorValue: '1.4992', factorUnit: 'tce/t', scope: '厂区 · 厂内运输车辆', lab: '华测检测 CMA', reportNo: 'PM-013', testDate: '2026-05-06', expireDate: '2026-09-01', status: '已过期' }
-]
-
-export function queryEnterpriseFactor(itemName) {
-  let list = ENTERPRISE_FACTOR_SEEDS
-  try {
-    const raw = localStorage.getItem('enterprise_measured_factors')
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed) && parsed.length) list = parsed
+export function queryEnterpriseFactor(itemName, item = {}, taskContext = {}) {
+  const stored = loadEnterpriseFactors().filter(f => f.status === 'active' || f.status === '有效' || !f.status)
+  const list = stored
+  const candidates = list.filter(f => isFactorUsable(f) && f.factorKind !== 'energy_conversion' && f.factorKind !== 'process_parameter' && f.factorKind !== 'gwp')
+  const activityId = item.activityId || item.activityID || ''
+  const name = itemName || item.name || ''
+  if (!stored.length && !activityId && !name) return null
+  const itemUnit = normalizeUnitCode(item.unit || '')
+  const scene = taskContext.scenarioKey || ''
+  const region = taskContext.region || ''
+  const scored = candidates.map(f => {
+    const factor = {
+      ...f,
+      factorUnit: normalizeUnitCode(f.factorUnit || f.unit || ''),
+      activityUnit: normalizeUnitCode(f.activityUnit || '')
     }
-  } catch (e) { /* 解析失败回退演示种子 */ }
-  const hit = list.find(f => f.status === '有效' && f.keyword && (itemName.includes(f.keyword) || f.keyword.includes(itemName)))
-  if (!hit) return null
-  // 有效期校验：凭证过期即降级退出（由后续链路兜底）
-  if (hit.expireDate && hit.expireDate !== '—' && new Date(hit.expireDate) < new Date()) return null
-  return hit
+    const exact = Boolean(activityId && factor.activityId && factor.activityId === activityId)
+    const aliases = factor.activityAliases || []
+    const aliasHit = Boolean(activityId && aliases.includes(activityId))
+    const tags = factor.tags || (factor.keyword ? [factor.keyword] : [])
+    const keywordHit = Boolean(name && factor.keyword && (name.includes(factor.keyword) || factor.keyword.includes(name)))
+    const hasExplicitActivityId = Boolean(activityId && factor.activityId)
+    if (!exact && hasExplicitActivityId) return { factor, score: 0, exact, tagHit: false, sceneHit: false, regionHit: false, unitHit: false }
+    const tagHit = Boolean(name && tags.some(t => name.includes(t) || t.includes(name)))
+    if (name && factor.keyword && !keywordHit && !tagHit && !exact) return { factor, score: 0, exact, tagHit: false, sceneHit: false, regionHit: false, unitHit: false }
+    const sceneHit = !factor.scenarioCodes || !factor.scenarioCodes.length || !scene || factor.scenarioCodes.includes(scene)
+    const regionHit = !region || !factor.region || factor.region === '全国' || region.includes(factor.region) || factor.region.includes(region)
+    const unitHit = !itemUnit || !factor.activityUnit || itemUnit === factor.activityUnit
+    let score = 0
+    if (exact) score += 100
+    else if (aliasHit) score += 80
+    else if (tagHit) score += 50
+    if (sceneHit) score += 10
+    if (regionHit) score += 5
+    if (unitHit) score += 5
+    return { factor, score, exact, tagHit, sceneHit, regionHit, unitHit }
+  }).filter(c => c.score > 0 && c.sceneHit && c.regionHit).sort((a, b) => b.score - a.score)
+  if (!candidates.length || !scored.length) return null
+  const hit = scored[0].factor
+  return {
+    ...hit,
+    factorName: hit.name,
+    factorValue: hit.factorValue,
+    factorUnit: hit.factorUnit,
+    keyword: (hit.tags || [])[0] || hit.keyword || '',
+    expireDate: hit.validTo || hit.expireDate || '—',
+    matchLevel: scored[0].exact ? 'exact' : 'fuzzy'
+  }
 }
 
 // ============================================================================
@@ -360,12 +393,13 @@ export function queryEnterpriseFactor(itemName) {
 export function matchFactor(item, scenarioKey = 'footprint', taskContext = {}) {
   const cfg = SCENARIO_ROUTING_MAP[scenarioKey] || SCENARIO_ROUTING_MAP['footprint']
   const itemName = item.name || ''
-  const itemUnit = item.unit || ''
-  const itemVal = parseFloat(item.value) || 0
+  const itemUnit = normalizeUnitCode(item.unit || '')
+  const itemActivityId = item.activityId || item.activityID || ''
+  const itemVal = parseFloat(item.value != null ? item.value : item.quantity) || 0
   const taskRegion = taskContext.region || '华东'
 
   // Step P-1: 企业实测因子检索（企业因子库，检测凭证有效期内最高优先级）
-  const entHit = queryEnterpriseFactor(itemName)
+  const entHit = queryEnterpriseFactor(itemName, item, { ...taskContext, scenarioKey })
   if (entHit) {
     const normRes = normalizeQuantityAndUnit(itemVal, itemUnit, entHit.factorUnit.split('/')[1] || itemUnit)
     return {
@@ -376,6 +410,7 @@ export function matchFactor(item, scenarioKey = 'footprint', taskContext = {}) {
       standard: cfg.standard,
       memoryHit: false,
       enterpriseMeasured: true,
+      matchLevel: entHit.matchLevel || 'fuzzy',
       selected: {
         factorId: entHit.factorId,
         factorName: entHit.factorName,
@@ -387,16 +422,18 @@ export function matchFactor(item, scenarioKey = 'footprint', taskContext = {}) {
         confidence: 1.0
       },
       unitConversion: { rawInput: `${itemVal} ${itemUnit}`, normalizedVal: normRes.val, multiplier: normRes.multiplier },
-      candidates: [{ factorId: entHit.factorId, name: entHit.factorName, excluded: false, reason: '企业实测因子命中（' + entHit.lab + ' · 溯源凭证 ' + entHit.reportNo + '）' }],
+      candidates: [{ factorId: entHit.factorId, name: entHit.factorName, excluded: false, reason: '企业实测因子命中（' + entHit.lab + ' · 溯源凭证 ' + entHit.reportNo + '）', matchLevel: entHit.matchLevel || 'fuzzy' }],
       antiManipulation: { status: 'PASS', warning: null },
-      decisionChain: '企业实测因子(凭证有效) → 直接绑定',
+      decisionChain: '企业实测因子(凭证有效) → ' + (entHit.matchLevel === 'exact' ? 'activityId精确命中' : 'tags/名称命中') + ' → 直接绑定',
       timestamp: new Date().toLocaleString('zh-CN')
     }
   }
 
   // Step 0: 企业自学习记忆库检索 (P0 优先)
   const memHit = queryMappingMemory(itemName, taskRegion)
-  if (memHit && !memHit.isExpired) {
+  const memoryFactorExists = !memHit || !itemActivityId || !memHit.factorId || loadUnifiedFactors({ includeGwp: true }).some(f => f.factorId === memHit.factorId)
+  const memoryValueMatches = !memHit || !memHit.factorValue || !memHit.factorId || loadUnifiedFactors({ includeGwp: true }).some(f => f.factorId === memHit.factorId && String(f.factorValue) === String(memHit.factorValue))
+  if (memHit && !memHit.isExpired && memoryFactorExists && memoryValueMatches) {
     const normRes = normalizeQuantityAndUnit(itemVal, itemUnit, memHit.factorUnit.split('/')[1] || itemUnit)
     return {
       traceId: 'trace-mem-' + Date.now(),
@@ -405,6 +442,7 @@ export function matchFactor(item, scenarioKey = 'footprint', taskContext = {}) {
       scenario: cfg.scenarioName,
       standard: cfg.standard,
       memoryHit: true,
+      matchLevel: 'memory',
       selected: {
         factorId: memHit.factorId,
         factorName: memHit.factorName,
@@ -421,6 +459,66 @@ export function matchFactor(item, scenarioKey = 'footprint', taskContext = {}) {
     }
   }
 
+  // Step 1: 公域因子库优先检索（统一契约：activityId > tags > 名称）
+  const libraryCandidates = loadUnifiedFactors()
+  const normalizedItemUnit = normalizeUnitCode(itemUnit)
+  const scenarioAllowed = libraryCandidates.filter(f => {
+    if (!isFactorUsable(f)) return false
+    if (f.scenarioCodes && f.scenarioCodes.length && !f.scenarioCodes.includes(scenarioKey)) return false
+    if (f.region && f.region !== '全国' && f.region !== '全球' && taskRegion && !taskRegion.includes(f.region) && !f.region.includes(taskRegion)) return false
+    return true
+  })
+  const libraryScored = scenarioAllowed.map(f => {
+    const exact = Boolean(itemActivityId && f.activityId && itemActivityId === f.activityId)
+    const tagHit = Boolean(itemName && (f.tags || []).some(t => itemName.includes(t) || t.includes(itemName)))
+    const nameHit = Boolean(itemName && f.name && (itemName.includes(f.name) || f.name.includes(itemName)))
+    const unitHit = !normalizedItemUnit || !f.activityUnit || normalizedItemUnit === f.activityUnit
+    const boundaryHit = !f.systemBoundary || f.systemBoundary === 'consumption' || !taskContext.stageKey
+    let score = 0
+    if (exact) score += 1000
+    else if (nameHit) score += 120
+    else if (tagHit) score += 50
+    if (unitHit) score += 10
+    if (boundaryHit) score += 5
+    return { f, score, exact, tagHit, nameHit, unitHit }
+  }).filter(c => c.score >= 40).sort((a, b) => b.score - a.score)
+  const libraryHit = libraryScored.length ? libraryScored[0].f : null
+
+  if (libraryHit) {
+    const targetUnit = (libraryHit.factorUnit || '').split('/')[1] || itemUnit
+    const normRes = normalizeQuantityAndUnit(itemVal, itemUnit, targetUnit)
+    return {
+      traceId: 'trace-lib-' + Date.now(),
+      itemName,
+      itemUnit,
+      scenario: cfg.scenarioName,
+      standard: cfg.standard,
+      memoryHit: false,
+      libraryHit: true,
+      matchLevel: libraryScored[0].exact ? 'exact' : 'fuzzy',
+      selected: {
+        factorId: libraryHit.factorId,
+        factorName: libraryHit.name,
+        factorValue: libraryHit.factorValue,
+        factorUnit: libraryHit.factorUnit,
+        dbName: libraryHit.sourceLibraryId,
+        sourcePool: libraryHit.authoritative ? '国家官方/权威因子库' : '排放因子库',
+        tech: libraryHit.techRoute,
+        geo: libraryHit.region,
+        confidence: libraryHit.authoritative ? 1.0 : 0.92
+      },
+      unitConversion: { rawInput: `${itemVal} ${itemUnit}`, normalizedVal: normRes.val, multiplier: normRes.multiplier, converted: normRes.converted },
+      candidates: libraryScored.slice(0, 10).map(c => ({
+        factorId: c.f.factorId,
+        name: c.f.name,
+        excluded: c.f.factorId !== libraryHit.factorId,
+        reason: c.f.factorId === libraryHit.factorId ? '命中排放因子库' : '候选因子未选中'
+      })),
+      antiManipulation: { status: 'PASS', warning: null },
+      decisionChain: '场景路由(' + cfg.scenarioName + ') → 公域因子库 → ' + (libraryScored[0].exact ? 'activityId精确命中' : 'tags/名称命中') + ' → 绑定',
+      timestamp: new Date().toLocaleString('zh-CN')
+    }
+  }
   // Step 1: 遍历可维护规则表，按 priority 顺序匹配物料特征
   let selected = null
   const candidates = []

@@ -10,8 +10,16 @@ import 'element-ui/lib/theme-chalk/index.css'
 // 全局样式
 import './styles/global.css'
 
-// Mock 数据（开发环境）
-import './mock'
+// 数据来源开关：
+//   默认走本地后端（server/，端口 3001），由 vue.config.js 的 proxy 转发 /api。
+//   执行 npm run serve:mock 时 VUE_APP_USE_MOCK=true，回到 MockJS 拦截层，不依赖后端。
+import { USE_MOCK } from './api/request'
+if (USE_MOCK) {
+  require('./mock')
+  console.info('[data] 当前使用 MockJS 模拟数据（VUE_APP_USE_MOCK=true）')
+} else {
+  console.info('[data] 当前使用本地后端接口 ' + (process.env.VUE_APP_API_BASE_URL || '/api'))
+}
 
 Vue.use(ElementUI, { size: 'small' })
 Vue.config.productionTip = false

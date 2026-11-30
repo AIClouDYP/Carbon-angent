@@ -1,4 +1,7 @@
 import * as echarts from 'echarts'
+import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
+import { createAccountingTask, updateAccountingTask, deleteAccountingTask, listAccountingTasks } from '@/api/accounting'
+import { chatWithAi } from '@/api/ai'
 
 export default {
   watch: {
@@ -584,6 +587,27 @@ export default {
     },
     persistTaskList() {
       try { localStorage.setItem('org_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
+      this.syncTasksToBackend()
+    },
+    async syncTasksToBackend() {
+      const list = Array.isArray(this.taskList) ? this.taskList : []
+      for (const task of list) {
+        if (!task || !task.id) continue
+        const payload = { ...task, scenarioCode: 'ORG' }
+        try {
+          if (task.backendSynced) await updateAccountingTask(task.id, payload)
+          else { await createAccountingTask(payload); task.backendSynced = true }
+        } catch (e) { /* 后端不可用时保留本地缓存 */ }
+      }
+    },
+    async loadTasksFromBackend() {
+      try {
+        const res = await listAccountingTasks({ scenarioCode: 'ORG' })
+        if (Array.isArray(res.data)) {
+          this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
+          try { localStorage.setItem('org_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
+        }
+      } catch (e) { /* 保留本地缓存 */ }
     },
     saveStageSnapshot() {
       if (!this.currentTaskId) return
@@ -700,6 +724,7 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'ORG', { productName: task.productName, standardCode: task.standard, enterprise: this.currentEnterprise })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
@@ -765,6 +790,7 @@ export default {
         updatedAt: new Date().toLocaleString('zh-CN'),
         status: 'in-progress'
       }
+      attachDependencySnapshot(task, 'ORG', { productName: task.productName, standardCode: task.standard, enterprise: this.currentEnterprise })
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
@@ -1058,15 +1084,12 @@ export default {
       this.inputText = ''
       this.scrollToBottom()
       this.isTyping = true
-
-      setTimeout(() => {
+      this.resolveChatResponse(text).then(response => {
         this.isTyping = false
-        const response = this.generateAIResponse(text)
         if (!response) {
           this.saveStageSnapshot()
           return
         }
-        // 第一条消息：阶段完成
         const aiMsg = {
           id: `MSG-${Date.now()}`,
           role: 'assistant',
@@ -1076,45 +1099,40 @@ export default {
         }
         this.messages.push(aiMsg)
         this.scrollToBottom()
-
-        // 如果有后续消息（下一阶段开始），延迟推送第二条
         if (response.followUpContent) {
           this.isTyping = true
           setTimeout(() => {
             this.isTyping = false
-            const followUpMsg = {
+            this.messages.push({
               id: `MSG-${Date.now()}`,
               role: 'assistant',
               content: response.followUpContent,
               timestamp: new Date().toLocaleTimeString('zh-CN'),
               suggestions: response.followUpSuggestions
-            }
-            this.messages.push(followUpMsg)
+            })
             if (response.nextStepIndex !== undefined) {
               const _prevStep = this.currentStepIndex
               this.currentStepIndex = response.nextStepIndex
               this.onStepChanged(_prevStep, this.currentStepIndex)
             }
-            if (response.validationStep !== undefined) {
-              this.validationStep = response.validationStep
-            }
+            if (response.validationStep !== undefined) this.validationStep = response.validationStep
             this.scrollToBottom()
             this.saveStageSnapshot()
           }, 1200)
         } else {
-          // 无后续消息，立即处理状态变更
           if (response.nextStepIndex !== undefined) {
             const _prevStep2 = this.currentStepIndex
             this.currentStepIndex = response.nextStepIndex
             this.onStepChanged(_prevStep2, this.currentStepIndex)
           }
-          if (response.validationStep !== undefined) {
-            this.validationStep = response.validationStep
-          }
+          if (response.validationStep !== undefined) this.validationStep = response.validationStep
           this.scrollToBottom()
           this.saveStageSnapshot()
         }
-      }, 1000)
+      }).catch(() => {
+        this.isTyping = false
+        this.saveStageSnapshot()
+      })
     },
     /** 阶段3 开场引导：行业画像 + 清单确认指引 */
     buildStage3Guide() {
@@ -1166,7 +1184,24 @@ export default {
       })
       this.scrollToBottom()
     },
-        generateAIResponse(input) {
+    async resolveChatResponse(text) {
+        const response = this.generateAIResponse(text)
+        if (response) return response
+        try {
+          const ai = await chatWithAi({
+            agentName: '碳核算智能体',
+            scenario: '碳核算',
+            stageName: (this.stageName || ('阶段' + (this.currentStepIndex + 1))),
+            content: text
+          })
+          const content = String(ai.content || '').trim()
+          if (!content) return null
+          return { content: content, suggestions: [] }
+        } catch (e) {
+          return null
+        }
+      },
+    generateAIResponse(input) {
       const lower = input.toLowerCase()
 
         // ===== 从台账重新匹配 =====
@@ -1699,9 +1734,9 @@ export default {
         timestamp: new Date().toLocaleTimeString('zh-CN')
       })
       this.scrollToBottom()
+      this.scrollToBottom()
       setTimeout(() => {
         this.isTyping = false
-        // 标记文件已解析
         const fItem = this.supplementFiles.find(f => f.name === file.name)
         if (fItem) fItem.parsed = true
         // 模拟：根据文件类型自动填充缺失项
@@ -2110,7 +2145,8 @@ export default {
       this._onWinResize = () => this.handleChartResize()
       window.addEventListener('resize', this._onWinResize)
     }
-    // 从localStorage加载历史任务列表
+    // 后端为主数据源，localStorage 仅作兼容缓存
+    this.loadTasksFromBackend()
     try {
       const saved = localStorage.getItem('org_task_list')
       if (saved) {

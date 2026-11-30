@@ -540,7 +540,7 @@ const P = (key, value, clauseRefs) => ({ key, value, clauseRefs })
 
 const PEF_SEEDS = []
 
-const PCF_SEEDS = PARSED_STANDARDS
+export const PCF_SEEDS = PARSED_STANDARDS
 
 /** 申报政策（ZCF）骨架：指标体系含权重/星级/必选项（STORY-004/STORY-011） */
 export function makePolicySkeleton() {

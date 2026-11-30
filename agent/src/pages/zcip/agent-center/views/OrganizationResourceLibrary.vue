@@ -285,6 +285,8 @@
 </template>
 
 <script>
+import { listOrgResources, createOrgResource, updateOrgResource, deleteOrgResource } from '@/api/resources'
+
 export default {
   name: 'OrganizationResourceLibrary',
   data() {
@@ -394,49 +396,21 @@ export default {
         org: '', building: '', desc: '', enabled: true
       }
     },
-    loadResources() {
+    async loadResources() {
       try {
-        const saved = localStorage.getItem('org_resources_v3')
-        if (saved) {
-          this.resources = JSON.parse(saved)
-        }
-        if (!this.resources || this.resources.length === 0) {
-          this.resources = [
-            // 组织区域
-            { id: 'ORG-001', name: '北京亦庄投资控股有限公司', category: '组织区域', subCategory: '', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: false, org: '北京亦庄投资控股有限公司', building: '', desc: '亦庄零碳园区运营主体，负责园区整体规划与能源管理', enabled: true },
-            { id: 'ORG-002', name: '亦庄零碳园区入驻企业联盟', category: '组织区域', subCategory: '', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: false, org: '亦庄零碳园区入驻企业联盟', building: '', desc: '园区内全部入驻企业集合，含京东方、中芯国际、北汽新能源等', enabled: true },
-            // 建筑空间
-            { id: 'BLD-001', name: '智能制造厂房A区', category: '建筑空间', subCategory: '', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: false, org: '北京亦庄投资控股有限公司', building: '', desc: '园区核心生产区域，含精密制造与装配车间', enabled: true },
-            { id: 'BLD-002', name: '研发办公综合楼', category: '建筑空间', subCategory: '', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: false, org: '北京亦庄投资控股有限公司', building: '', desc: '园区企业研发与行政办公区域', enabled: true },
-            { id: 'BLD-003', name: '能源中心站房', category: '建筑空间', subCategory: '', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: false, org: '北京亦庄投资控股有限公司', building: '', desc: '园区集中供能设施，含配电、制冷、供热设备', enabled: true },
-            // 设备设施-虚拟资源
-            { id: 'EQ-V001', name: '精密制造生产线', category: '设备设施', subCategory: '虚拟资源', isComposite: true, components: ['EQ-E001', 'EQ-E002', 'EQ-E003'], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 1层', desc: '含数控加工中心3台、自动导引车2辆、检测工位4个', enabled: true },
-            { id: 'EQ-V002', name: '表面处理后处理线', category: '设备设施', subCategory: '虚拟资源', isComposite: true, components: ['EQ-E004', 'EQ-E005', 'EQ-E006'], isPublicFacility: false, isEmissionSource: true, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 2层', desc: '含清洗槽2个、烘干炉1台、废气回收装置1套', enabled: true },
-            { id: 'EQ-V003', name: '装配检测流水线', category: '设备设施', subCategory: '虚拟资源', isComposite: true, components: ['EQ-E007', 'EQ-E008'], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 3层', desc: '含自动拧紧设备6台、视觉检测台2个、输送线1条', enabled: true },
-            // 设备设施-实体资源-公共设施
-            { id: 'EQ-E009', name: '园区智慧照明系统', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: true, isEmissionSource: false, hasMeteringPoint: true, org: '北京亦庄投资控股有限公司', building: '园区主干道', desc: '园区道路及广场LED智慧照明', enabled: true },
-            { id: 'EQ-E010', name: '再生水供水泵站', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: true, isEmissionSource: false, hasMeteringPoint: true, org: '北京亦庄投资控股有限公司', building: '能源中心站房', desc: '园区再生水回用供水系统', enabled: true },
-            { id: 'EQ-E011', name: '园区污水处理站', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: true, isEmissionSource: true, hasMeteringPoint: true, org: '北京亦庄投资控股有限公司', building: '园区西北角', desc: '园区工业废水与生活污水集中处理', enabled: true },
-            // 设备设施-实体资源-非公共设施
-            { id: 'EQ-E001', name: '数控加工中心#1', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 1层', desc: '五轴联动数控加工中心', enabled: true },
-            { id: 'EQ-E002', name: '数控加工中心#2', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 1层', desc: '五轴联动数控加工中心', enabled: true },
-            { id: 'EQ-E003', name: '自动导引车#1', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 1层', desc: 'AGV物料自动搬运', enabled: true },
-            { id: 'EQ-E004', name: '超声波清洗槽#1', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: true, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 2层', desc: '精密零件超声波清洗', enabled: true },
-            { id: 'EQ-E005', name: '热风循环烘干炉', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: true, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 2层', desc: '电加热热风循环烘干', enabled: true },
-            { id: 'EQ-E006', name: 'VOCs废气回收装置', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 2层', desc: '表面处理废气活性炭吸附回收', enabled: true },
-            { id: 'EQ-E007', name: '自动拧紧设备#1', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 3层', desc: '装配线高精度自动拧紧', enabled: true },
-            { id: 'EQ-E008', name: '视觉检测台#1', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 3层', desc: '产品外观与尺寸自动检测', enabled: true },
-            { id: 'EQ-E012', name: '离心式空压机#1', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '能源中心站房', desc: '90kW离心式空气压缩机', enabled: true },
-            { id: 'EQ-E013', name: '注塑成型机#1', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '亦庄零碳园区入驻企业联盟', building: '智能制造厂房A区 1层', desc: '500吨精密注塑成型', enabled: true },
-            { id: 'EQ-E014', name: '屋顶分布式光伏', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '北京亦庄投资控股有限公司', building: '园区建筑屋顶', desc: '2MW分布式光伏发电系统', enabled: true },
-            { id: 'EQ-E015', name: '储能电池系统', category: '设备设施', subCategory: '实体资源', isComposite: false, components: [], isPublicFacility: false, isEmissionSource: false, hasMeteringPoint: true, org: '北京亦庄投资控股有限公司', building: '能源中心站房', desc: '500kWh磷酸铁锂储能系统', enabled: true }
-          ]
-          this.persist()
-        }
-      } catch (e) { /* ignore */ }
+        const res = await listOrgResources()
+        this.resources = res.data || []
+        this.syncResourceCache()
+      } catch (e) {
+        this.resources = []
+        this.$message.error('组织资源加载失败：' + (e.message || '请检查后端服务'))
+      }
     },
-    persist() {
-      try { localStorage.setItem('org_resources_v3', JSON.stringify(this.resources)) } catch (e) { /* ignore */ }
+    // 兼容仍在读取 org_resources_v3 的核算页面；缓存只做桥接，不作为数据源。
+    syncResourceCache() {
+      try {
+        localStorage.setItem('org_resources_v3', JSON.stringify(this.resources))
+      } catch (e) { /* ignore */ }
     },
     onTabChange(tab) {
       const map = { orgArea: '组织区域', building: '建筑空间', equipment: '设备设施' }
@@ -535,7 +509,7 @@ export default {
       this.currentResource = row
       this.drawerVisible = true
     },
-    saveResource() {
+    async saveResource() {
       if (!this.formData.name || !this.formData.category) {
         this.$message.warning('请填写资源名称和资源分类')
         return
@@ -544,25 +518,26 @@ export default {
         this.$message.warning('设备设施请选择子类（虚拟资源/实体资源）')
         return
       }
-      if (this.editMode) {
-        const idx = this.resources.findIndex(r => r.id === this.formData.id)
-        if (idx >= 0) Object.assign(this.resources[idx], this.formData)
-      } else {
-        const prefix = this.formData.category === '组织区域' ? 'ORG' : this.formData.category === '建筑空间' ? 'BLD' : this.formData.subCategory === '虚拟资源' ? 'EQ-V' : 'EQ-E'
-        this.resources.unshift({
-          ...this.formData,
-          id: prefix + '-' + Date.now().toString().slice(-6)
-        })
+      try {
+        if (this.editMode) {
+          await updateOrgResource(this.formData.id, this.formData)
+        } else {
+          await createOrgResource(this.formData)
+        }
+        await this.loadResources()
+        this.dialogVisible = false
+        this.$message.success(this.editMode ? '资源已更新' : '资源已新增')
+      } catch (e) {
+        this.$message.error('资源保存失败：' + (e.message || '请检查后端服务'))
       }
-      this.persist()
-      this.dialogVisible = false
-      this.$message.success(this.editMode ? '资源已更新' : '资源已新增')
     },
     deleteResource(row) {
       this.$confirm('确认删除资源"' + row.name + '"？', '删除确认', { type: 'warning' }).then(() => {
-        this.resources = this.resources.filter(r => r.id !== row.id)
-        this.persist()
-        this.$message.success('已删除')
+        deleteOrgResource(row.id).then(() => this.loadResources()).then(() => {
+          this.$message.success('已删除')
+        }).catch(e => {
+          this.$message.error('资源删除失败：' + (e.message || '请检查后端服务'))
+        })
       }).catch(() => {})
     },
     handleSizeChange(val) {

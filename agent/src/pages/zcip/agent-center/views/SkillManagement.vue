@@ -156,9 +156,9 @@
           </div>
         </div>
              <div v-if="isScenarioPrompt" class="detail-section boundary-scenario-section">
-          <div class="section-title"><span>场景边界模板</span><small>按业务场景维护，运行工作台只读取当前场景</small></div>
+          <div class="section-title"><span>{{ isModelSkill ? '阶段3模型能力规则' : '场景边界模板' }}</span><small>按业务场景维护，运行工作台只读取当前场景</small></div>
           <div class="boundary-scenario-tabs">
-            <button v-for="sc in boundaryScenarios" :key="sc.key" type="button" class="boundary-scenario-tab" :class="{ active: boundaryActiveScenario === sc.key }" @click="openBoundaryScenario(sc.key)">
+            <button v-for="sc in activeScenarioList" :key="sc.key" type="button" class="boundary-scenario-tab" :class="{ active: boundaryActiveScenario === sc.key }" @click="openBoundaryScenario(sc.key)">
               <span>{{ sc.label }}</span><small>{{ sc.key }}</small>
               <em v-if="scenarioOverrideKeys.indexOf(sc.key) > -1" class="boundary-modified-dot">已修改</em>
             </button>
@@ -167,7 +167,7 @@
             <div class="boundary-editor-head">
               <div>
                 <strong>{{ boundaryTemplate.scenarioLabel }}</strong>
-                <span>此页签内容会作为该场景的边界配置 Prompt</span>
+                <span>此页签内容会作为该场景的 {{ isModelSkill ? '模型能力' : '边界配置' }} Prompt</span>
               </div>
               <el-tag size="mini" :type="boundaryTemplate.modified ? 'warning' : 'info'" effect="plain">{{ boundaryTemplate.modified ? '已修改' : '默认模板' }}</el-tag>
             </div>
@@ -176,18 +176,18 @@
               type="textarea"
               :rows="22"
               class="boundary-prompt-textarea"
-              placeholder="请输入当前场景的边界配置 Prompt"
+              :placeholder="'请输入当前场景的' + (isModelSkill ? '模型能力' : '边界配置') + ' Prompt'"
               @input="onBoundaryPromptInput"
             ></el-input>
             <div class="boundary-editor-hint">
-              可直接修改场景说明、边界要求、JSON 默认值和固化规则。{{standardCode}} 由运行时填充。
+              <template v-if="isModelSkill">可直接修改材料识别、层级、过程来源、建模规则与输出契约。{{standardCode}} 等变量由运行时填充。</template><template v-else>可直接修改场景说明、边界要求、JSON 默认值和固化规则。{{standardCode}} 由运行时填充。</template>
             </div>
             <div class="boundary-editor-actions">
               <el-button size="small" @click="resetBoundaryScenario">恢复本场景默认</el-button>
               <el-button size="small" type="primary" @click="saveBoundaryScenario">保存本场景</el-button>
             </div>
 
-            <details class="boundary-json-details">
+            <details v-if="!isModelSkill" class="boundary-json-details">
               <summary>查看从 Prompt 中读取的结构化默认边界</summary>
               <pre>{{ boundaryJsonPreview }}</pre>
             </details>
@@ -202,6 +202,7 @@
 <script>
 import { DEFAULT_SKILLS } from '../data/skillPrompts'
 import { BOUNDARY_SCENARIOS, getEditableBoundaryTemplate, getDefaultBoundaryTemplate, saveBoundaryOverride, resetBoundaryOverride, loadBoundaryOverrides } from '../data/boundaryConfig'
+import { MODEL_SKILL_SCENARIOS, getEditableModelSkillTemplate, getDefaultModelSkillTemplate, saveModelSkillOverride, resetModelSkillOverride, loadModelSkillOverrides } from '../data/modelSkillConfig'
 
 export default {
   name: 'SkillManagement',
@@ -218,6 +219,7 @@ export default {
       originalTemplate: '',
       previewContent: '',
       boundaryScenarios: BOUNDARY_SCENARIOS,
+      modelScenarios: MODEL_SKILL_SCENARIOS,
       boundaryActiveScenario: 'PCF',
       boundaryTemplate: null,
       boundaryJsonPreview: '',
@@ -244,6 +246,12 @@ export default {
       const start = (this.currentPage - 1) * this.pageSize
       return this.filteredSkills.slice(start, start + this.pageSize)
     },
+    isModelSkill() {
+      return Boolean(this.detailSkill && (this.detailSkill.id === 'model-material-parsing' || this.detailSkill.id === 'model-construction'))
+    },
+    activeScenarioList() {
+      return this.isModelSkill ? this.modelScenarios : this.boundaryScenarios
+    },
     isScenarioPrompt() {
       return Boolean(this.detailSkill && this.detailSkill.promptScope === 'scenario')
     },
@@ -268,13 +276,19 @@ export default {
       this.detailSkill = row
       this.showDetailDrawer = true
       if (this.isScenarioPrompt) {
-        this.scenarioOverrideKeys = Object.keys(loadBoundaryOverrides())
         this.boundaryActiveScenario = 'PCF'
         this.openBoundaryScenario('PCF')
       }
     },
     openBoundaryScenario(key) {
       this.boundaryActiveScenario = key
+      if (this.isModelSkill) {
+        this.scenarioOverrideKeys = Object.keys(loadModelSkillOverrides()[this.detailSkill.id] || {})
+        this.boundaryTemplate = getEditableModelSkillTemplate(this.detailSkill.id, key)
+        this.boundaryJsonPreview = ''
+        return
+      }
+      this.scenarioOverrideKeys = Object.keys(loadBoundaryOverrides())
       this.boundaryTemplate = getEditableBoundaryTemplate(key)
       this.refreshBoundaryJsonPreview()
     },
@@ -292,8 +306,16 @@ export default {
       this.showDetailDrawer = false
     },
     saveBoundaryScenario() {
-      this.refreshBoundaryJsonPreview()
       if (!this.boundaryTemplate) return
+      if (this.isModelSkill) {
+        const okModel = saveModelSkillOverride(this.detailSkill.id, this.boundaryActiveScenario, this.boundaryTemplate)
+        if (!okModel) { this.$message.error('保存失败，请检查浏览器存储权限'); return }
+        this.boundaryTemplate = getEditableModelSkillTemplate(this.detailSkill.id, this.boundaryActiveScenario)
+        this.scenarioOverrideKeys = Object.keys(loadModelSkillOverrides()[this.detailSkill.id] || {})
+        this.$message.success('已保存「' + this.boundaryTemplate.scenarioLabel + '」场景 Prompt')
+        return
+      }
+      this.refreshBoundaryJsonPreview()
       const row = this.skills.find(s => s.id === 'boundary-config')
       if (row) {
         row.modified = true
@@ -307,16 +329,22 @@ export default {
       this.$message.success('已保存「' + this.boundaryTemplate.scenarioLabel + '」场景 Prompt')
     },
     resetBoundaryScenario() {
-      this.$confirm('确定恢复当前场景的默认边界模板吗？', '恢复默认', { type: 'warning' })
+      this.$confirm('确定恢复当前场景的默认模板吗？', '恢复默认', { type: 'warning' })
         .then(() => {
+          if (this.isModelSkill) {
+            resetModelSkillOverride(this.detailSkill.id, this.boundaryActiveScenario)
+            this.boundaryTemplate = getDefaultModelSkillTemplate(this.detailSkill.id, this.boundaryActiveScenario)
+            this.scenarioOverrideKeys = Object.keys(loadModelSkillOverrides()[this.detailSkill.id] || {})
+            this.$message.success('已恢复默认')
+            return
+          }
           resetBoundaryOverride(this.boundaryActiveScenario)
           this.boundaryTemplate = getDefaultBoundaryTemplate(this.boundaryActiveScenario)
           this.scenarioOverrideKeys = Object.keys(loadBoundaryOverrides())
           this.refreshBoundaryJsonPreview()
           this.$message.success('已恢复默认')
         }).catch(() => {})
-    },
-    copyPrompt() {
+    },    copyPrompt() {
       if (!this.detailSkill) return
       const prompt = this.detailSkill.promptTemplate
       if (navigator.clipboard && navigator.clipboard.writeText) {

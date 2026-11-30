@@ -1,6 +1,8 @@
 import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@/utils/factorMatchingService'
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
 import { loadOrgStandardsForAgent, ensureSeed } from '@/utils/policyStandardService'
+import { recordDependencyAccess } from '@/utils/scenarioDependencyService'
+import { readExcelFile, recognizeSourcesFromRows, isExcelFile } from '@/utils/excelSourceRecognizer'
 ﻿export default {
   data() {
     return {
@@ -2691,40 +2693,17 @@ import { loadOrgStandardsForAgent, ensureSeed } from '@/utils/policyStandardServ
     _srcLib() {
       try { return JSON.parse(localStorage.getItem('org_resources_v3') || '[]') } catch (e) { return [] }
     },
-    /** 台账为空时写入种子数据（演示用） */
-    seedResourceLibraryIfEmpty() {
-      try {
-        const saved = localStorage.getItem('org_resources_v3')
-        if (saved && JSON.parse(saved).length) return
-      } catch (e) { /* ignore */ }
-      const org = this.currentEnterprise || '本企业'
-      const now = Date.now()
-      const mk = (i, o) => Object.assign({ id: 'seed-' + now + '-' + i, org, enabled: true }, o)
-      const seed = [
-        mk(0, { category: '组织区域', name: org, desc: '整车制造' }),
-        mk(1, { category: '建筑空间', name: '北京亦庄工厂' }),
-        mk(2, { category: '建筑空间', name: '二期工厂' }),
-        mk(3, { category: '设备设施', subCategory: '实体资源', name: '1号锅炉', building: '北京亦庄工厂',
-          sourceCategory: '化石燃料燃烧', sourceType: '燃煤', desc: '燃煤', combustionType: '固定燃烧', isEmissionSource: true }),
-        mk(4, { category: '设备设施', subCategory: '实体资源', name: '2号锅炉', building: '二期工厂',
-          sourceCategory: '化石燃料燃烧', sourceType: '天然气', desc: '天然气', combustionType: '固定燃烧', isEmissionSource: true }),
-        mk(5, { category: '设备设施', subCategory: '实体资源', name: '涂装线直燃机', building: '北京亦庄工厂',
-          sourceCategory: '化石燃料燃烧', sourceType: '天然气', desc: '天然气', isEmissionSource: true }),
-        mk(6, { category: '设备设施', subCategory: '实体资源', name: '厂区总表', building: '北京亦庄工厂',
-          sourceCategory: '净购入电力、热力排放', sourceType: '净购入电力', desc: '净购入电力', hasMeteringPoint: true }),
-        mk(7, { category: '设备设施', subCategory: '实体资源', name: '员工通勤', building: '',
-          sourceCategory: '运输与配送', sourceType: '员工通勤', desc: '员工通勤', transportMode: '公路', isScope3: true }),
-        mk(8, { category: '设备设施', subCategory: '实体资源', name: '原材料物流', building: '',
-          sourceCategory: '运输与配送', sourceType: '上游运输与配送', desc: '上游运输与配送', transportMode: '铁路', isScope3: true }),
-        mk(9, { category: '设备设施', subCategory: '实体资源', name: '运营废弃物', building: '',
-          sourceCategory: '废弃物处理与其他', sourceType: '运营废弃物处理', desc: '运营废弃物处理', disposalType: '填埋', isScope3: true }),
-        mk(10, { category: '设备设施', subCategory: '实体资源', name: '外购商品与服务', building: '',
-          sourceCategory: '上下游产品与服务', sourceType: '外购商品与服务', desc: '外购商品与服务', dataMethod: '行业平均', isScope3: true })
-      ]
-      try { localStorage.setItem('org_resources_v3', JSON.stringify(seed)) } catch (e) { /* ignore */ }
-    },
+    /** 资源台账由组织资源库维护，空库时不生成演示设备。 */
+    seedResourceLibraryIfEmpty() { return false },
     /** 台账 → 核算清单（modelStages）：按 范围 → 大类 → 排放源 → 排放单元 组装 */
     syncModelStagesFromLedger() {
+      if (this.currentTaskId) {
+        recordDependencyAccess(this.currentTaskId, {
+          publicLibraries: ['政策标准库', '核算公式库', '排放因子库'],
+          privateLibraries: ['组织资源库', '企业因子库', '佐证材料库', '组织模板库'],
+          standardCodes: this.selectedStandard ? [this.selectedStandard] : []
+        })
+      }
       this.seedResourceLibraryIfEmpty()
       const list = this.getEmissionSourceList() || []
       if (!list.length) return false
@@ -3305,16 +3284,24 @@ import { loadOrgStandardsForAgent, ensureSeed } from '@/utils/policyStandardServ
       this.materialFiles = []
       this.recognizedSources = []
     },
-    /** 选择/拖入文件 → 模拟识别 */
-    onMaterialChange(file, fileList) {
+    /** 选择文件：Excel 真实读取表头/数据行；PDF/图片仅登记并提示人工核对 */
+    async onMaterialChange(file, fileList) {
       this.materialFiles = fileList || []
-      const name = (file && file.name) || ''
-      this.recognizing = true
       this.recognizedSources = []
-      setTimeout(() => {
-        this.recognizedSources = this.mockRecognize(name)
+      if (!isExcelFile(file)) {
+        this.$message.info('PDF/图片已登记，请人工核对排放源与数据，不进行自动识别')
+        return
+      }
+      this.recognizing = true
+      try {
+        const rows = await readExcelFile(file)
+        this.recognizedSources = recognizeSourcesFromRows(rows)
+        if (!this.recognizedSources.length) this.$message.warning('Excel 未识别到排放源，请检查表头或手动添加')
+      } catch (e) {
+        this.$message.error(e.message || 'Excel 解析失败')
+      } finally {
         this.recognizing = false
-      }, 1000)
+      }
     },
     /** 模拟识别：按文件名关键字返回不同排放源 */
     mockRecognize(fileName) {

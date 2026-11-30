@@ -5,8 +5,13 @@
   "private": true,
   "scripts": {
     "serve": "vue-cli-service serve --port 8080",
+    "serve:mock": "vue-cli-service serve --port 8080 --use-mock",
     "build": "vue-cli-service build",
     "lint": "vue-cli-service lint",
+    "server": "npm --prefix server run dev",
+    "db:init": "npm --prefix server run db:init",
+    "db:reset": "npm --prefix server run db:reset",
+    "smoke": "npm --prefix server run smoke",
     "pack": "powershell -ExecutionPolicy Bypass -File scripts/pack.ps1"
   },
   "dependencies": {

@@ -207,30 +207,16 @@
 </template>
 
 <script>
-import { mockEmissionCategories } from './mock/data'
+import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 
 export default {
   name: 'PefDataCollection',
   data() {
-    // 初始化表单数据结构
     const formData = {}
-    for (const cat of mockEmissionCategories) {
-      for (const src of cat.children) {
-        formData[src.id] = {
-          value: null,
-          unit: src.unit,
-          dataSourceType: src.dataSource && src.dataSource.includes('电表') ? 'iot_auto' :
-                         src.dataSource && src.dataSource.includes('发票') ? 'manual' :
-                         src.dataSource && src.dataSource.includes('供应商') ? 'supplier' : 'manual',
-          attachments: [],
-          notes: ''
-        }
-      }
-    }
 
     return {
       taskInfo: { productName: '新能源汽车 EV700' },
-      categories: mockEmissionCategories,
+      categories: [],
       formData,
       showImportDialog: false,
       importStep: 2,
@@ -351,14 +337,26 @@ export default {
       const ref = this.$refs['file_' + id]
       if (ref && ref[0]) ref[0].click()
     },
-    handleFileUpload(srcId, e) {
-      const files = e.target.files
+    async handleFileUpload(srcId, e) {
+      const files = Array.from(e.target.files || [])
       if (!files.length) return
-      const names = Array.from(files).map(f => f.name)
       if (!this.formData[srcId].attachments) this.formData[srcId].attachments = []
-      this.formData[srcId].attachments.push(...names)
-      this.$message.success(`已添加 ${names.length} 个附件`)
-      e.target.value = '' // reset
+      for (const file of files) {
+        const item = { name: file.name, reviewStatus: 'pending' }
+        if (isExcelFile(file)) {
+          try {
+            item.table = await readExcelTable(file)
+            this.$message.success(formatExcelSummary(item.table))
+          } catch (error) {
+            item.error = error.message || 'Excel 解析失败'
+            this.$message.warning(item.error)
+          }
+        } else {
+          this.$message.info('已登记《' + file.name + '》，请人工审核')
+        }
+        this.formData[srcId].attachments.push(item.name)
+      }
+      e.target.value = ''
     },
     resetToDefault(src) {
       this.$set(this.formData[src.id], 'value', src.value)
@@ -419,19 +417,28 @@ export default {
       this.currentSource = src
       this.historyVisible = true
     },
-    handleImportFile(file) {
-      this.importStep = 3
-      this.importFiles = [file]
+    async handleImportFile(file) {
+      if (!file || !file.raw) return
+      const raw = file.raw
+      try {
+        const table = await readExcelTable(raw)
+        this.importFiles = [{ name: raw.name, raw, table, error: '' }]
+        this.importStep = 3
+      } catch (error) {
+        this.importFiles = [{ name: raw.name, raw, table: null, error: error.message || 'Excel 解析失败' }]
+        this.importStep = 3
+      }
     },
     confirmImport() {
-      const loading = this.$loading({ text: '正在解析导入文件...' })
-      setTimeout(() => {
-        loading.close()
-        this.showImportDialog = false
-        this.importFiles = []
-        this.importStep = 1
-        this.$message.success('数据导入成功！共覆盖 12 个排放源的原始数据')
-      }, 2000)
+      const item = this.importFiles[0]
+      if (!item || !item.table) {
+        this.$message.warning((item && item.error) || '请先上传可读取的 Excel 文件')
+        return
+      }
+      this.showImportDialog = false
+      this.$message.success(formatExcelSummary(item.table) + '；已读取，未自动覆盖固定数据。')
+      this.importFiles = []
+      this.importStep = 1
     }
   }
 }

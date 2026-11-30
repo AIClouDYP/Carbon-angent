@@ -4,7 +4,7 @@
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-goods"></i> 企业产品库</h2>
-        <p class="page-desc">企业自产产品的统一登记底座，为碳足迹核算与 LCA 建模提供产品数据，支持一键发起核算并继承已有 SOP 模型</p>
+        <p class="page-desc">企业自产产品的统一登记底座，维护产品类别、型号、重量、产地与使用信息，支持一键发起产品碳足迹核算并继承已有产品模型</p>
       </div>
     </div>
 
@@ -67,9 +67,8 @@
             <el-tag :type="row.discontinued ? 'info' : 'success'" size="mini">{{ row.discontinued ? '已停产' : '在产' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="170" align="center" fixed="right">
+        <el-table-column label="操作" width="110" align="center" fixed="right">
           <template slot-scope="{ row }">
-            <el-button type="text" size="mini" @click="startCalc(row)"><i class="el-icon-magic-wand"></i> 发起核算</el-button>
             <el-button type="text" size="mini" @click="openEditDialog(row)">编辑</el-button>
             <el-button type="text" size="mini" class="btn-danger" @click="deleteProduct(row)">删除</el-button>
           </template>
@@ -164,6 +163,8 @@
 </template>
 
 <script>
+import { listEnterpriseProducts, createEnterpriseProduct, updateEnterpriseProduct, deleteEnterpriseProduct } from '@/api/resources'
+
 export default {
   name: 'EnterpriseProductLibrary',
   data() {
@@ -212,35 +213,20 @@ export default {
         serviceLife: '', usePhaseEnergy: '', productionLocation: '', discontinued: false
       }
     },
-    loadProducts() {
+    async loadProducts() {
       try {
-        const saved = localStorage.getItem('cfp_products_v4')
-        if (saved) {
-          this.products = JSON.parse(saved)
-        }
-        if (!this.products || this.products.length === 0) {
-          this.products = [
-            {
-              id: 'EP-001', name: '小米SU7', category: '新能源乘用车',
-              weight: 2205, grossWeight: 2230,
-              specs: 'SU7-MAX-2024', packagingInfo: '裸车发运+防撞护角, 约25kg',
-              serviceLife: '15年/300,000km', usePhaseEnergy: '电耗14.8kWh/100km', productionLocation: '北京亦庄智能制造基地', discontinued: false
-            },
-            {
-              id: 'EP-002', name: '小米YU7', category: '新能源乘用车',
-              weight: 2400, grossWeight: 2425,
-              specs: 'YU7-MAX-2025', packagingInfo: '裸车发运+防撞护角, 约25kg',
-              serviceLife: '15年/300,000km', usePhaseEnergy: '电耗16.5kWh/100km', productionLocation: '北京亦庄智能制造基地', discontinued: false
-            },
-          ]
-          this.persist()
-        }
-      } catch (e) { /* ignore */ }
+        const res = await listEnterpriseProducts()
+        this.products = res.data || []
+        this.syncProductCache()
+      } catch (e) {
+        this.products = []
+        this.$message.error('企业产品加载失败：' + (e.message || '请检查后端服务'))
+      }
     },
-    persist() {
+    // 兼容仍在读取 cfp_products_v4 的核算页面；缓存只做桥接，不作为数据源。
+    syncProductCache() {
       try {
         localStorage.setItem('cfp_products_v4', JSON.stringify(this.products))
-        // 广播产品库变更（同一页面内 storage 事件不触发，需自定义事件）
         window.dispatchEvent(new CustomEvent('cfp-products-changed'))
       } catch (e) { /* ignore */ }
     },
@@ -254,29 +240,31 @@ export default {
       this.formData = { ...this.emptyForm(), ...row }
       this.dialogVisible = true
     },
-    saveProduct() {
+    async saveProduct() {
       if (!this.formData.name || !this.formData.category) {
         this.$message.warning('请填写产品名称和类别')
         return
       }
-      if (this.editMode) {
-        const idx = this.products.findIndex(p => p.id === this.formData.id)
-        if (idx >= 0) Object.assign(this.products[idx], this.formData)
-      } else {
-        this.products.unshift({
-          ...this.formData,
-          id: 'EP-' + Date.now().toString().slice(-6)
-        })
+      try {
+        if (this.editMode) {
+          await updateEnterpriseProduct(this.formData.id, this.formData)
+        } else {
+          await createEnterpriseProduct(this.formData)
+        }
+        await this.loadProducts()
+        this.dialogVisible = false
+        this.$message.success(this.editMode ? '产品已更新' : '产品已新增')
+      } catch (e) {
+        this.$message.error('产品保存失败：' + (e.message || '请检查后端服务'))
       }
-      this.persist()
-      this.dialogVisible = false
-      this.$message.success(this.editMode ? '产品已更新' : '产品已新增')
     },
     deleteProduct(row) {
       this.$confirm('确认删除产品"' + row.name + '"？', '删除确认', { type: 'warning' }).then(() => {
-        this.products = this.products.filter(p => p.id !== row.id)
-        this.persist()
-        this.$message.success('已删除')
+        deleteEnterpriseProduct(row.id).then(() => this.loadProducts()).then(() => {
+          this.$message.success('已删除')
+        }).catch(e => {
+          this.$message.error('产品删除失败：' + (e.message || '请检查后端服务'))
+        })
       }).catch(() => {})
     },
     handleSizeChange(val) {
@@ -285,15 +273,9 @@ export default {
     },
     handlePageChange(val) {
       this.currentPage = val
-    },
-    startCalc(product) {
-      this.$router.push({
-        path: '/footprint/accounting/agent',
-        query: { productId: product.id, productName: product.name }
-      })
     }
   }
-}
+};
 </script>
 
 <style scoped>

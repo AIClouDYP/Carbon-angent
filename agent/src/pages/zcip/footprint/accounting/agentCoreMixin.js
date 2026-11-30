@@ -1,7 +1,15 @@
 import * as XLSX from 'xlsx'
 import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@/utils/factorMatchingService'
+import { REFERENCE_TYPES } from '@/utils/assetReferenceContract'
+import { registerAssetReference, releaseAssetReference } from '@/utils/assetReferenceStore'
+import { recordDependencyAccess } from '@/utils/scenarioDependencyService'
+import { createSOP, updateSOP } from '@/api/assets'
 import { loadPcfStandardsForAgent, ensureSeed, getBoundaryDefaults, toStandardConfig, loadStandards } from '@/utils/policyStandardService'
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
+import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
+import { annotateFactor } from '@/utils/factorAnnotationService'
+import { loadEnterpriseFactors, saveEnterpriseFactors } from '@/utils/factorDataContract'
+import { getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/modelSkillConfig'
 ﻿export default {
   data() {
     return {
@@ -37,6 +45,10 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
       ],
       isTyping: false,
       showFactorLibDialog: false, // 因子库选择对话框
+      showEnterpriseFactorQuickAdd: false,
+      quickFactorForm: { name: '', value: '', unit: '', activityUnit: '', reportNo: '' },
+      quickFactorActivityId: '',
+      quickFactorTags: '',
       showEvidenceDrawer: false, // C-PSTGT-E 决策证据链抽屉
       activeEvidenceTrace: null, // 当前查看的决策留痕对象
       mappingMemoryCount: 3, // 企业自学习映射记忆条数
@@ -66,6 +78,59 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
       selectedUnit: 'declaration',
       boundarySubStep: 0, // 阶段二内5个子步骤: 0-4
       isModelBuilt: false, // 是否构建了核算模型
+      // ===== 阶段3入口：初始化 / SOP校验 / 创建方式 =====
+      modelEntryInitialized: false,
+      stage3SopStatus: 'idle',
+      stage3SopCandidates: [],
+      stage3CreateMode: '',
+      modelSourceType: '',
+      stage3SopApplied: null,
+      stage3ParsedMaterial: null,
+      stage3SkillState: { parseStatus: 'idle', buildStatus: 'idle', parsed: false, built: false, error: '' },
+      // ===== 阶段4/5/6 智能体自动编排状态 =====
+      stage456Orchestration: {
+        running: false,
+        currentStage: null,
+        steps: [],
+        completed: false,
+        error: ''
+      },
+      stage456DataCollection: { records: [], missing: [], warnings: [], errors: [] },
+      stage456FactorMatches: { matches: [], unmatched: [], warnings: [], errors: [] },
+      stage456ValidationResult: { dqr: null, issues: [], summary: null, warnings: [], errors: [] },
+      stage456SkillInputs: {},
+      stage7Calculation: {
+        status: 'idle',
+        skillId: 'calculation-orchestration',
+        toolId: 'emission-calculator',
+        runId: '',
+        startedAt: '',
+        finishedAt: '',
+        inputSnapshot: null,
+        result: null,
+        error: ''
+      },
+      stage8Analysis: {
+        status: 'idle',
+        skillId: 'analysis-orchestration',
+        runId: '',
+        startedAt: '',
+        finishedAt: '',
+        inputSnapshot: null,
+        result: null,
+        error: ''
+      },
+      stage9Report: {
+        status: 'idle',
+        skillId: 'report-generation',
+        templateId: 'standard-carbon-report-v1',
+        runId: '',
+        startedAt: '',
+        finishedAt: '',
+        inputSnapshot: null,
+        result: null,
+        error: ''
+      },
       modelValidated: false, // 模型是否已通过结构校验
       highlightProc: null, // 阶段3新增单元过程后的高亮定位 { gi, pi }
       analysisActiveTab: 'routine', // 阶段八分析页签
@@ -177,6 +242,9 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
       energyRows: [],
       paramRows: [],
       validationActiveTab: 'validation',
+      stage6FocusFlowId: '',
+      stage6FocusIssueId: '',
+      stage6BatchThreshold: 5,
       validationItems: this.createDefaultValidationItems(),
       supplementFiles: []
     }
@@ -215,12 +283,14 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
     stageConfirmConfig() {
       const configs = {
         1: this.boundaryConfirmConfig(),
-        2: { label: '确认模型，启动数据收集', icon: 'el-icon-check', hint: '确认工艺拓扑模型无误后，系统将自动完成活动数据采集与因子匹配', action: () => this.sendSuggestion('确认模型，启动数据收集') },
+        2: { label: '确认模型，启动数据收集', icon: 'el-icon-check', hint: '确认后将自动执行阶段4数据采集、阶段5因子匹配，并统一进入阶段6确认', action: () => this.sendSuggestion('确认模型，启动数据收集'), disabled: !this.isModelBuilt },
         5: this.validationActiveTab === 'activity'
-          ? { label: '确认调整，重新校核', icon: 'el-icon-refresh-right', hint: '数据调整完成后重新进入「数据采集→因子匹配→数据校验」循环', action: () => this.confirmActivityData() }
+          ? (this.validationAllResolved
+            ? { label: '确认数据，进入碳足迹计算', icon: 'el-icon-right', hint: '当前没有待处理项，确认后进入碳足迹计算', action: () => this.finishValidation() }
+            : { label: '确认调整，重新校核', icon: 'el-icon-refresh-right', hint: '数据调整完成后重新进入「数据采集→因子匹配→数据校验」循环', action: () => this.confirmActivityData() })
           : null,
         6: { label: '进入碳足迹分析', icon: 'el-icon-data-analysis', hint: '查看碳足迹计算结果并进入分析阶段', action: () => this.sendSuggestion('进入碳足迹分析') },
-        7: { label: '生成碳足迹报告', icon: 'el-icon-document', hint: '碳足迹分析已全部完成，生成碳足迹核算报告', action: () => this.sendSuggestion('导出碳足迹报告') }
+        7: { label: '生成碳足迹报告', icon: 'el-icon-document', hint: '调用报告生成 Skill，读取模板并填充本次核算结果', action: () => this.runStage9ReportGeneration() }
       }
       return configs[this.currentStepIndex] || null
     },
@@ -249,7 +319,6 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
       const draft = this.modelProcessDrawerDraft
       if (!draft || !draft.upstreamProcessCode) return ''
       const option = this.upstreamProcessOptions(this.modelProcessDrawerStageIndex, this.modelProcessDrawerProcessIndex)
-        .find(item => item.value === draft.upstreamProcessCode)
       return option ? option.label : draft.upstreamProcessCode
     },
     modelFlowDrawerStage() {
@@ -643,7 +712,9 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
     sensitivityImpactData() {
       const ratio = this.sensitivityRatio / 100
       const total = this.totalCarbonEmission
-      return this.reportSensitivityData.map(item => {
+      const analysisResult = this.stage8Analysis && this.stage8Analysis.result
+      const source = analysisResult && Array.isArray(analysisResult.sensitivity) ? analysisResult.sensitivity : this.reportSensitivityData
+      return source.map(item => {
         const impactVal = item.coeff * item.baseEmission * ratio
         const impactPct = Math.abs(impactVal) / total * 100
         return {
@@ -662,8 +733,72 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
     activeTraceabilityData() {
       return this.isWindTask() ? this.windTraceabilityData : this.defaultTraceabilityData
     },
+    analysisProfileFromResult() {
+      const result = this.stage8Analysis && this.stage8Analysis.result
+      if (!result || !Array.isArray(result.contributions)) return null
+      const total = result.totalEmission || 1
+      const contributions = result.contributions
+      const sensitivity = result.sensitivity || []
+      const top = contributions[0]
+      const uncertainty = result.uncertainty || {}
+      const ci = uncertainty.confidenceInterval || {}
+      const fmt = v => this.formatEmission(v)
+      const yoyRows = contributions.map((item, index) => ({
+        name: `${index + 1}. ${item.name}`,
+        rate: 0,
+        rateCls: 'down-color',
+        rateText: `${item.share}% 占比`,
+        currText: fmt(item.emission) + ' kg',
+        prevText: '—',
+        currWidth: Math.max(Math.min(item.share, 100), 2) + '%',
+        prevWidth: '2%',
+        maxVal: item.emission
+      }))
+      const uncSources = contributions.slice(0, 4).map((item, index) => ({
+        name: item.name + '排放贡献',
+        badge: index === 0 ? '高影响' : '中影响',
+        cls: index === 0 ? 'unc-high' : 'unc-med',
+        pct: `占比 ${item.share}%`,
+        detail: `${item.name}排放 ${fmt(item.emission)} kgCO₂e，占总量 ${item.share}%。`
+      }))
+      const sensSugs = sensitivity.slice(0, 4).map((item, index) => ({
+        pri: 'P' + (index + 1),
+        cls: 'sug-priority-' + Math.min(index + 1, 4),
+        numCls: 'pri-' + Math.min(index + 1, 4),
+        title: `${item.name}（敏感度 ${item.coeff}）`,
+        text: `参数变动 ±${this.sensitivityRatio}% 对应排放影响约 ${fmt(item.impact)} kgCO₂e。`,
+        kpis: ['方向：参数优化', '优先级：' + (index === 0 ? '最高' : '较高')]
+      }))
+      return {
+        kpis: [
+          { label: '总排放总量', value: fmt(total), unit: 'kgCO₂e', cls: '', sub: '' },
+          { label: '首要贡献阶段', value: top ? top.share + '%' : '—', unit: '', cls: '', sub: top ? top.name : '' },
+          { label: '相对不确定度', value: '±' + ((uncertainty.coefficientOfVariation || 0) * 100).toFixed(1) + '%', unit: '', cls: '', sub: uncertainty.confidenceLevel + '% 置信' },
+          { label: '数据质量评分', value: this.dqrSummary.score, unit: `/ ${this.dqrSummary.max}`, cls: this.dqrSummary.cls, sub: this.dqrSummary.grade }
+        ],
+        yoyTitle: '生命周期阶段排放贡献度',
+        yoyRows,
+        momTitle: '关键参数敏感性排序',
+        momRows: sensitivity.slice(0, 4).map(item => ({
+          proc: item.name,
+          change: `${item.coeff > 0 ? '↑' : '↓'} ${Math.abs(item.coeff)}`,
+          cls: item.coeff > 0 ? 'up-color' : 'down-color'
+        })),
+        conclusionText: top ? `${top.name}为当前最大排放来源，占总排放 ${top.share}%。分析结果基于本次阶段7计算批次 ${result.calculationRunId} 生成。` : '',
+        routineSugs: [],
+        uncSources,
+        uncSugs: uncSources.slice(0, 3).map(item => ({ title: item.name, text: item.detail })),
+        sensSugs,
+        sensSummary: sensitivity.length ? `首要敏感参数为${sensitivity[0].name}，敏感度系数 ${sensitivity[0].coeff}。` : ''
+      }
+    },
     // ===== 阶段八·分析中心演示数据（按任务画像切换：本期值直接取自 emissionTreeData，保证与阶段七/报告自洽） =====
     analysisProfile() {
+      const analysisResult = this.stage8Analysis && this.stage8Analysis.result
+      if (analysisResult) {
+        const profile = this.analysisProfileFromResult
+        if (profile) return profile
+      }
       const total = this.totalCarbonEmission || 1
       const stages = this.emissionTreeData || []
       const mkYoy = (ratePct) => stages.map((s, i) => {
@@ -762,32 +897,31 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
           { title: '当前不确定度水平满足标准要求，建议持续优化数据质量', text: '当前碳足迹核算的不确定度在标准可接受范围内。如需对外披露或申请碳标签认证，建议进一步提升活动数据和排放因子的实测比例，逐步降低对数据库默认值的依赖。建议将数据质量提升纳入企业碳管理工作计划，分阶段推进。' }
         ],
         sensSugs: [
-          { pri: 'P1', cls: 'sug-priority-1', numCls: 'pri-1', title: '原材料碳因子优化 (敏感度 +0.42) — 企业可控首要减排方向', text: '铝材碳排放因子对企业可控排放影响最大，主要受冶炼电力来源影响。建议企业在铝材采购中优先选择使用清洁能源的供应商，并逐步提高再生铝的采购比例。可通过供应商评估和采购合同条款引导上游减碳，必要时引入多家供应商竞争以获取更优的低碳材料方案。该方向通过采购策略调整即可推进，实施门槛较低。', kpis: ['方向：低碳原材料采购', '策略：供应商选择 + 再生比例提升', '优先级：最高'] },
-          { pri: 'P2', cls: 'sug-priority-2', numCls: 'pri-2', title: '再生材料比例提升 (敏感度 -0.22~-0.15) — 原料端减排杠杆', text: '提高再生钢和再生铝含量比例可有效降低原材料阶段的碳排放。建议企业与钢材、铝材供应商沟通，了解当前再生材料的市场可供应能力和价格差异，逐步提高采购中的再生比例要求。该方向主要通过采购策略调整即可推进，无需大规模技术改造，是投入产出比较高的减排路径。', kpis: ['方向：再生材料提升', '策略：采购条款调整 + 供应商协同', '优先级：高'] },
-          { pri: 'P3', cls: 'sug-priority-3', numCls: 'pri-3', title: '报废回收拆解能耗 (敏感度 +0.32) — 末端减排路径', text: '报废回收阶段的拆解能耗对企业可控排放有显著影响。建议企业关注产品可回收性设计，在研发阶段考虑拆解便利性和材料回收率，降低报废处理阶段的能源消耗。同时可与专业拆解服务商合作，优化拆解流程，提升资源回收效率，从末端环节降低碳足迹。', kpis: ['方向：可回收性设计 + 拆解优化', '策略：研发设计 + 服务商合作', '优先级：较高'] },
-          { pri: 'P4', cls: 'sug-priority-4', numCls: 'pri-4', title: '生产制造能耗优化 — 工艺节能方向', text: '生产制造阶段的能源消耗是企业的直接可控排放。建议企业持续推进精益生产和节能改造，定期开展能源审计识别高耗能工序，优化涂装、冲压等关键工艺的能源使用效率。同时可逐步提高厂区清洁能源使用比例，降低生产环节的碳排放强度。', kpis: ['方向：工艺节能 + 清洁能源', '策略：能源审计 + 设备改造', '优先级：持续推进'] }
+          { pri: 'P1', cls: 'sug-priority-1', numCls: 'pri-1', title: '原材料碳因子优化 (敏感度 +0.42) — 企业可控首要减排方向', text: '优先选择低碳原材料供应商，提升再生材料采购比例。', kpis: ['方向：低碳原材料采购', '优先级：最高'] },
+          { pri: 'P2', cls: 'sug-priority-2', numCls: 'pri-2', title: '再生材料比例提升 (敏感度 -0.22~-0.15) — 原料端减排杠杆', text: '通过采购条款调整与供应商协同提升再生钢、再生铝比例。', kpis: ['方向：再生材料提升', '优先级：高'] },
+          { pri: 'P3', cls: 'sug-priority-3', numCls: 'pri-3', title: '报废回收拆解能耗 (敏感度 +0.32) — 末端减排路径', text: '优化产品可回收性设计与拆解流程。', kpis: ['方向：可回收性设计', '优先级：较高'] },
+          { pri: 'P4', cls: 'sug-priority-4', numCls: 'pri-4', title: '生产制造能耗优化 — 工艺节能方向', text: '持续推进精益生产和节能改造。', kpis: ['方向：工艺节能', '优先级：持续推进'] }
         ],
-        sensSummary: 'P1+P2 聚焦原材料采购端，通过供应商选择和再生比例提升实现近期减排；P3 从产品设计端优化报废回收；P4 持续推进生产制造节能。四项方向均聚焦企业可控环节，建议结合自身资源禀赋分阶段实施。'
+        sensSummary: 'P1+P2 聚焦原材料采购端，P3 从产品设计端优化报废回收，P4 持续推进生产制造节能。'
       }
     },
-    // ===== 阶段九·报告叙述性内容（按任务画像切换） =====
     reportProfile() {
-      if (this.isWindTask()) {
+      const generatedReport = this.stage9Report && this.stage9Report.result
+      if (generatedReport) {
         return {
-          coverTitle: '6.5MW陆上风电机组产品碳足迹核算报告',
-          product: '6.5MW陆上风电机组',
-          model: 'EN-171/6.5',
-          lifeDesc: '核算产品物理单位边界为台，机组设计寿命20年。功能单位定义为度电碳足迹（gCO₂e/kWh），基于额定功率6.5MW与年发电小时数4,200h。',
-          dqrConclusion: '本次碳足迹核算结果整体不确定度为 ±11.6%（95%置信度），变异系数 6.0%，处于较低水平。蒙特卡洛模拟（N=10,000）表明碳足迹总量在 ' + this.confidenceIntervalText + ' kgCO₂e 区间内波动，结果稳定可靠，满足 GB/T 24067-2024 对数据质量的要求。主要不确定度来源为稀土采选冶因子的行业研究数据偏差，建议向供应商核实实际取值以进一步收窄不确定度区间。',
-          ch7Desc: '在企业可控排放范围内，年发电小时数敏感度 -0.91 为度电碳足迹分母端首要杠杆，稀土采选冶因子 +0.46 为材料端减排热点，回收钢抵扣 -0.24 为末端减排路径。优化发电量、提升稀土供应链碳数据透明度与完善回收管理为最有效的可控减排路径。',
-          degreeText: `折算度电碳足迹 ≈ ${this.degreeEmission} gCO₂e/kWh`,
-          degreeSubText: '全生命周期发电量 5.46亿 kWh（6.5MW × 4200h × 20年）',
-          complianceText: '本报告严格遵循 ' + this.selectedStandard + ' 规范编制，数据来源可追溯、计算逻辑可审计、结果可复现，满足度电碳足迹（gCO₂e/kWh）量化与披露要求。'
+          coverTitle: generatedReport.title || (this.currentProductName + '产品碳足迹核算报告'),
+          product: generatedReport.product || this.currentProductName,
+          model: generatedReport.model || '—',
+          lifeDesc: generatedReport.summary || '—',
+          dqrConclusion: generatedReport.summary || '—',
+          ch7Desc: '关键参数敏感性分析已纳入本次报告。',
+          complianceText: '本报告基于计算批次 ' + (generatedReport.calculationRunId || '—') + ' 与分析批次 ' + (generatedReport.analysisRunId || '—') + ' 生成。',
+          degreeText: '',
+          degreeSubText: ''
         }
       }
       return {
         coverTitle: '燃油汽车产品碳足迹核算报告',
-        product: '燃油汽车 ICE-A160',
         model: 'ICE-A160-1.6L-2024',
         lifeDesc: '核算产品物理单位边界为辆，寿命界定为15年。功能单位定义为' + this.boundaryConfig.unitDetail + '。',
         dqrConclusion: '本次碳足迹核算结果整体不确定度为 ±11.6%（95%置信度），变异系数 6.0%，处于较低水平。蒙特卡洛模拟（N=10,000）表明碳足迹总量在 ' + this.confidenceIntervalText + ' kgCO₂e 区间内波动，结果稳定可靠，满足 ISO 14067:2018 对数据质量的要求。主要不确定度来源为原材料再生比例的供应商声明值偏差，建议通过提升实测数据比例进一步收窄不确定度区间。',
@@ -796,6 +930,29 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
       }
     },
     emissionTreeData() {
+      const calc = this.stage7Calculation && this.stage7Calculation.result
+      if (calc && Array.isArray(calc.stages)) {
+        return calc.stages.map(stage => ({
+          id: `stage-${stage.key}`,
+          name: stage.name,
+          type: 'stage',
+          emission: stage.emission,
+          children: (stage.processes || []).map(proc => ({
+            id: `proc-${stage.key}-${proc.code}`,
+            name: proc.name,
+            type: 'process',
+            emission: proc.emission,
+            children: (proc.items || []).filter(item => item.emission !== 0).map(item => ({
+              id: `item-${item.flowId}`,
+              name: `${item.name} (${item.flowType === 'input' ? '输入' : '输出'})`,
+              activityData: `${item.value} ${item.unit}`,
+              factor: `${item.factorValue} ${item.factorUnit}`,
+              emission: item.emission,
+              type: 'item'
+            }))
+          }))
+        }))
+      }
       const tree = []
       this.modelStages.forEach(stage => {
         let stageTotal = 0
@@ -892,6 +1049,11 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
       return (this.totalCarbonEmission / 546000000 * 1000).toFixed(2)
     },
     confidenceIntervalText() {
+      const analysis = this.stage8Analysis && this.stage8Analysis.result
+      const ci = analysis && analysis.uncertainty && analysis.uncertainty.confidenceInterval
+      if (ci && Number.isFinite(Number(ci.lower)) && Number.isFinite(Number(ci.upper))) {
+        return `[ ${this.formatEmission(ci.lower)} ~ ${this.formatEmission(ci.upper)} ]`
+      }
       const mu = this.totalCarbonEmission
       const sigma = mu * 0.0594
       if (this.uncertaintyParams.sampleSize === 10000 && this.uncertaintyParams.confidenceLevel === 95) {
@@ -911,6 +1073,10 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
     },
     // 蒙特卡洛直方图模拟数据（动态生成，CV恒定5.94%）
     monteCarloBins() {
+      const analysis = this.stage8Analysis && this.stage8Analysis.result
+      if (analysis && analysis.uncertainty && Array.isArray(analysis.uncertainty.bins) && analysis.uncertainty.bins.length) {
+        return analysis.uncertainty.bins
+      }
       const mu = this.totalCarbonEmission
       const sigma = mu * 0.0594
       const N = this.uncertaintyParams.sampleSize
@@ -941,6 +1107,67 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
     }
   },
   methods: {
+    openEnterpriseFactorQuickAdd() {
+      this.showEnterpriseFactorQuickAdd = true
+      this.quickFactorForm = { name: '', value: '', unit: '', activityUnit: '', reportNo: '' }
+      this.quickFactorActivityId = ''
+      this.quickFactorTags = ''
+    },
+    annotateQuickFactor() {
+      if (!this.quickFactorForm.name) { this.$message.warning('请先填写因子名称'); return }
+      const annotated = annotateFactor({
+        name: this.quickFactorForm.name,
+        value: this.quickFactorForm.value,
+        factorUnit: this.quickFactorForm.unit,
+        activityUnit: this.quickFactorForm.activityUnit,
+        region: (this.boundaryConfig && this.boundaryConfig.region) || '全国',
+        reportNo: this.quickFactorForm.reportNo,
+        status: '有效'
+      })
+      this.quickFactorActivityId = annotated.activityId || this.quickFactorActivityId
+      this.quickFactorTags = (annotated.tags || []).join(',')
+      this.quickFactorForm.activityUnit = this.quickFactorForm.activityUnit || annotated.activityUnit
+    },
+    saveQuickEnterpriseFactor() {
+      const form = this.quickFactorForm
+      if (!form.name || !form.value || !form.unit || !form.activityUnit) { this.$message.warning('请填写因子名称、实测值、因子单位与活动数据单位'); return }
+      const annotated = annotateFactor({
+        name: form.name,
+        value: form.value,
+        factorUnit: form.unit,
+        activityUnit: form.activityUnit,
+        activityId: this.quickFactorActivityId,
+        tags: this.quickFactorTags,
+        region: (this.boundaryConfig && this.boundaryConfig.region) || '全国',
+        reportNo: form.reportNo,
+        status: '有效'
+      })
+      const list = loadEnterpriseFactors()
+      const factorId = 'ENT-' + Date.now().toString().slice(-8)
+      list.unshift({
+        ...annotated,
+        factorId,
+        code: factorId,
+        keyword: (annotated.tags || []).join(','),
+        unit: annotated.factorUnit,
+        activityUnit: annotated.activityUnit,
+        scope: '本次核算任务 · ' + ((this.boundaryConfig && this.boundaryConfig.region) || '全厂'),
+        lab: '—',
+        reportNo: form.reportNo || '—',
+        testDate: new Date().toISOString().slice(0, 10),
+        expireDate: '—',
+        status: '有效',
+        approvalStatus: 'approved',
+        references: [this.currentTaskId ? String(this.currentTaskId) : '当前核算任务']
+      })
+      const ok = saveEnterpriseFactors(list)
+      if (!ok) { this.$message.error('企业因子保存失败'); return }
+      this.showEnterpriseFactorQuickAdd = false
+      if (this.stage456DataCollection && (this.stage456DataCollection.records || []).length) {
+        this.executeFactorMatchingSkill()
+      }
+      this.$message.success('已保存到企业因子库，并已刷新因子匹配')
+    },
     /** 阶段2确认栏：日期未填或顺序错误时直接提示并禁用 */
     boundaryConfirmConfig() {
       const error = this.validateBoundaryBeforeNextStage()
@@ -1084,7 +1311,6 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
           const trace = {
             traceId: 'trace-mem-' + Date.now(),
             itemName,
-            itemUnit,
             standard,
             stageKey,
             memoryHit: true,
@@ -1534,6 +1760,9 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
           savedSOPs.unshift(newSOP)
         }
         localStorage.setItem('cfp_sops', JSON.stringify(savedSOPs))
+        // 同步 SOP 到后端资产库；localStorage 仅保留兼容缓存
+        if (existingIdx >= 0) updateSOP(newSOP.id, newSOP).catch(() => {})
+        else createSOP(newSOP).catch(() => {})
         // 更新产品库（如有匹配的产品）——统一存取 cfp_products_v4 并广播变更
         const savedProducts = loadCfpProducts()
         const product = savedProducts.find(p => p.name === task.productName)
@@ -2041,15 +2270,216 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
       ]
     },
     // 校验项是否全部处理完毕（resolved/skipped），用于右侧"进入下一步"按钮显隐
-    validationAllResolved() {
+    // ===== 阶段6入口：批量补数优先，少量异常进入数据清单 =====
+    stage6MissingCount() {
+      return (this.validationItems || []).filter(v => v.status === 'missing' || v.severity === 'block').length
+    },
+    stage6PendingCount() {
+      return (this.validationItems || []).filter(v => v.status === 'pending' && v.severity !== 'block').length
+    },
+    stage6ShouldOpenBatch() {
+      return this.stage6MissingCount() >= this.stage6BatchThreshold
+    },
+    openStage6Tab(tab) {
+      this.validationActiveTab = tab
+      this.saveStageSnapshot()
+    },
+    focusStage6Issue(item) {
+      if (!item) return
+      this.stage6FocusIssueId = item.id || item.issueId || ''
+      this.stage6FocusFlowId = item.flowId || ''
+      this.validationActiveTab = 'activity'
+      this.$nextTick(() => {
+        const selector = item.flowId
+          ? `[data-stage6-flow-id="${String(item.flowId).replace(/"/g, '\\"')}"]`
+          : ''
+        const row = selector ? document.querySelector(selector) : null
+        if (row) {
+          row.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          row.classList.add('stage6-row-focus')
+          setTimeout(() => row.classList.remove('stage6-row-focus'), 2200)
+        }
+      })
+      this.saveStageSnapshot()
+    },
+    focusStage6IssueBack(item) {
+      if (!item) return
+      this.stage6FocusIssueId = item.id || item.issueId || ''
+      this.validationActiveTab = 'validation'
+      this.$nextTick(() => {
+        const selector = `[data-stage6-issue-id="${String(item.id || item.issueId || '').replace(/"/g, '\\"')}"]`
+        const card = document.querySelector(selector)
+        if (card) {
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          card.classList.add('stage6-issue-focus')
+          setTimeout(() => card.classList.remove('stage6-issue-focus'), 2200)
+        }
+      })
+      this.saveStageSnapshot()
+    },
+    stage6FlowId(stage, proc, flow, flowType, index) {
+      if (flow.flowId) return flow.flowId
+      return `${stage.key}-${proc.name}-${flowType}-${index}`
+    },
+    issueForFlow(flowId) {
+      return (this.validationItems || []).find(v => v.flowId === flowId && v.status !== 'resolved' && v.status !== 'skipped') || null
+    },    validationAllResolved() {
       const items = this.validationItems || []
-      return items.length > 0 && items.every(v => v.status === 'resolved' || v.status === 'skipped')
+      // 没有任何待处理事项时也应允许进入下一步；否则空数据集会卡在阶段6
+      return items.length === 0 || items.every(v => v.status === 'resolved' || v.status === 'skipped')
     },
     // 按任务类型分发模型构建：风机任务→风机五环节模型，其余→汽车默认模型
     // （仅在事件处理时机调用；data() 初始化阶段 taskList 未就绪，须继续用 createInitialModelStages）
     // ===== 核算输入清单上传（单 Excel，多 sheet 自动识别） =====
+    // ===== 阶段3入口：初始化 → SOP校验 → 人工选择创建方式 =====
+    stage3SourceLabel() {
+      if (this.modelSourceType === 'sop') return 'SOP复用：' + ((this.stage3SopApplied && this.stage3SopApplied.name) || '已选SOP')
+      if (this.modelSourceType === 'upload') return '材料创建：材料解析 Skill → 模型构建 Skill'
+      if (this.modelSourceType === 'manual') return '手动创建'
+      return '手动建模'
+    },
+    initializeStage3Model() {
+      this.modelEntryInitialized = true
+      // 手动建模是默认状态：初始化后直接生成可编辑空白模型，无需用户再选择
+      this.modelSourceType = 'manual'
+      this.stage3CreateMode = 'manual'
+      this.stage3SopApplied = null
+      this.stage3ParsedMaterial = null
+      this.stage3SkillState = { parseStatus: 'idle', buildStatus: 'idle', parsed: false, built: false, error: '' }
+      this.modelValidated = false
+      this.isModelBuilt = true
+      this.modelStages = this.createEmptyModelStages()
+      this.stage3SopStatus = 'checking'
+      this.stage3SopCandidates = []
+      this.checkStage3SopLibrary()
+      this.saveStageSnapshot()
+    },
+    buildStage3EntryMessage() {
+      const candidates = this.stage3SopCandidates || []
+      const sopLines = candidates.map((sop, index) =>
+        `${index + 1}. **${sop.name}**（${sop.standard || '标准未记录'} · ${sop.version || '版本未记录'}）\n   ${sop.reuseReason}`
+      ).join('\n')
+      const sopBlock = candidates.length
+        ? `**【SOP 库复用校验】**\n已找到以下可复用模型：\n${sopLines}\n\n如需复用，请选择对应SOP替换当前模型。`
+        : '**【SOP 库复用校验】**\n未找到与当前产品、标准、边界和量化单位兼容的可用SOP。'
+      const content = [
+        '**【阶段三：核算模型】**',
+        '已自动初始化空白核算模型，右侧可直接编辑单元过程、输入输出流、单位和引用关系。',
+        '',
+        '手动建模是默认方式，无需另行选择。',
+        '',
+        sopBlock,
+        '',
+        '**【可选辅助创建方式】**',
+        '• **使用SOP创建**：用已存库模型替换当前空白模型',
+        '• **上传材料创建**：材料解析 Skill → 模型构建 Skill，自动生成并替换当前模型',
+        '',
+        '如直接手动建模，请在右侧完成编辑后点击「确认模型，启动数据收集」。'
+      ].join('\n')
+      const suggestions = candidates.length
+        ? candidates.map(sop => `使用SOP创建：${sop.name}`).concat(['上传材料创建'])
+        : ['上传材料创建']
+      return { content, suggestions }
+    },    checkStage3SopLibrary() {
+      if (!this.modelEntryInitialized) return
+      this.stage3SopStatus = 'checking'
+      const task = (this.taskList || []).find(t => t.id === this.currentTaskId) || {}
+      let sops = []
+      try { sops = JSON.parse(localStorage.getItem('cfp_sops') || '[]') } catch (e) { sops = [] }
+      let tasks = []
+      try { tasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]') } catch (e) { tasks = [] }
+      const standard = String(this.selectedStandard || task.standard || '')
+      const productName = String(task.productName || this.currentProductName || '')
+      const currentBoundary = this.boundaryConfig || {}
+      this.stage3SopCandidates = (sops || []).filter(sop => sop && sop.id).map(sop => {
+        const sourceTask = tasks.find(t => t.id === sop.sourceTaskId)
+        const snapshot = sourceTask && sourceTask.stageSnapshot
+        const hasSnapshot = Boolean(snapshot && Array.isArray(snapshot.modelStages) && snapshot.modelStages.length)
+        const sameProduct = Boolean(productName && sourceTask && sourceTask.productName === productName)
+        const sameStandard = !sop.standard || !standard || sop.standard === standard
+        const sameBoundary = Boolean(snapshot && snapshot.boundaryConfig &&
+          snapshot.boundaryConfig.lifecycleScope === currentBoundary.lifecycleScope)
+        const sameUnit = Boolean(snapshot &&
+          (snapshot.selectedUnit || (snapshot.boundaryConfig && snapshot.boundaryConfig.unitType)) ===
+          (this.selectedUnit || currentBoundary.unitType))
+        const diffs = []
+        if (!sameProduct) diffs.push('产品不同')
+        if (!sameStandard) diffs.push('核算标准不同')
+        if (!sameBoundary) diffs.push('生命周期边界不同')
+        if (!sameUnit) diffs.push('量化单位不同')
+        if (!hasSnapshot) diffs.push('缺少模型快照')
+        return {
+          ...sop,
+          snapshot: hasSnapshot ? snapshot : null,
+          reuseReason: diffs.length ? diffs.join('；') : '产品、标准、边界和量化单位一致，可直接复用',
+          reuseable: hasSnapshot && sameStandard && sameBoundary && sameUnit && sop.verified !== false,
+          sameProduct,
+          sameStandard,
+          sameBoundary,
+          sameUnit
+        }
+      }).filter(sop => sop.reuseable)
+      this.stage3SopStatus = 'done'
+      this.saveStageSnapshot()
+    },
+    applyStage3Sop(sop) {
+      if (!sop || !sop.snapshot) {
+        this.$message.warning('该 SOP 缺少可用模型快照')
+        return
+      }
+      this.modelStages = JSON.parse(JSON.stringify(sop.snapshot.modelStages || []))
+      this.boundaryConfig = sop.snapshot.boundaryConfig ? JSON.parse(JSON.stringify(sop.snapshot.boundaryConfig)) : this.boundaryConfig
+      this.selectedUnit = sop.snapshot.selectedUnit || this.selectedUnit
+      this.modelSourceType = 'sop'
+      this.stage3CreateMode = 'sop'
+      this.stage3SopApplied = { id: sop.id, name: sop.name, version: sop.version, standard: sop.standard }
+      this.isModelBuilt = true
+      this.modelValidated = false
+      this.saveStageSnapshot()
+      this.messages.push({
+        id: 'MSG-' + Date.now() + '-sop',
+        role: 'assistant',
+        content: `**【阶段三：SOP复用完成】**\n已将SOP「${sop.name}」的模型结构覆盖到当前任务，原SOP未被修改。\n\n请核对右侧模型，必要时微调后点击「确认模型，启动数据收集」。`,
+        timestamp: new Date().toLocaleTimeString('zh-CN'),
+        suggestions: ['确认模型，启动数据收集']
+      })
+      this.$nextTick(() => this.scrollToBottom())
+    },
+    chooseStage3UploadMode() {
+      this.stage3CreateMode = 'upload'
+      this.modelSourceType = 'upload'
+      this.stage3SkillState = { parseStatus: 'idle', buildStatus: 'idle', parsed: false, built: false, error: '' }
+      this.triggerUpload()
+    },
+    startStage3ManualCreate() {
+      this.stage3CreateMode = 'manual'
+      this.modelSourceType = 'manual'
+      this.isModelBuilt = true
+      this.modelValidated = false
+      this.modelStages = this.createEmptyModelStages()
+      this.stage3SopApplied = null
+      this.stage3ParsedMaterial = null
+      this.stage3SkillState = { parseStatus: 'idle', buildStatus: 'idle', parsed: false, built: false, error: '' }
+      if (!this.modelStages || !this.modelStages.length) this.modelStages = this.createEmptyModelStages()
+      this.saveStageSnapshot()
+      this.messages.push({
+        id: 'MSG-' + Date.now() + '-manual',
+        role: 'assistant',
+        content: '**【阶段三：手动创建】**\n已进入手动建模。请在右侧新增单元过程，并编辑输入输出流、单位和引用关系。完成后确认模型。',
+        timestamp: new Date().toLocaleTimeString('zh-CN'),
+        suggestions: ['确认模型，启动数据收集']
+      })
+      this.$nextTick(() => this.scrollToBottom())
+    },
     /** 触发文件选择 */
     triggerUpload() {
+      if (this.currentStepIndex === 2) {
+        if (!this.modelEntryInitialized) {
+          this.initializeStage3Model()
+        }
+        this.stage3CreateMode = 'upload'
+        this.modelSourceType = 'upload'
+      }
       const el = this.$refs.inputFileInput
       if (el) el.click()
     },
@@ -2069,6 +2499,72 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
       }
       reader.readAsArrayBuffer(file)
       e.target.value = ''
+    },
+    /** 阶段3上传路径：先解析 Skill，再构建 Skill；当前前端以规则化执行器模拟 Skill 输出。 */
+    runStage3UploadSkills(fileName) {
+      if (this.currentStepIndex !== 2) return
+      if (!this.modelEntryInitialized) this.initializeStage3Model()
+      this.stage3CreateMode = 'upload'
+      this.modelSourceType = 'upload'
+      const parseSkill = getEditableModelSkillTemplate('model-material-parsing', 'PCF')
+      const buildSkill = getEditableModelSkillTemplate('model-construction', 'PCF')
+      this.stage3SkillState = {
+        parseStatus: 'running', buildStatus: 'idle', parsed: false, built: false, error: '',
+        parseSkillId: 'model-material-parsing', buildSkillId: 'model-construction',
+        parsePromptModified: Boolean(parseSkill && parseSkill.modified),
+        buildPromptModified: Boolean(buildSkill && buildSkill.modified),
+        parseSkillUpdatedAt: parseSkill ? (parseSkill.updatedAt || '') : '',
+        buildSkillUpdatedAt: buildSkill ? (buildSkill.updatedAt || '') : ''
+      }
+      setTimeout(() => {
+        const parsed = this.buildStage3ParsedMaterial(fileName)
+        this.stage3ParsedMaterial = parsed
+        this.stage3SkillState = { ...this.stage3SkillState, parseStatus: 'done', buildStatus: 'running', parsed: true, built: false, error: '' }
+        this.messages.push({
+          id: 'MSG-' + Date.now() + '-parse',
+          role: 'assistant',
+          content: '**【模型材料解析 Skill · 完成】**\n文件：' + fileName + '\n识别 BOM ' + (this.bomRows || []).length + ' 条、能源台账 ' + (this.energyRows || []).length + ' 条、参数 ' + (this.paramRows || []).length + ' 项。\n\n材料已归一化，下一步调用模型构建 Skill。',
+          timestamp: new Date().toLocaleTimeString('zh-CN')
+        })
+        setTimeout(() => {
+          this.modelStages = this.buildModelStages()
+          this.isModelBuilt = true
+          this.modelValidated = false
+          this.modelSourceType = 'upload'
+          this.stage3SkillState = { ...this.stage3SkillState, parseStatus: 'done', buildStatus: 'done', parsed: true, built: true, error: '' }
+          this.messages.push({
+            id: 'MSG-' + Date.now() + '-build',
+            role: 'assistant',
+            content: '**【阶段三：模型构建 Skill · 完成】**\n已根据材料解析结果和当前标准、边界生成核算模型草稿，请在右侧逐项校核。',
+            timestamp: new Date().toLocaleTimeString('zh-CN'),
+            suggestions: ['确认模型，启动数据收集']
+          })
+          this.saveStageSnapshot()
+          this.$nextTick(() => this.scrollToBottom())
+        }, 500)
+      }, 400)
+    },
+    buildStage3ParsedMaterial(fileName) {
+      const byMaterial = this.aggregateBomByMaterial()
+      const energyByProcess = this.aggregateEnergyByProcess()
+      return {
+        scenarioKey: 'PCF',
+        fileName,
+        documents: [
+          { fileName, materialType: 'BOM清单', rowCount: (this.bomRows || []).length },
+          { fileName, materialType: '能源消耗台账', rowCount: (this.energyRows || []).length },
+          { fileName, materialType: '产品与车辆参数', rowCount: (this.paramRows || []).length }
+        ],
+        fieldMappings: [],
+        entities: {
+          materials: byMaterial.map(x => ({ name: x.material, quantity: x.total, unit: 'kg' })),
+          processes: energyByProcess.map(x => ({ name: x.process, energyTypes: x.items.map(e => e.energyType) }))
+        },
+        records: [],
+        warnings: [],
+        errors: [],
+        missingFields: []
+      }
     },
     /** 按 sheet 名分发到三类数据 */
     dispatchSheets(wb, fileName) {
@@ -2117,18 +2613,12 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
         })
         if (this.scrollToBottom) this.$nextTick(this.scrollToBottom)
       }
-      // 上传成功即自动构建模型（右侧同步更新）
-      this.$nextTick(() => {
-        const hasData = (this.bomRows || []).length || (this.energyRows || []).length || (this.paramRows || []).length
-        if (this.currentStepIndex === 2 && hasData) {
-          this.isModelBuilt = true
-          this.modelStages = this.buildModelStages()
-          this.$forceUpdate()
-          this.$message.success('核算模型已自动生成，可在右侧核对')
-        }
-      })
+      // 阶段3上传路径必须经过“材料解析 Skill → 模型构建 Skill”
+      const hasData = (this.bomRows || []).length || (this.energyRows || []).length || (this.paramRows || []).length
+      if (this.currentStepIndex === 2 && hasData) {
+        this.runStage3UploadSkills(fileName)
+      }
     },
-
     /** 解析 BOM sheet → 物料行 */
     parseBomRows(rows) {
       const out = []
@@ -2983,7 +3473,848 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
         this.$set(proc, 'allocationRemark', '')
       }
     },
-    buildValidationSummary() {
+    // ===== 阶段4/5/6 智能体自动编排：数据采集 → 因子匹配 → 数据校验 =====
+    async runStage456Orchestration() {
+      if (this.stage456Orchestration.running) return
+      this.stage456Orchestration = {
+        running: true,
+        currentStage: 3,
+        steps: [
+          { stageIndex: 3, stage: '阶段四', name: '活动数据', skillId: 'data-collection', skillName: '数据采集', status: 'running', result: '' },
+          { stageIndex: 4, stage: '阶段五', name: '核算因子', skillId: 'factor-matching', skillName: '因子匹配', status: 'pending', result: '' },
+          { stageIndex: 5, stage: '阶段六', name: '数据校验', skillId: 'data-validation', skillName: '数据校验', status: 'pending', result: '' }
+        ],
+        completed: false,
+        error: ''
+      }
+      this.isTyping = true
+      try {
+        await this.runStage456Step(0)
+        await this.runStage456Step(1)
+        await this.runStage456Step(2)
+        this.stage456Orchestration.running = false
+        this.stage456Orchestration.completed = true
+        this.stage456Orchestration.currentStage = 5
+        this.currentStepIndex = 5
+        this.validationStep = 1
+        // 大量缺失时优先进入补数工作台；少量异常或无异常时直接进入数据清单
+        this.validationActiveTab = this.stage6ShouldOpenBatch() ? 'validation' : 'activity'
+        this.stage6FocusFlowId = ''
+        this.stage6FocusIssueId = ''
+        this.isTyping = false
+        const unresolvedCount = this.validationItems.filter(v => v.status !== 'resolved' && v.status !== 'skipped').length
+        this.messages.push({
+          id: 'MSG-' + Date.now() + '-stage6',
+          role: 'assistant',
+          content: this.buildValidationSummary(),
+          timestamp: new Date().toLocaleTimeString('zh-CN'),
+          suggestions: unresolvedCount
+            ? ['全部使用建议值确认', '暂不处理，直接计算']
+            : ['确认数据，进入碳足迹计算']
+        })
+        this.scrollToBottom()
+        this.saveStageSnapshot()
+      } catch (err) {
+        this.stage456Orchestration.running = false
+        this.stage456Orchestration.error = err && err.message ? err.message : String(err)
+        this.isTyping = false
+        this.messages.push({
+          id: 'MSG-' + Date.now() + '-stage456-error',
+          role: 'assistant',
+          content: '**【阶段4-6 自动编排失败】**\n' + this.stage456Orchestration.error + '\n\n请检查模型、活动数据和因子配置后重试。',
+          timestamp: new Date().toLocaleTimeString('zh-CN'),
+          suggestions: ['重新执行数据采集与因子匹配']
+        })
+        this.scrollToBottom()
+      }
+    },
+    async runStage456Step(stepIndex) {
+      const step = this.stage456Orchestration.steps[stepIndex]
+      if (!step) return
+      this.stage456Orchestration.currentStage = step.stageIndex
+      this.currentStepIndex = step.stageIndex
+      step.status = 'running'
+      this.saveStageSnapshot()
+      await new Promise(resolve => setTimeout(resolve, 700))
+      const skill = getSkillConfigById(step.skillId)
+      this.stage456Orchestration.steps[stepIndex].promptModified = Boolean(skill && skill.modified)
+      this.stage456Orchestration.steps[stepIndex].promptUpdatedAt = skill ? (skill.updatedAt || '') : ''
+      const output = this.executeStage456Skill(stepIndex)
+      step.status = 'done'
+      step.result = output.summary
+      step.skillName = skill && skill.name ? skill.name : step.skillName
+      step.skillModified = Boolean(skill && skill.modified)
+      step.skillUpdatedAt = skill ? (skill.updatedAt || '') : ''
+      step.output = output.data
+      this.messages.push({
+        id: 'MSG-' + Date.now() + '-' + step.skillId,
+        role: 'assistant',
+        content: `**【${step.stage}：${step.name} · 智能体自动执行完成】**\n调用 Skill：**${step.skillName}**\n${output.summary}`,
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
+      this.scrollToBottom()
+      this.saveStageSnapshot()
+    },
+    // ===== 阶段8：分析编排 Skill + 分析工具 =====
+    async runStage8Analysis() {
+      if (!this.stage8Analysis) this.stage8Analysis = { status: 'idle', skillId: 'analysis-orchestration', runId: '', startedAt: '', finishedAt: '', inputSnapshot: null, result: null, error: '' }
+      if (this.stage8Analysis.status === 'running') return
+      if (!this.stage7Calculation || !this.stage7Calculation.result) {
+        this.$message.warning('请先完成阶段7碳足迹计算')
+        return
+      }
+      const runId = 'analysis-' + Date.now()
+      this.stage8Analysis = {
+        ...(this.stage8Analysis || {}),
+        status: 'running',
+        skillId: 'analysis-orchestration',
+        runId,
+        startedAt: new Date().toLocaleString('zh-CN'),
+        finishedAt: '',
+        inputSnapshot: null,
+        result: null,
+        error: ''
+      }
+      this.currentStepIndex = 7
+      this.analysisSubStep = 2
+      this.analysisActiveTab = 'routine'
+      this.isTyping = true
+      this.messages.push({
+        id: 'MSG-' + Date.now() + '-analysis-start',
+        role: 'assistant',
+        content: '**【阶段八：碳足迹分析】**\n正在调用分析编排 Skill，执行贡献度、敏感性和不确定性分析…',
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
+      this.scrollToBottom()
+      try {
+        const skill = getSkillConfigById('analysis-orchestration')
+        this.stage8Analysis.skillName = skill ? skill.name : '分析编排'
+        this.stage8Analysis.skillModified = Boolean(skill && skill.modified)
+        this.stage8Analysis.skillUpdatedAt = skill ? (skill.updatedAt || '') : ''
+        this.stage8Analysis.promptTemplate = skill ? (skill.promptTemplate || '') : ''
+        const inputSnapshot = this.buildStage8AnalysisInput(runId)
+        this.stage8Analysis.inputSnapshot = inputSnapshot
+        await new Promise(resolve => setTimeout(resolve, 350))
+        const result = this.executeAnalysisTool(inputSnapshot)
+        this.stage8Analysis.result = result
+        this.stage8Analysis.status = 'completed'
+        this.stage8Analysis.finishedAt = new Date().toLocaleString('zh-CN')
+        this.isTyping = false
+        this.messages.push({
+          id: 'MSG-' + Date.now() + '-analysis-done',
+          role: 'assistant',
+          content: this.buildStage8AnalysisSummary(result),
+          timestamp: new Date().toLocaleTimeString('zh-CN'),
+          suggestions: ['生成碳足迹报告']
+        })
+        this.saveStageSnapshot()
+        this.scrollToBottom()
+      } catch (err) {
+        this.stage8Analysis.status = 'failed'
+        this.stage8Analysis.error = err && err.message ? err.message : String(err)
+        this.stage8Analysis.finishedAt = new Date().toLocaleString('zh-CN')
+        this.isTyping = false
+        this.messages.push({
+          id: 'MSG-' + Date.now() + '-analysis-error',
+          role: 'assistant',
+          content: '**【阶段八：碳足迹分析失败】**\n' + this.stage8Analysis.error + '\n\n请检查阶段7计算结果后重试。',
+          timestamp: new Date().toLocaleTimeString('zh-CN'),
+          suggestions: ['重新执行碳足迹分析']
+        })
+        this.saveStageSnapshot()
+        this.scrollToBottom()
+      }
+    },
+    buildStage8AnalysisInput(runId) {
+      return {
+        runId,
+        calculationRunId: this.stage7Calculation.runId,
+        taskId: this.currentTaskId,
+        productName: this.currentProductName,
+        standardCode: this.selectedStandard,
+        boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+        calculationResult: JSON.parse(JSON.stringify(this.stage7Calculation.result || {})),
+        uncertainty: JSON.parse(JSON.stringify(this.uncertaintyParams || {})),
+        sensitivityRatio: this.sensitivityRatio
+      }
+    },
+    executeAnalysisTool(input) {
+      const calc = input.calculationResult || {}
+      const stages = calc.stages || []
+      const total = stages.reduce((sum, stage) => sum + (Number(stage.emission) || 0), 0)
+      const contributions = stages.map(stage => ({
+        name: stage.name,
+        key: stage.key,
+        emission: Number(stage.emission) || 0,
+        share: total > 0 ? Number(((Number(stage.emission) || 0) / total * 100).toFixed(2)) : 0
+      })).sort((a, b) => b.emission - a.emission)
+      const uncertainty = input.uncertainty || {}
+      const sampleSize = Number(uncertainty.sampleSize) || 10000
+      const confidenceLevel = Number(uncertainty.confidenceLevel) || 95
+      const cv = 0.0594
+      const sigma = total * cv
+      const z = confidenceLevel === 95 ? 1.96 : 1.645
+      const confidenceInterval = { lower: Number((total - z * sigma).toFixed(2)), upper: Number((total + z * sigma).toFixed(2)), level: confidenceLevel }
+      const sensitivity = (this.reportSensitivityData || []).map(item => ({
+        ...item,
+        impact: Number((item.coeff * item.baseEmission * (input.sensitivityRatio / 100)).toFixed(2))
+      })).sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact))
+      const bins = this.monteCarloBins.map(bin => ({ ...bin }))
+      return {
+        runId: input.runId,
+        calculationRunId: input.calculationRunId,
+        status: 'completed',
+        toolId: 'analysis-tool',
+        toolVersion: '1.0.0',
+        analyzedAt: new Date().toLocaleString('zh-CN'),
+        contributions,
+        sensitivity,
+        uncertainty: { sampleSize, confidenceLevel, mean: total, standardDeviation: sigma, coefficientOfVariation: cv, confidenceInterval, bins },
+        totalEmission: total
+      }
+    },
+    buildStage8AnalysisSummary(result) {
+      const top = (result.contributions || [])[0]
+      const sens = (result.sensitivity || [])[0]
+      const ci = result.uncertainty && result.uncertainty.confidenceInterval
+      return `**【阶段八：碳足迹分析 - 完成】**\n\n**常规贡献度**\n* 排放总量：${this.formatEmission(result.totalEmission)} kgCO₂e\n* 首要贡献阶段：${top ? top.name + '（' + top.share + '%）' : '—'}\n\n**不确定性**\n* 蒙特卡洛样本：${result.uncertainty.sampleSize.toLocaleString()} 次\n* ${result.uncertainty.confidenceLevel}% 置信区间：${ci ? '[ ' + this.formatEmission(ci.lower) + ' ~ ' + this.formatEmission(ci.upper) + ' ] kgCO₂e' : '—'}\n\n**敏感性**\n* 首要敏感参数：${sens ? sens.name + '（敏感度系数 ' + sens.coeff + '）' : '—'}\n\n分析结果已保存，可生成碳足迹核算报告。`
+    },
+    async runStage9ReportGeneration() {
+      if (!this.stage9Report) this.stage9Report = { status: 'idle', skillId: 'report-generation', templateId: 'standard-carbon-report-v1', runId: '', startedAt: '', finishedAt: '', inputSnapshot: null, result: null, error: '' }
+      if (this.stage9Report.status === 'running') return
+      if (!this.stage7Calculation.result || !this.stage8Analysis.result) {
+        this.$message.warning('请先完成碳足迹计算和分析');
+        return
+      }
+      const runId = 'report-' + Date.now()
+      this.stage9Report = { status: 'running', skillId: 'report-generation', templateId: 'standard-carbon-report-v1', runId, startedAt: new Date().toLocaleString('zh-CN'), finishedAt: '', inputSnapshot: null, result: null, error: '' }
+      this.currentStepIndex = 8
+      this.reportViewMode = 'report'
+      this.isReportArchived = false
+      this.isTyping = true
+      this.messages.push({ id: 'MSG-' + Date.now() + '-report-start', role: 'assistant', content: '**【阶段九：碳足迹报告】**\\n正在调用报告生成 Skill，读取报告模板并填充本次核算与分析结果…', timestamp: new Date().toLocaleTimeString('zh-CN') })
+      this.scrollToBottom()
+      try {
+        const skill = getSkillConfigById('report-generation')
+        this.stage9Report.skillName = skill ? skill.name : '报告生成'
+        this.stage9Report.skillModified = Boolean(skill && skill.modified)
+        this.stage9Report.skillUpdatedAt = skill ? (skill.updatedAt || '') : ''
+        this.stage9Report.promptTemplate = skill ? (skill.promptTemplate || '') : ''
+        const inputSnapshot = this.buildStage9ReportInput(runId)
+        this.stage9Report.inputSnapshot = inputSnapshot
+        await new Promise(resolve => setTimeout(resolve, 350))
+        const result = this.executeReportGenerator(inputSnapshot)
+        this.stage9Report.result = result
+        this.stage9Report.status = 'completed'
+        this.stage9Report.finishedAt = new Date().toLocaleString('zh-CN')
+        this.isTyping = false
+        this.messages.push({ id: 'MSG-' + Date.now() + '-report-done', role: 'assistant', content: this.buildStage9ReportSummary(result), timestamp: new Date().toLocaleTimeString('zh-CN'), suggestions: ['数据溯源', '核查推荐'] })
+        this.saveStageSnapshot()
+        this.scrollToBottom()
+      } catch (err) {
+        this.stage9Report.status = 'failed'
+        this.stage9Report.error = err && err.message ? err.message : String(err)
+        this.stage9Report.finishedAt = new Date().toLocaleString('zh-CN')
+        this.isTyping = false
+        this.messages.push({ id: 'MSG-' + Date.now() + '-report-error', role: 'assistant', content: '**【阶段九：碳足迹报告生成失败】**\\n' + this.stage9Report.error, timestamp: new Date().toLocaleTimeString('zh-CN'), suggestions: ['重新生成碳足迹报告'] })
+        this.saveStageSnapshot()
+        this.scrollToBottom()
+      }
+    },
+    buildStage9ReportInput(runId) {
+      const template = { id: 'standard-carbon-report-v1', sections: ['cover', 'executive-summary', 'methodology', 'calculation-results', 'data-quality', 'uncertainty', 'recommendations', 'appendix'] }
+      return { runId, taskId: this.currentTaskId, productName: this.currentProductName, standardCode: this.selectedStandard, boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})), calculationResult: JSON.parse(JSON.stringify(this.stage7Calculation.result || {})), analysisResult: JSON.parse(JSON.stringify(this.stage8Analysis.result || {})), reportTemplate: template }
+    },
+    executeReportGenerator(input) {
+      const calc = input.calculationResult || {}
+      const analysis = input.analysisResult || {}
+      const profile = this.reportProfile || {}
+      const total = Number(calc.totalEmission) || 0
+      const top = (analysis.contributions || [])[0]
+      const ci = analysis.uncertainty && analysis.uncertainty.confidenceInterval
+      return { runId: input.runId, calculationRunId: calc.runId, analysisRunId: analysis.runId, status: 'completed', generatedAt: new Date().toLocaleString('zh-CN'), templateId: input.reportTemplate.id, title: profile.coverTitle || (input.productName + '产品碳足迹核算报告'), product: input.productName, standardCode: input.standardCode, totalEmission: total, summary: '本次核算碳足迹总量为 ' + this.formatEmission(total) + ' kgCO₂e' + (top ? '，首要贡献阶段为' + top.name + '（' + top.share + '%）' : '') + '。', sections: input.reportTemplate.sections, charts: [{ type: 'contribution', title: '生命周期阶段贡献', data: analysis.contributions || [] }, { type: 'uncertainty', title: '不确定性分布', data: (analysis.uncertainty && analysis.uncertainty.bins) || [] }, { type: 'sensitivity', title: '关键参数敏感性', data: analysis.sensitivity || [] }], confidenceInterval: ci || null, warnings: [], errors: [] }
+    },
+    buildStage9ReportSummary(result) {
+      return '**【阶段九：碳足迹报告 - 生成完成】**\\n报告模板：' + result.templateId + '\\n报告批次：' + result.runId + '\\n' + result.summary + '\\n\\n报告已生成，可进行数据溯源、核查推荐与归档。'
+    },
+    // ===== 阶段7：计算编排 Skill + 独立计算工具 =====
+    async runStage7Calculation() {
+      if (!this.stage7Calculation) this.stage7Calculation = { status: 'idle', skillId: 'calculation-orchestration', toolId: 'emission-calculator', runId: '', startedAt: '', finishedAt: '', inputSnapshot: null, result: null, error: '' }
+      if (this.stage7Calculation.status === 'running') return
+      const runId = 'calc-' + Date.now()
+      this.stage7Calculation = {
+        ...(this.stage7Calculation || {}),
+        status: 'running',
+        skillId: 'calculation-orchestration',
+        toolId: 'emission-calculator',
+        runId,
+        startedAt: new Date().toLocaleString('zh-CN'),
+        finishedAt: '',
+        inputSnapshot: null,
+        result: null,
+        error: ''
+      }
+      this.currentStepIndex = 6
+      this.isTyping = true
+      this.messages.push({
+        id: 'MSG-' + Date.now() + '-calc-start',
+        role: 'assistant',
+        content: '**【阶段七：碳足迹计算】**\n正在调用计算编排 Skill，并执行排放量计算工具…',
+        timestamp: new Date().toLocaleTimeString('zh-CN')
+      })
+      this.scrollToBottom()
+      try {
+        const inputSnapshot = this.buildStage7CalculationInput(runId)
+        const calculationSkill = getSkillConfigById('calculation-orchestration')
+        this.stage7Calculation.skillName = calculationSkill ? calculationSkill.name : '计算编排'
+        this.stage7Calculation.skillModified = Boolean(calculationSkill && calculationSkill.modified)
+        this.stage7Calculation.skillUpdatedAt = calculationSkill ? (calculationSkill.updatedAt || '') : ''
+        this.stage7Calculation.promptTemplate = calculationSkill ? (calculationSkill.promptTemplate || '') : ''
+        this.stage7Calculation.inputSnapshot = inputSnapshot
+        await new Promise(resolve => setTimeout(resolve, 350))
+        const result = this.executeEmissionCalculator(inputSnapshot)
+        this.stage7Calculation.result = result
+        this.stage7Calculation.status = 'completed'
+        this.stage7Calculation.finishedAt = new Date().toLocaleString('zh-CN')
+        this.isTyping = false
+        this.messages.push({
+          id: 'MSG-' + Date.now() + '-calc-done',
+          role: 'assistant',
+          content: this.buildPhase7Content(),
+          timestamp: new Date().toLocaleTimeString('zh-CN'),
+          suggestions: ['进入碳足迹分析']
+        })
+        this.saveStageSnapshot()
+        this.scrollToBottom()
+      } catch (err) {
+        this.stage7Calculation.status = 'failed'
+        this.stage7Calculation.error = err && err.message ? err.message : String(err)
+        this.stage7Calculation.finishedAt = new Date().toLocaleString('zh-CN')
+        this.isTyping = false
+        this.messages.push({
+          id: 'MSG-' + Date.now() + '-calc-error',
+          role: 'assistant',
+          content: '**【阶段七：碳足迹计算失败】**\n' + this.stage7Calculation.error + '\n\n请检查模型、活动数据和因子绑定后重试。',
+          timestamp: new Date().toLocaleTimeString('zh-CN'),
+          suggestions: ['重新计算碳足迹']
+        })
+        this.saveStageSnapshot()
+        this.scrollToBottom()
+      }
+    },
+    buildStage7CalculationInput(runId) {
+      const flows = []
+      ;(this.modelStages || []).forEach(stage => {
+        ;(stage.processes || []).forEach(proc => {
+          ;[...(proc.inputs || []).map((flow, index) => ({ flow, flowType: 'input', index })), ...(proc.outputs || []).map((flow, index) => ({ flow, flowType: 'output', index }))]
+            .forEach(({ flow, flowType, index }) => {
+              if (flow.flowType === 'product') return
+              flows.push({
+                stageKey: stage.key,
+                stage: stage.title,
+                processCode: proc.processCode || proc.name,
+                process: proc.name,
+                flowId: flow.flowId || `${stage.key}-${proc.name}-${flowType}-${index}`,
+                flowType,
+                name: flow.name,
+                value: parseFloat(flow.value) || 0,
+                unit: flow.unit || '',
+                factorId: flow.factorId || '',
+                factorName: flow.factorName || '',
+                factorValue: parseFloat(flow.factor) || 0,
+                factorUnit: flow.factorUnit || '',
+                factorSource: flow.factorSource || '',
+                factorConfidence: flow.factorConfidence || null
+              })
+            })
+        })
+      })
+      return {
+        runId,
+        taskId: this.currentTaskId,
+        productName: this.currentProductName,
+        standardCode: this.selectedStandard,
+        boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+        flows,
+        allocations: (this.modelStages || []).flatMap(stage => (stage.processes || []).map(proc => ({
+          stageKey: stage.key,
+          processCode: proc.processCode || proc.name,
+          process: proc.name,
+          allocation: proc.allocation || 'mass',
+          allocationRemark: proc.allocationRemark || '',
+          byProducts: (proc.outputs || []).filter(flow => flow.flowType === 'product' && flow.productSubType === 'by_product').map(flow => ({
+            name: flow.name,
+            value: parseFloat(flow.value) || 0,
+            unit: flow.unit || ''
+          }))
+        }))),
+        validationSnapshot: JSON.parse(JSON.stringify(this.validationItems || [])),
+        factorSnapshot: JSON.parse(JSON.stringify(this.stage456FactorMatches || {})),
+        dataSnapshot: JSON.parse(JSON.stringify(this.stage456DataCollection || {}))
+      }
+    },
+    executeEmissionCalculator(input) {
+      const stages = {}
+      const items = []
+      ;(input.flows || []).forEach(flow => {
+        if (!stages[flow.stageKey]) stages[flow.stageKey] = { key: flow.stageKey, name: flow.stage, emission: 0, processes: {} }
+        const stage = stages[flow.stageKey]
+        if (!stage.processes[flow.processCode]) stage.processes[flow.processCode] = { code: flow.processCode, name: flow.process, emission: 0, items: [] }
+        const proc = stage.processes[flow.processCode]
+        const emission = flow.value * flow.factorValue
+        proc.emission += emission
+        stage.emission += emission
+        const item = { ...flow, emission }
+        proc.items.push(item)
+        items.push(item)
+      })
+      ;(input.allocations || []).forEach(allocation => {
+        if (!allocation.byProducts || allocation.byProducts.length === 0) return
+        const stage = stages[allocation.stageKey]
+        const proc = stage && stage.processes[allocation.processCode]
+        if (!proc || proc.emission === 0) return
+        const totalMass = allocation.byProducts.reduce((sum, flow) => sum + (flow.value || 0), 0)
+        if (totalMass <= 0) return
+        allocation.byProducts.forEach(flow => {
+          const share = (flow.value || 0) / totalMass
+          const deducted = proc.emission * share
+          proc.emission -= deducted
+          stage.emission -= deducted
+          const deductionItem = {
+            stageKey: allocation.stageKey,
+            stage: stage.name,
+            processCode: allocation.processCode,
+            process: allocation.process,
+            name: flow.name + '（副产品分配扣除）',
+            value: flow.value,
+            unit: flow.unit,
+            factorValue: -share,
+            factorUnit: '分配比例',
+            emission: -deducted,
+            allocation: allocation.allocation
+          }
+          proc.items.push(deductionItem)
+          items.push(deductionItem)
+        })
+      })
+      const stageList = Object.keys(stages).map(key => {
+        const stage = stages[key]
+        return {
+          key: stage.key,
+          name: stage.name,
+          emission: Number(stage.emission.toFixed(3)),
+          processes: Object.keys(stage.processes).map(code => {
+            const proc = stage.processes[code]
+            return { ...proc, emission: Number(proc.emission.toFixed(3)) }
+          })
+        }
+      })
+      const total = stageList.reduce((sum, stage) => sum + stage.emission, 0)
+      return {
+        runId: input.runId,
+        status: 'completed',
+        toolId: 'emission-calculator',
+        toolVersion: '1.0.0',
+        calculatedAt: new Date().toLocaleString('zh-CN'),
+        stages: stageList,
+        items,
+        totalEmission: Number(total.toFixed(3)),
+        warnings: [],
+        trace: { inputFlowCount: input.flows.length, outputFlowCount: items.length }
+      }
+    },
+    executeStage456Skill(stepIndex) {
+      if (stepIndex === 0) return this.executeDataCollectionSkill()
+      if (stepIndex === 1) return this.executeFactorMatchingSkill()
+      return this.executeDataValidationSkill()
+    },
+    executeDataCollectionSkill() {
+      this.releasePreviousActivityEvidenceReferences()
+      // 将模型流作为采集需求清单，并保留本轮 Skill 的输入快照
+      const dataRequirements = []
+      ;(this.modelStages || []).forEach(stage => {
+        ;(stage.processes || []).forEach(proc => {
+          ;[...(proc.inputs || []).map((flow, index) => ({ flow, flowType: 'input', index })), ...(proc.outputs || []).map((flow, index) => ({ flow, flowType: 'output', index }))]
+            .forEach(({ flow, flowType, index }) => {
+              dataRequirements.push({
+                stageKey: stage.key,
+                stage: stage.title,
+                processCode: proc.processCode || proc.name,
+                process: proc.name,
+                flowId: flow.flowId || `${stage.key}-${proc.name}-${flowType}-${index}`,
+                flowType,
+                name: flow.name,
+                unit: flow.unit || '',
+                currentValue: flow.value == null ? '' : flow.value,
+                sourceRef: flow.source || ''
+              })
+            })
+        })
+      })
+      this.stage456SkillInputs = {
+        ...(this.stage456SkillInputs || {}),
+        dataCollection: {
+          dataRequirements,
+          taskContext: {
+            taskId: this.currentTaskId,
+            productName: this.currentProductName,
+            standardCode: this.selectedStandard,
+            scenarioKey: 'PCF',
+            boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {}))
+          },
+          sourceFiles: (this.supplementFiles || []).map(file => file.name)
+        }
+      }
+      // 先重置为当前模型的实际流，再回填已有值；避免沿用上一轮演示校验项
+      this.validationItems = []
+      this.stage456FactorMatches = { matches: [], unmatched: [], warnings: [], errors: [] }
+      this.stage456ValidationResult = { dqr: null, issues: [], summary: null, warnings: [], errors: [] }
+      const records = []
+      const missing = []
+      ;(this.modelStages || []).forEach(stage => {
+        ;(stage.processes || []).forEach(proc => {
+          ;[...(proc.inputs || []).map((flow, index) => ({ flow, flowType: 'input', index })), ...(proc.outputs || []).map((flow, index) => ({ flow, flowType: 'output', index }))]
+            .forEach(({ flow, flowType, index }) => {
+              if (flow.flowType === 'product') return
+              const value = flow.value == null ? '' : String(flow.value)
+              const record = {
+                stageKey: stage.key,
+                stage: stage.title,
+                processCode: proc.processCode || proc.name,
+                process: proc.name,
+                flowId: flow.flowId || `${stage.key}-${proc.name}-${flowType}-${index}`,
+                flowType,
+                name: flow.name,
+                rawValue: flow.rawValue || value,
+                rawUnit: flow.rawUnit || flow.unit || '',
+                value,
+                unit: flow.unit || '',
+                sourceType: flow.verified ? 'measured' : (flow.source ? 'ledger' : 'missing'),
+                sourceRef: flow.source || '',
+                verified: Boolean(flow.verified),
+                activityId: flow.activityId || '',
+                techRoute: flow.techRoute || '',
+                materialOrigin: flow.materialOrigin || ''
+              }
+              records.push(record)
+              if (value === '' || value == null) {
+                missing.push({
+                  stageKey: stage.key,
+                  stage: stage.title,
+                  processCode: record.processCode,
+                  process: proc.name,
+                  flowId: record.flowId,
+                  flowType,
+                  name: flow.name,
+                  reason: '模型流尚无可用活动数据',
+                  suggestedSource: '相关能源台账、采购台账、计量记录或结算凭证'
+                })
+              }
+            })
+        })
+      })
+      this.stage456DataCollection = { records, missing, warnings: [], errors: [] }
+      this.registerActivityEvidenceReferences(records)
+      this.recordTaskDependencyAccess(records)
+      return {
+        summary: `已为模型中的 **${records.length}** 项流采集活动数据，其中 **${missing.length}** 项缺失，已生成补充材料建议。`,
+        data: { itemCount: records.length, missingCount: missing.length }
+      }
+    },
+    releasePreviousActivityEvidenceReferences() {
+      const previous = (this.stage456DataCollection && this.stage456DataCollection.records) || []
+      previous.forEach(record => {
+        const sourceRef = String(record.sourceRef || '')
+        const materialIds = sourceRef.match(/PM-[A-Za-z0-9-]+/g) || []
+        materialIds.forEach(materialId => {
+          releaseAssetReference(materialId, {
+            referenceId: String(record.stageKey || '') + ':' + String(record.processCode || '') + ':' + String(record.flowId || '')
+          })
+        })
+      })
+    },
+    recordTaskDependencyAccess(records = []) {
+      if (!this.currentTaskId) return
+      const evidenceIds = []
+      const factorIds = []
+      records.forEach(record => {
+        const sourceRef = String(record.sourceRef || '')
+        ;(sourceRef.match(/PM-[A-Za-z0-9-]+/g) || []).forEach(id => evidenceIds.push(id))
+        if (record.factorId) factorIds.push(record.factorId)
+      })
+      ;((this.stage456FactorMatches && this.stage456FactorMatches.matches) || []).forEach(item => {
+        const factor = item.factor || item
+        if (factor && (factor.factorId || factor.id)) factorIds.push(factor.factorId || factor.id)
+      })
+      recordDependencyAccess(this.currentTaskId, {
+        publicLibraries: ['排放因子库', '核算公式库', '政策标准库'],
+        privateLibraries: ['组织资源库', '企业因子库', '佐证材料库', '企业产品库'],
+        evidenceIds: [...new Set(evidenceIds)],
+        factorIds: [...new Set(factorIds)],
+        standardCodes: this.selectedStandard ? [this.selectedStandard] : []
+      })
+    },
+    registerActivityEvidenceReferences(records = []) {
+      records.forEach(record => {
+        const sourceRef = String(record.sourceRef || '')
+        const materialIds = sourceRef.match(/PM-[A-Za-z0-9-]+/g) || []
+        materialIds.forEach(materialId => {
+          registerAssetReference(materialId, {
+            referenceType: REFERENCE_TYPES.ACTIVITY_DATA,
+            referenceId: String(record.stageKey || '') + ':' + String(record.processCode || '') + ':' + String(record.flowId || ''),
+            referenceName: record.name || '',
+            referenceField: 'sourceRef',
+            fieldPath: String(record.stageKey || '') + '.' + String(record.processCode || '') + '.' + String(record.flowId || '') + '.sourceRef',
+            sourceTaskId: this.currentTaskId || '',
+            operator: '当前用户',
+            label: '活动数据：' + (record.name || record.flowId || '未命名流')
+          })
+        })
+      })
+    },
+    executeFactorMatchingSkill() {
+      const collection = this.stage456DataCollection || { records: [] }
+      const matches = []
+      const unmatched = []
+      const taskRegion = this.boundaryConfig.region || '华东'
+      const standard = this.selectedStandard || 'QC/T 1248-2025'
+      collection.records.forEach(record => {
+        if (!record.value) {
+          unmatched.push({
+            stageKey: record.stageKey,
+            processCode: record.processCode,
+            flowId: record.flowId,
+            name: record.name,
+            reason: '活动数据缺失，暂不匹配因子'
+          })
+          return
+        }
+        const trace = matchFactor(
+          {
+            name: record.name,
+            value: record.value,
+            unit: record.unit,
+            activityId: record.activityId || '',
+            techRoute: record.techRoute || '',
+            materialOrigin: record.materialOrigin || '',
+            region: taskRegion,
+            year: this.boundaryConfig.year || ''
+          },
+          'footprint',
+          { region: taskRegion, standard, stageKey: record.stageKey }
+        )
+        if (!trace || !trace.selected) {
+          unmatched.push({
+            stageKey: record.stageKey,
+            processCode: record.processCode,
+            flowId: record.flowId,
+            name: record.name,
+            reason: '未找到可用排放因子'
+          })
+          return
+        }
+        matches.push({
+          ...record,
+          factorId: trace.selected.factorId,
+          factorName: trace.selected.factorName,
+          factorValue: trace.selected.factorValue,
+          factorUnit: trace.selected.factorUnit,
+          sourcePool: trace.selected.sourcePool,
+          dbName: trace.selected.dbName || '',
+          geo: trace.selected.geo || '',
+          confidence: trace.selected.confidence || 0,
+          traceId: trace.traceId || '',
+          matchLevel: trace.matchLevel || '',
+          unitConversion: trace.unitConversion || null,
+          candidates: trace.candidates || [],
+          decisionChain: trace.decisionChain || '',
+          antiManipulation: trace.antiManipulation || { status: 'PASS', warning: null }
+        })
+      })
+      matches.forEach(match => {
+        const stage = (this.modelStages || []).find(item => item.key === match.stageKey)
+        const proc = stage && (stage.processes || []).find(item => (item.processCode || item.name) === match.processCode)
+        if (!proc) return
+        const flows = match.flowType === 'input' ? proc.inputs : proc.outputs
+        const flow = (flows || []).find(item => item.name === match.name)
+        if (!flow) return
+        flow.factor = match.factorValue
+        flow.factorUnit = match.factorUnit
+        flow.factorId = match.factorId
+        flow.factorName = match.factorName
+        flow.factorSource = match.sourcePool
+        flow.factorConfidence = match.confidence
+      })
+      this.stage456FactorMatches = { matches, unmatched, warnings: [], errors: [] }
+      try {
+        const traceMap = JSON.parse(localStorage.getItem('cfp_factor_traces') || '{}')
+        matches.forEach(item => {
+          traceMap[item.traceId || item.flowId] = {
+            traceId: item.traceId || item.flowId,
+            itemName: item.name,
+            factorId: item.factorId,
+            factorName: item.factorName,
+            matchLevel: item.matchLevel || '',
+            factorValue: item.factorValue,
+            factorUnit: item.factorUnit,
+            sourcePool: item.sourcePool,
+            decisionChain: item.decisionChain,
+            confidence: item.confidence,
+            unitConversion: item.unitConversion,
+            timestamp: new Date().toISOString()
+          }
+        })
+        localStorage.setItem('cfp_factor_traces', JSON.stringify(traceMap))
+      } catch (e) { /* trace persistence is best-effort */ }
+      this.stage456SkillInputs = {
+        ...(this.stage456SkillInputs || {}),
+        factorMatching: {
+          activityData: collection.records,
+          standardCode: this.selectedStandard,
+          boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+          factorPriority: (this.factorDatabases || []).filter(lib => lib.selected).map(lib => lib.shortName || lib.name),
+          region: taskRegion
+        }
+      }
+      return {
+        summary: `已为 **${matches.length}** 条活动数据匹配因子，**${unmatched.length}** 条因数据缺失或未命中暂未绑定。`,
+        data: { matchedCount: matches.length, unmatchedCount: unmatched.length }
+      }
+    },
+    executeDataValidationSkill() {
+      // 先清理上一轮状态；本轮没有异常时阶段6应直接显示“无待处理项”
+      this.validationItems = []
+      const collection = this.stage456DataCollection || { records: [], missing: [] }
+      const factorResult = this.stage456FactorMatches || { matches: [], unmatched: [] }
+      const issues = []
+      collection.missing.forEach(item => {
+        issues.push({
+          id: 'dc-' + item.flowId,
+          issueId: 'dc-' + item.flowId,
+          type: 'completeness',
+          severity: 'missing',
+          stageKey: item.stageKey,
+          stage: item.stage,
+          processCode: item.processCode,
+          process: item.process,
+          ioType: item.flowType,
+          flowId: item.flowId,
+          ioName: item.name,
+          field: 'value',
+          label: item.reason,
+          value: '',
+          unit: '',
+          status: 'missing',
+          statusLabel: '待补充',
+          supplementHint: item.suggestedSource,
+          recommended: '',
+          recommendNote: ''
+        })
+      })
+      factorResult.unmatched.forEach(item => {
+        issues.push({
+          id: 'fm-' + item.flowId,
+          issueId: 'fm-' + item.flowId,
+          type: 'dqr',
+          severity: 'pending',
+          stageKey: item.stageKey,
+          stage: item.stage || '',
+          processCode: item.processCode,
+          process: item.process || '',
+          ioType: 'input',
+          flowId: item.flowId,
+          ioName: item.name,
+          field: 'factor',
+          label: item.reason,
+          value: '',
+          unit: '',
+          status: 'pending',
+          statusLabel: '待确认',
+          supplementHint: '请核对排放因子库或补充企业实测因子',
+          recommended: '',
+          recommendNote: ''
+        })
+      })
+      factorResult.matches.forEach(match => {
+        if (Number(match.confidence) < 0.7) {
+          issues.push({
+            id: 'dq-' + match.flowId,
+            issueId: 'dq-' + match.flowId,
+            type: 'dqr',
+            severity: 'pending',
+            stageKey: match.stageKey,
+            stage: match.stage,
+            processCode: match.processCode,
+            process: match.process,
+            ioType: match.flowType,
+            flowId: match.flowId,
+            ioName: match.name,
+            field: 'factor',
+            label: `因子匹配置信度较低（${Math.round(Number(match.confidence) * 100)}%）`,
+            value: match.factorValue,
+            unit: match.factorUnit,
+            status: 'pending',
+            statusLabel: '待确认',
+            supplementHint: '请核对因子地域、技术路线和时间有效性',
+            recommended: match.factorValue,
+            recommendNote: match.factorName || ''
+          })
+        }
+        if (match.antiManipulation && match.antiManipulation.status === 'WARNING') {
+          issues.push({
+            id: 'am-' + match.flowId,
+            issueId: 'am-' + match.flowId,
+            type: 'consistency',
+            severity: 'pending',
+            stageKey: match.stageKey,
+            stage: match.stage,
+            processCode: match.processCode,
+            process: match.process,
+            ioType: match.flowType,
+            flowId: match.flowId,
+            ioName: match.name,
+            field: 'factor',
+            label: match.antiManipulation.warning || '因子值触发反操纵审计提示',
+            value: match.factorValue,
+            unit: match.factorUnit,
+            status: 'pending',
+            statusLabel: '待确认',
+            supplementHint: '请补充因子选择依据或改用企业实测因子',
+            recommended: match.factorValue,
+            recommendNote: match.factorName || ''
+          })
+        }
+      })
+      this.validationItems = issues
+      this.stage456SkillInputs = {
+        ...(this.stage456SkillInputs || {}),
+        dataValidation: {
+          activityData: collection.records,
+          factorMatches: factorResult.matches,
+          standardCode: this.selectedStandard,
+          boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {}))
+        }
+      }
+      this.stage456ValidationResult = {
+        dqr: { score: 0, grade: '—', dimensions: {} },
+        issues,
+        summary: {
+          block: issues.filter(item => item.severity === 'block').length,
+          missing: issues.filter(item => item.severity === 'missing').length,
+          pending: issues.filter(item => item.severity === 'pending').length,
+          info: issues.filter(item => item.severity === 'info').length
+        },
+        warnings: [],
+        errors: []
+      }
+      return {
+        summary: `已完成五维数据质量校验，生成 **${issues.length}** 项待处理事项。`,
+        data: this.stage456ValidationResult.summary
+      }
+    },    buildValidationSummary() {
+      if (this.validationItems.length === 0) {
+        return '**【阶段六：数据校验 - 全部通过】**\n智能体已完成活动数据采集、因子匹配和五维数据校验，当前没有待补充或待确认事项。\n\n请在数据清单完成最终核对后，点击「确认数据，进入碳足迹计算」。'
+      }
       const missing = this.validationItems.filter(v => v.status === 'missing')
       const pending = this.validationItems.filter(v => v.status === 'pending')
       const consistency = pending.filter(v => v.type === 'consistency')

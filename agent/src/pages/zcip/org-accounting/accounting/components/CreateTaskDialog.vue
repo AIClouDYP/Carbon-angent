@@ -228,7 +228,7 @@
 </template>
 
 <script>
-import { mockProducts } from '../mock/data'
+import { listEnterpriseProducts, listOrgResources } from '@/api/resources'
 import { loadCfpProducts } from '@/utils/productStore'
 
 export default {
@@ -270,26 +270,8 @@ export default {
         import: 'Excel批量导入',
         api: 'API对接导入'
       },
-      orgTreeOptions: [
-        {
-          id: 'org-root',
-          name: 'XX集团总部',
-          children: [
-            { id: 'org-park-1', name: '华南低碳产业园', children: [
-              { id: 'org-comp-1', name: 'XX电子科技有限公司' },
-              { id: 'org-comp-2', name: 'XX新能源科技有限公司' }
-            ]},
-            { id: 'org-park-2', name: '华东绿色制造基地', children: [
-              { id: 'org-line-1', name: 'XX纺织集团-一分厂' },
-              { id: 'org-line-2', name: 'XX纺织集团-二分厂' }
-            ]},
-            { id: 'org-park-3', name: '西部建材产业园', children: [
-              { id: 'org-comp-3', name: 'YY建材股份-总厂' }
-            ]}
-          ]
-        }
-      ],
-      allProducts: mockProducts,
+      orgTreeOptions: [],
+      allProducts: [],
       epProducts: [],
       epSOPs: [],
       epProcesses: []
@@ -339,17 +321,28 @@ export default {
       return names.join(' → ')
     }
   },
-  mounted() {
-    try {
-      const products = loadCfpProducts()
-      if (products.length) this.epProducts = products
-      const sops = localStorage.getItem('cfp_sops')
-      if (sops) this.epSOPs = JSON.parse(sops)
-      const processes = localStorage.getItem('cfp_processes')
-      if (processes) this.epProcesses = JSON.parse(processes)
-    } catch (e) { /* ignore */ }
+  async mounted() {
+    await this.loadRemoteOptions()
   },
   methods: {
+    async loadRemoteOptions() {
+      try {
+        const products = await listEnterpriseProducts()
+        const rows = products.data || []
+        this.allProducts = rows.map(function(item) { return { id: item.id, name: item.name, model: item.specs || item.name, category: item.category, weight: item.weight } })
+      } catch (e) {
+        this.allProducts = []
+        this.$message.error('企业产品加载失败：' + (e.message || '请检查后端服务'))
+      }
+      try {
+        const resources = await listOrgResources()
+        const rows = resources.data || []
+        const orgs = rows.filter(function(item) { return item.category === '组织区域' })
+        this.orgTreeOptions = orgs.map(function(item) { return { id: item.id, name: item.name, children: [] } })
+      } catch (e) {
+        this.orgTreeOptions = []
+      }
+    },
     searchProducts(query) {
       this.productSearchQuery = query
       this.productSearchLoading = true

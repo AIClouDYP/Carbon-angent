@@ -40,12 +40,12 @@ Skill 管理是智能体能力的配置入口，负责维护智能体流程中�
 
 | 编号 | 名称 | 说明 | 原型实现度 |
 | --- | --- | --- | --- |
-| S-01 | Skill 列表 | 展示默认 10 个 Skill 的名称、描述和模板状态 | 已实现 |
+| S-01 | Skill 列表 | 展示默认 11 个 Skill 的名称、描述和模板状态 | 已实现 |
 | S-02 | 条件筛选 | 知识库、模板状态、关键字联合过滤，支持分页 | 已实现 |
 | S-04 | Prompt 编辑 | 复制当前对象进编辑器；保存前校验变量不丢失 | 已实现 |
 | S-05 | Prompt 预览 | 使用示例数据替换部分变量并高亮 | 已实现 |
 | S-06 | 恢复默认 | 从 `DEFAULT_SKILLS` 还原 Prompt，只影响模板内容 | 已实现 |
-| S-07 | 详情抽屉 | 查看知识库、模板状态、输入变量和 Prompt；边界配置按场景编辑 | 已实现 |
+| S-07 | 详情抽屉 | 查看知识库、模板状态、输入变量和 Prompt；边界配置、模型材料解析、模型构建按场景编辑 | 已实现 |
 | S-08 | 配置持久化 | localStorage 保存用户修改；默认配置升级可增量合并 | 已实现 |
 | S-09 | 跨页消费 | 业务页按固定编排读取对应 Skill 的 Prompt | 已实现 |
 
@@ -57,12 +57,12 @@ Skill 管理是智能体能力的配置入口，负责维护智能体流程中�
 - **交互**：名称列显示图标和名称；描述列超长省略；模板状态展示默认/已修改。
 - **边界**：列表数据来自 `DEFAULT_SKILLS` 深拷贝，`mounted()` 后与本地缓存合并。
 - **数据**：Skill 配置对象；`id` 是稳定唯一键。
-- **验收**：默认 10 个 Skill 都可见；修改状态能如实显示。
+- **验收**：默认 11 个 Skill 都可见；修改状态能如实显示。
 
 ### S-07 详情抽屉
 
 - **位置**：表格「详情」列。
-- **交互**：信息头展示实色图标、名称、描述和关闭按钮；属性标签展示知识库和模板状态；普通 Skill 展示 Prompt 模板和输入变量，`promptScope=scenario` 的 Skill 展示按场景编辑的模板；边界配置只包含 PCF / PEF / ORG / BJ / PARK 五个核算场景。
+- **交互**：信息头展示实色图标、名称、描述和关闭按钮；属性标签展示知识库和模板状态；普通 Skill 展示 Prompt 模板和输入变量，`promptScope=scenario` 的 Skill 展示按场景编辑的模板。边界配置、模型材料解析、模型构建均包含 PCF / PEF / ORG / BJ / PARK 五个场景。
 - **边界**：抽屉关闭 Element 默认 header，避免双重标题；`detailSkill` 直接引用表格行，抽屉内不直接编辑。
 - **数据**：`detailVariables` 由 Prompt 实时提取。
 - **验收**：只有单一标题；关闭按钮、遮罩和 ESC 都可关闭；复制成功或失败均有提示。
@@ -87,6 +87,7 @@ Skill 管理是智能体能力的配置入口，负责维护智能体流程中�
   - `getSkillConfigById()` 优先返回本地缓存配置，找不到时返回默认配置；
   - 当前只把 Prompt 和状态写入 `parseMeta`，不执行 Prompt；
   - `boundary-config` 仅覆盖需要核算边界的场景（PCF / PEF / ORG / BJ / PARK），由 `policyStandardService.getBoundaryDefaults()` 消费；ZCF / GF / REPORT 不生成边界模板。
+  - `model-material-parsing` 与 `model-construction` 是阶段3的通用能力 Skill；场景只提供材料、层级、过程来源和输出约束。两者分别消费 `files` 与 `parsedMaterials`，SOP 复用不经过这两个 Skill。
 - **数据**：Skill id、`promptTemplate`。
 - **验收**：页面与业务页读取到同一份模板；历史缓存中残留的停用字段不参与流程判断。
 
@@ -113,7 +114,8 @@ Skill 管理是智能体能力的配置入口，负责维护智能体流程中�
 | --- | --- | --- |
 | `standard-parsing` | 标准解析 | 政策标准库 |
 | `boundary-config` | 边界配置 | 政策标准库 |
-| `process-modeling` | 工艺建模 | — |
+| `model-material-parsing` | 模型材料解析 | — |
+| `model-construction` | 模型构建 | — |
 | `data-collection` | 数据采集 | — |
 | `factor-annotation` | 因子标注 | 排放因子库 |
 | `factor-matching` | 因子匹配 | 排放因子库 |
@@ -131,5 +133,5 @@ Skill 管理是智能体能力的配置入口，负责维护智能体流程中�
 | 变量校验 | 只校验原变量丢失 | 增加未注册变量提示和变量来源登记 |
 | 预览安全 | 只转义变量值 | 先整体 HTML 转义文本，再插入高亮片段 |
 | 执行链路 | 业务页规则化模拟 | Prompt 与文件列表提交真实模型服务 |
-| 消费范围 | `standard-parsing` 供政策标准库模拟解析；`boundary-config` 供产品碳足迹阶段二预填 | 按阶段逐个接入运行时 |
+| 消费范围 | `standard-parsing` 供政策标准库模拟解析；`boundary-config` 供产品碳足迹阶段二预填；阶段3两个模型 Skill 已定义配置契约，运行时尚未调用 | 按阶段逐个接入运行时 |
 
