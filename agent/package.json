@@ -9,6 +9,7 @@
     "build": "vue-cli-service build",
     "lint": "vue-cli-service lint",
     "server": "npm --prefix server run dev",
+    "env:init": "npm --prefix server run env:init",
     "db:init": "npm --prefix server run db:init",
     "db:reset": "npm --prefix server run db:reset",
     "smoke": "npm --prefix server run smoke",

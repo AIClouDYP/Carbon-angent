@@ -23,13 +23,25 @@ function config() {
 }
 
 function enabled(cfg) {
+  return configStatus(cfg).enabled
+}
+
+/**
+ * 返回不含密钥值的配置检查结果，供启动提示和 /api/ai/status 使用。
+ */
+function configStatus(cfg) {
   const c = cfg || config()
-  return !!(c.baseUrl && c.apiKey && c.model) &&
-    c.baseUrl.indexOf('your-') < 0 &&
-    c.baseUrl.indexOf('example.com') < 0 &&
-    c.baseUrl.indexOf('/profile/keys') < 0 &&
-    c.apiKey.indexOf('replace-with') < 0 &&
-    c.model.indexOf('replace-with') < 0
+  const missing = []
+  if (!c.baseUrl || c.baseUrl.indexOf('your-') > -1 || c.baseUrl.indexOf('example.com') > -1 || c.baseUrl.indexOf('/profile/keys') > -1) {
+    missing.push('LLM_BASE_URL')
+  }
+  if (!c.apiKey || c.apiKey.indexOf('replace-with') > -1) {
+    missing.push('LLM_API_KEY')
+  }
+  if (!c.model || c.model.indexOf('replace-with') > -1) {
+    missing.push('LLM_MODEL')
+  }
+  return { enabled: missing.length === 0, missing: missing }
 }
 
 function buildRewritePrompt(body) {
@@ -135,4 +147,4 @@ async function chat(body, cfg) {
   return requestModel(buildChatMessages(body), cfg || config(), 0.4)
 }
 
-module.exports = { config, enabled, rewrite, chat }
+module.exports = { config, enabled, configStatus, rewrite, chat }

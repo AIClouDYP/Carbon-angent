@@ -42,11 +42,16 @@ agent/
 ```bash
 cd agent
 npm install            # 前端依赖（已装过可跳过）
+npm run env:init       # 从共享模板生成本地 server/.env，不覆盖已有文件
 npm run server         # 启动后端 → http://127.0.0.1:3001
 ```
 
 仓库已包含 `server/data/app.db`，克隆后可直接启动查看同一份演示数据。
 如需初始化一份全新的本地库，再执行 `npm run db:init`。
+
+首次启动前，在 `server/.env` 中填写团队通过安全渠道提供的 `LLM_API_KEY`。
+`.env.example` 会随仓库同步非敏感的模型地址、模型名和请求路径；
+真实的 `.env` 只保存在本机，不会进入 Git。
 
 另开一个终端：
 
@@ -62,6 +67,7 @@ npm run serve          # 前端 → http://localhost:8080（/api 自动转发到
 
 | 命令（在 `agent/` 下执行） | 作用 |
 |---|---|
+| `npm run env:init` | 从 `.env.example` 生成本地 `.env`；已存在时不会覆盖 |
 | `npm run db:init` | 确保库结构存在；空库时灌入种子，已有数据且版本一致时跳过 |
 | `npm run db:reset` | 删库重建（数据被改乱了就用它） |
 | `npm run server` | 启动后端（`npm --prefix server run dev`） |

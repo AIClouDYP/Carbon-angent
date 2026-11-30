@@ -7,6 +7,7 @@
  */
 const express = require('express')
 const { ok, fail } = require('../db')
+const llm = require('../llm')
 
 const MODE_TEXT = { polish: '润色', expand: '扩写', condense: '精简', rewrite: '重写' }
 const TONE_TEXT = {
@@ -14,31 +15,6 @@ const TONE_TEXT = {
   rigorous: '严谨技术口径',
   plain: '简洁直述口径',
   briefing: '面向管理层的汇报口径'
-}
-
-function config() {
-  return {
-    baseUrl: String(process.env.LLM_BASE_URL || '').replace(/\/+$/, ''),
-    path: String(process.env.LLM_CHAT_PATH || '/chat/completions'),
-    apiKey: String(process.env.LLM_API_KEY || ''),
-    model: String(process.env.LLM_MODEL || ''),
-    authHeader: String(process.env.LLM_AUTH_HEADER || 'Authorization'),
-    authPrefix: String(process.env.LLM_AUTH_PREFIX === undefined ? 'Bearer ' : process.env.LLM_AUTH_PREFIX),
-    responsePath: String(process.env.LLM_RESPONSE_PATH || 'choices.0.message.content'),
-    timeout: Math.max(5000, Number(process.env.LLM_TIMEOUT_MS || 60000))
-  }
-}
-
-function enabled(cfg) {
-  const placeholder = !cfg.baseUrl ||
-    cfg.baseUrl.indexOf('your-') > -1 ||
-    cfg.baseUrl.indexOf('example.com') > -1 ||
-    cfg.baseUrl.indexOf('/profile/keys') > -1 ||
-    !cfg.apiKey ||
-    cfg.apiKey.indexOf('replace-with') > -1 ||
-    !cfg.model ||
-    cfg.model.indexOf('replace-with') > -1
-  return !placeholder
 }
 
 function buildPrompt(body) {
@@ -160,9 +136,11 @@ module.exports = function createAiRouter() {
   const router = express.Router()
 
   router.get('/status', (req, res) => {
-    const cfg = config()
+    const cfg = llm.config()
+    const status = llm.configStatus(cfg)
     res.json(ok({
-      enabled: enabled(cfg),
+      enabled: status.enabled,
+      missing: status.missing,
       model: cfg.model || '',
       baseUrl: cfg.baseUrl || '',
       chatPath: cfg.path,
@@ -176,9 +154,10 @@ module.exports = function createAiRouter() {
     const body = req.body || {}
     const source = String(body.source || '').trim()
     if (!source) return res.status(400).json(fail('source 必填', 400))
-    const cfg = config()
-    if (!enabled(cfg)) {
-      return res.status(503).json(fail('大模型未配置：请设置 LLM_BASE_URL、LLM_API_KEY、LLM_MODEL', 503))
+    const cfg = llm.config()
+    const status = llm.configStatus(cfg)
+    if (!status.enabled) {
+      return res.status(503).json(fail('大模型未配置，缺少或待填写：' + status.missing.join('、'), 503))
     }
     try {
       const result = await callRewriteModel(body, cfg)
@@ -192,9 +171,10 @@ module.exports = function createAiRouter() {
     const body = req.body || {}
     const content = String(body.content || '').trim()
     if (!content) return res.status(400).json(fail('content 必填', 400))
-    const cfg = config()
-    if (!enabled(cfg)) {
-      return res.status(503).json(fail('大模型未配置：请设置 LLM_BASE_URL、LLM_API_KEY、LLM_MODEL', 503))
+    const cfg = llm.config()
+    const status = llm.configStatus(cfg)
+    if (!status.enabled) {
+      return res.status(503).json(fail('大模型未配置，缺少或待填写：' + status.missing.join('、'), 503))
     }
     try {
       const result = await callChatModel(body, cfg)

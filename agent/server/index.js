@@ -13,9 +13,11 @@
 require('./loadEnv')()
 const express = require('express')
 const { openDb, DB_FILE } = require('./db')
+const llm = require('./llm')
 
 const PORT = Number(process.env.PORT || 3001)
 const HOST = process.env.HOST || '127.0.0.1'
+const aiStatus = llm.configStatus()
 
 const db = openDb()
 const app = express()
@@ -63,6 +65,10 @@ const server = app.listen(PORT, HOST, () => {
   console.log('[server] 本地后端已启动: http://' + HOST + ':' + PORT)
   console.log('[server] 数据库文件: ' + DB_FILE)
   console.log('[server] 健康检查:   http://' + HOST + ':' + PORT + '/api/health')
+  if (!aiStatus.enabled) {
+    console.warn('[server] 大模型功能未启用，缺少或待填写：' + aiStatus.missing.join('、'))
+    console.warn('[server] 请先执行 npm run env:init，再在 server/.env 中填写 LLM_API_KEY')
+  }
 })
 
 function shutdown() {
