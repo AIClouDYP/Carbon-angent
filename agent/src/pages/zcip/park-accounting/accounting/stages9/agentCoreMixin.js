@@ -59,7 +59,7 @@ import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importS
       conversationHistory: [],
       currentConversationId: null,
       currentStepIndex: 0,
-      selectedStandard: '零碳园区碳排放核算方法（试行）',
+      selectedStandard: '发改环资〔2025〕910号',
       standardPickerOpen: false,   // 标准切换列表展开态
       selectedUnit: 'declaration',
       boundarySubStep: 0, // 阶段二内5个子步骤: 0-4
@@ -1032,7 +1032,7 @@ import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importS
       return {
         parkName: basic.name || '—',
         area: basic.area || '—',
-        standard: this.selectedStandard || '零碳园区碳排放核算方法（试行）',
+        standard: this.selectedStandard || '发改环资〔2025〕910号',
         period: (range[0] || '—') + ' ~ ' + (range[1] || '—'),
         total: calc.total,
         totalWan: calc.totalWan,
@@ -4219,7 +4219,7 @@ import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importS
     },
     // 园区碳核算画像：统一按「零碳园区碳排放核算方法（试行）」园区口径
     applyDefaultTaskProfile() {
-      this.selectedStandard = '零碳园区碳排放核算方法（试行）'
+      this.selectedStandard = '发改环资〔2025〕910号'
       this.boundaryConfig.unitType = 'park'
       this.boundaryConfig.unitDetail = '园区整体（年度周期核算）'
       this.modelStages = this.createInitialModelStages()

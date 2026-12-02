@@ -1,0 +1,2072 @@
+{
+  "code": "发改环资〔2025〕910号",
+  "name": "关于开展零碳园区建设的通知及配套附件",
+  "type": "政策文件",
+  "issuer": "国家发展改革委、工业和信息化部、国家能源局",
+  "year": "2025",
+  "yearNum": 2025,
+  "version": "V1",
+  "scenarios": [
+    "PARK"
+  ],
+  "scope": "适用于国家级零碳园区的申报、建设、评估验收，以及园区碳排放核算和建设指标评价。",
+  "scopeExcluded": "本材料不等同于省级零碳园区地方政策；省级建设按地方主管部门要求执行。",
+  "status": "现行",
+  "parseStatus": "pending",
+  "desc": "国家发展改革委等三部门关于零碳园区建设的通知及4个附件。明确8项重点任务、建设基本条件、申报书大纲、1项核心+5项引导指标体系，以及园区能源活动和工业过程碳排放核算方法。",
+  "sourceFile": "关于开展零碳园区建设的通知.pdf",
+  "sourcePath": "99输出材料/10政策标准库/标准文件/关于开展零碳园区建设的通知.pdf",
+  "structured": {
+    "kind": "policy",
+    "scenarioKind": "PARK",
+    "parseMeta": {
+      "source": "standard-parsing-ai-assisted",
+      "skillId": "standard-parsing",
+      "skillName": "标准解析",
+      "fileName": "关于开展零碳园区建设的通知.pdf",
+      "sourceFiles": [
+        {
+          "name": "关于开展零碳园区建设的通知.pdf",
+          "role": "main",
+          "size": 0
+        },
+        {
+          "name": "零碳园区附件1.零碳园区建设基本条件.pdf",
+          "role": "attachment",
+          "size": 0
+        },
+        {
+          "name": "零碳园区附件2.国家级零碳园区申报书大纲.pdf",
+          "role": "attachment",
+          "size": 0
+        },
+        {
+          "name": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf",
+          "role": "attachment",
+          "size": 0
+        },
+        {
+          "name": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+          "role": "attachment",
+          "size": 0
+        }
+      ],
+      "parsedAt": "2026-12-01T00:00:00.000Z",
+      "extraction": "主文件为扫描PDF，采用页面OCR；附件1~4为PDF原生文本。",
+      "editionNote": "通知成文日期2025-06-30，发布时间2025-07-08；附件3、4为试行版。"
+    },
+    "applyConditions": [
+      "国家级零碳园区建设主体为省级及以上开发区；省级开发区原则上应列入最新版《中国开发区审核公告目录》。",
+      "可视情拓展至近年来新建设的、由省级及以上人民政府或主管部门批复的新兴产业园区或高新技术园区。",
+      "建设范围可为园区整体，也可为“园中园”。",
+      "以“园中园”形式申报的，需有明确的四至边界，建设和管理由所在园区管理机构或所在地人民政府负责。",
+      "在能耗和碳排放统计、核算、计量、监测等方面具备一定基础。",
+      "3年内未发生重大安全、环境事故，或其他社会不良影响事件。"
+    ],
+    "indicators": [
+      {
+        "category": "核心指标",
+        "indicator": "1 单位能耗碳排放",
+        "name": "单位能耗碳排放",
+        "code": "1",
+        "basicRequirement": "",
+        "targetRequirement": "≤0.2 吨/吨标准煤（年综合能源消费量20~100万吨标准煤的园区）；≤0.3 吨/吨标准煤（年综合能源消费量≥100万吨标准煤的园区）",
+        "statCaliber": "园区每消费一吨标准煤产生的二氧化碳排放量；按园区年综合能源消费量规模适用相应门槛；仅核算二氧化碳。",
+        "weight": "",
+        "starRule": "核心指标",
+        "required": "附件3 指标类型说明；附件3 部分指标解释2",
+        "unit": "",
+        "clauseRef": "附件3",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+      },
+      {
+        "category": "引导指标",
+        "indicator": "2 清洁能源消费占比",
+        "name": "清洁能源消费占比",
+        "code": "2",
+        "basicRequirement": "",
+        "targetRequirement": "≥90%",
+        "statCaliber": "园区清洁能源消费量占能源消费总量的比例。",
+        "weight": "",
+        "starRule": "引导指标",
+        "required": "附件3 指标体系",
+        "unit": "",
+        "clauseRef": "附件3",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+      },
+      {
+        "category": "引导指标",
+        "indicator": "3 园区企业产出产品单位能耗",
+        "name": "园区企业产出产品单位能耗",
+        "code": "3",
+        "basicRequirement": "",
+        "targetRequirement": "达到或优于二级能耗限额标准",
+        "statCaliber": "园区企业产出产品单位能耗达到或优于适用的二级能耗限额标准。",
+        "weight": "",
+        "starRule": "引导指标",
+        "required": "附件3 指标体系",
+        "unit": "",
+        "clauseRef": "附件3",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+      },
+      {
+        "category": "引导指标",
+        "indicator": "4 工业固体废弃物综合利用率",
+        "name": "工业固体废弃物综合利用率",
+        "code": "4",
+        "basicRequirement": "",
+        "targetRequirement": "≥80%",
+        "statCaliber": "园区工业固体废弃物综合利用量占产生量的比例。",
+        "weight": "",
+        "starRule": "引导指标",
+        "required": "附件3 指标体系",
+        "unit": "",
+        "clauseRef": "附件3",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+      },
+      {
+        "category": "引导指标",
+        "indicator": "5 余热/余冷/余压综合利用率",
+        "name": "余热/余冷/余压综合利用率",
+        "code": "5",
+        "basicRequirement": "",
+        "targetRequirement": "≥50%",
+        "statCaliber": "生产过程中热能、冷能和压力能回收利用程度，为三类能源综合利用率的加权平均值。",
+        "weight": "",
+        "starRule": "引导指标",
+        "required": "附件3 指标体系；附件3 部分指标解释",
+        "unit": "",
+        "clauseRef": "附件3",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+      },
+      {
+        "category": "引导指标",
+        "indicator": "6 工业用水重复利用率",
+        "name": "工业用水重复利用率",
+        "code": "6",
+        "basicRequirement": "",
+        "targetRequirement": "≥80%",
+        "statCaliber": "园区工业用水重复利用量占工业用水量的比例。",
+        "weight": "",
+        "starRule": "引导指标",
+        "required": "附件3 指标体系",
+        "unit": "",
+        "clauseRef": "附件3",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+      }
+    ],
+    "materialRequirements": [
+      "零碳园区建设方案（按附件2申报书大纲编制）",
+      "园区申报边界、建设主体、区位条件、规划布局、经济产业发展水平等基本情况材料",
+      "园区主导产业、重点企业发展、重点项目及投资规模等产业发展材料",
+      "园区近三年分能源品种能源供应与消费情况材料",
+      "按附件4测算的近三年园区碳排放量、单位能耗碳排放和碳排放结构材料",
+      "园区能源消费与碳排放趋势、目标可达性及综合供能方案分析材料",
+      "以2025年为基准年的建设目标、路线图、时间表和阶段重点材料",
+      "8项重点任务实施方案及重点项目表",
+      "成本投入、预期经济收益、投资回收期和内部收益率等经济性分析材料",
+      "组织方式、政策支持、能力建设等保障措施材料",
+      "建设期满自评估及验收申请材料"
+    ],
+    "mappings": [
+      {
+        "indicator": "单位能耗碳排放",
+        "dataSource": "园区综合能源消费量、园区碳排放量",
+        "factorCategory": "能源品种排放因子",
+        "formula": "单位能耗碳排放 = E园区 ÷ 园区综合能源消费量",
+        "clauseRef": "附件3；附件4"
+      },
+      {
+        "indicator": "清洁能源消费占比",
+        "dataSource": "清洁能源消费量、综合能源消费量",
+        "factorCategory": "能源折标系数",
+        "formula": "清洁能源消费量 ÷ 综合能源消费量 × 100%",
+        "clauseRef": "附件3"
+      },
+      {
+        "indicator": "园区企业产出产品单位能耗",
+        "dataSource": "产品产量、产品生产综合能耗",
+        "factorCategory": "产品能耗限额标准",
+        "formula": "按产品能耗限额标准核算并对标",
+        "clauseRef": "附件3"
+      },
+      {
+        "indicator": "工业固体废弃物综合利用率",
+        "dataSource": "工业固废产生量、综合利用量",
+        "factorCategory": "固废统计",
+        "formula": "综合利用量 ÷ 产生量 × 100%",
+        "clauseRef": "附件3"
+      },
+      {
+        "indicator": "余热/余冷/余压综合利用率",
+        "dataSource": "三类余能可回收量及实际回收利用量",
+        "factorCategory": "余能统计",
+        "formula": "三类综合利用率加权平均",
+        "clauseRef": "附件3"
+      },
+      {
+        "indicator": "工业用水重复利用率",
+        "dataSource": "工业用水重复利用量、工业用水量",
+        "factorCategory": "水统计",
+        "formula": "重复利用量 ÷ 工业用水量 × 100%",
+        "clauseRef": "附件3"
+      }
+    ],
+    "dimensions": [
+      {
+        "key": "policy",
+        "name": "政策法规与建设基本要求",
+        "label": "政策法规与建设基本要求",
+        "desc": "国家政策/指导思想/建设原则/适用范围/建设目标",
+        "type": "list",
+        "points": [
+          {
+            "text": "零碳园区建设旨在支持有条件的地区率先建成一批零碳园区，逐步完善规划设计、技术装备、商业模式和管理规范，有计划、分步骤推进各类园区低碳化零碳化改造，助力园区和企业减碳增效。",
+            "clauseRefs": [
+              "通知 引言"
+            ],
+            "verified": false
+          },
+          {
+            "text": "国家级零碳园区建设主体为省级及以上开发区；省级开发区原则上应列入最新版《中国开发区审核公告目录》。",
+            "clauseRefs": [
+              "附件1 一"
+            ],
+            "verified": false
+          },
+          {
+            "text": "可视情拓展至近年来新建设的、由省级及以上人民政府或主管部门批复的新兴产业园区或高新技术园区。",
+            "clauseRefs": [
+              "附件1 一"
+            ],
+            "verified": false
+          },
+          {
+            "text": "建设范围可为园区整体，也可为“园中园”；“园中园”需有明确四至边界，建设和管理由所在园区管理机构或所在地人民政府负责。",
+            "clauseRefs": [
+              "附件1 二"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区在能耗和碳排放统计、核算、计量、监测等方面应具备一定基础。",
+            "clauseRefs": [
+              "附件1 三"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区3年内未发生重大安全、环境事故或其他社会不良影响事件。",
+            "clauseRefs": [
+              "附件1 四"
+            ],
+            "verified": false
+          },
+          {
+            "text": "以2025年为基准年确定零碳园区建设期，围绕建设指标体系提出建设目标，明确路线图、时间表及不同阶段建设重点。",
+            "clauseRefs": [
+              "附件2 三、建设目标"
+            ],
+            "verified": false
+          },
+          {
+            "text": "建设期满后由省级发展改革委组织自评估；符合要求的，由国家发展改革委组织有关部门和单位开展评估验收，通过后正式成为国家级零碳园区。",
+            "clauseRefs": [
+              "通知 三、组织实施（四）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "核心指标为零碳园区建设必须达到的目标，是验收评估首要条件；达不到核心指标原则上不得申请验收。",
+            "clauseRefs": [
+              "附件3 指标类型说明"
+            ],
+            "verified": false
+          },
+          {
+            "text": "引导指标在建设过程中发挥路径引导作用，并作为验收参考；客观条件不具备的园区可在申报材料中说明原因，相关指标不纳入验收要求。",
+            "clauseRefs": [
+              "附件3 指标类型说明"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "condition",
+        "name": "园区建设条件与边界要求",
+        "label": "园区建设条件与边界要求",
+        "desc": "建设主体/园区范围/园中园/四至边界/产业能源基础",
+        "type": "list",
+        "points": [
+          {
+            "text": "申报书应简述园区申报边界、建设主体、区位条件、规划布局、经济产业发展水平等基本情况。",
+            "clauseRefs": [
+              "附件2 一（一）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "申报书应简述园区主导产业、重点企业发展状况、已引入或规划中的重点项目及投资规模；新建园区简述规划引入产业和招商引资情况。",
+            "clauseRefs": [
+              "附件2 一（二）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区应简述近三年分能源品种的能源供应与消费情况；供应区分外购与自供，消费区分燃料、加工转换和原料用途。",
+            "clauseRefs": [
+              "附件2 一（三）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "新建园区可不提供能源供应及消费现状，也可不提供历史碳排放情况。",
+            "clauseRefs": [
+              "附件2 一（三）",
+              "附件2 一（四）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区碳排放核算边界为一个自然年内园区内能源活动和工业生产过程产生的直接或间接碳排放之和。",
+            "clauseRefs": [
+              "附件4 一、总体方法"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区如有用于国际航空航海的燃料燃烧碳排放，暂不从总量中扣减，但须单独列出。",
+            "clauseRefs": [
+              "附件4 二（一）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区用电应优先通过绿色电力直接供应满足，原则上直接供应比例不低于50%。",
+            "clauseRefs": [
+              "附件4 二（二）3①"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "accounting",
+        "name": "碳排放核算与评价指标",
+        "label": "碳排放核算与评价指标",
+        "desc": "核算边界/核算方法/单位能耗碳排放/核心指标/引导指标",
+        "type": "list",
+        "points": [
+          {
+            "text": "本办法所称碳排放指二氧化碳排放，不包括其他温室气体。",
+            "clauseRefs": [
+              "附件4 一、总体方法",
+              "附件3 部分指标解释2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区碳排放 E园区 = E能源活动 + E工业过程，单位为万吨。",
+            "clauseRefs": [
+              "附件4 一、总体方法"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区能源活动碳排放包括化石能源用作燃料产生的碳排放、能源加工转化过程碳排放，以及园区电力与热力净受入蕴含的间接碳排放。",
+            "clauseRefs": [
+              "附件4 二（一）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "能源活动碳排放 E能源活动 = E用作燃料 + E加工转换 + E间接排放。",
+            "clauseRefs": [
+              "附件4 二（二）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "化石能源用作燃料碳排放 E用作燃料 = Σ(能源消费量ij × 排放因子ij)，适用于终端消费、火力发电、供热等能源活动类型。",
+            "clauseRefs": [
+              "附件4 二（二）1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "能源加工转换过程碳排放 E加工转换 = Σ(能源投入量ij × 排放因子ij) − Σ(能源产出量i’j × 排放因子i’j)，碳氧化率取100%。",
+            "clauseRefs": [
+              "附件4 二（二）2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "电力与热力净受入间接排放 E间接排放 = E电 + E热。",
+            "clauseRefs": [
+              "附件4 二（二）3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "电力净受入间接排放 E电 = Σ(El受入i × Efi) − Σ(El送出i × Efi)。",
+            "clauseRefs": [
+              "附件4 二（二）3①"
+            ],
+            "verified": false
+          },
+          {
+            "text": "非化石能源电力直接供应和绿证绿电交易获取的可再生能源电力，其排放因子计为0；除此之外的电力排放因子按全国化石能源电力排放因子0.8325 kgCO₂/kWh计算。",
+            "clauseRefs": [
+              "附件4 二（二）3①"
+            ],
+            "verified": false
+          },
+          {
+            "text": "热力净受入间接排放 E热 = Σ(H受入i × Hfi) − Σ(H送出i × Hfi)。",
+            "clauseRefs": [
+              "附件4 二（二）3②"
+            ],
+            "verified": false
+          },
+          {
+            "text": "化石能源热力排放因子可采用实测值或缺省值0.11 tCO₂/GJ；非化石能源热力排放因子计为0。",
+            "clauseRefs": [
+              "附件4 二（二）3②"
+            ],
+            "verified": false
+          },
+          {
+            "text": "工业生产过程碳排放 E工业过程 = Σ(产品产量i × 排放因子i)，产品产量为报告期内生产且符合质量要求的实物量，包括商品量和自用量。",
+            "clauseRefs": [
+              "附件4 三（二）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "工业生产过程核算范围包括但不限于水泥熟料、石灰、合成氨（无水氨）、甲醇、原铝（电解铝）、粗钢、铁合金、工业硅、碳化钙（电石）等产品；园区内产量较大且碳排放影响较大的其他工业产品也应核算。",
+            "clauseRefs": [
+              "附件4 三（一）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位能耗碳排放核心指标：年综合能源消费量20~100万吨标准煤的园区不高于0.2吨/吨标准煤；年综合能源消费量≥100万吨标准煤的园区不高于0.3吨/吨标准煤。",
+            "clauseRefs": [
+              "附件3 指标体系"
+            ],
+            "verified": false
+          },
+          {
+            "text": "引导指标包括清洁能源消费占比≥90%、园区企业产出产品单位能耗达到或优于二级能耗限额标准、工业固体废弃物综合利用率≥80%、余热/余冷/余压综合利用率≥50%、工业用水重复利用率≥80%。",
+            "clauseRefs": [
+              "附件3 指标体系"
+            ],
+            "verified": false
+          },
+          {
+            "text": "年综合能源消费量指园区范围内每年度实际消费各类能源总和（tce），电力消费能耗按等价值计算。",
+            "clauseRefs": [
+              "附件3 部分指标解释1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位能耗碳排放指园区范围内每消费一吨标准煤产生的二氧化碳排放量。",
+            "clauseRefs": [
+              "附件3 部分指标解释2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "余热/余冷/余压综合利用率是三类能源综合利用率的加权平均值。",
+            "clauseRefs": [
+              "附件3 部分指标解释"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "energy",
+        "name": "园区能源结构转型",
+        "label": "园区能源结构转型",
+        "desc": "可再生能源/绿电直连/绿电交易/储能/清洁供热/多能互补",
+        "type": "list",
+        "points": [
+          {
+            "text": "加强园区及周边可再生能源开发利用，支持园区与周边非化石能源发电资源匹配对接。",
+            "clauseRefs": [
+              "通知 一（一）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "科学配置储能等调节性资源，因地制宜发展绿电直连、新能源就近接入增量配电网等绿色电力直接供应模式。",
+            "clauseRefs": [
+              "通知 一（一）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "鼓励参与绿证绿电交易，探索氢电耦合开发利用模式。",
+            "clauseRefs": [
+              "通知 一（一）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "推动园区积极利用生物质能、核能、光热、地热、工业余热等热能资源，实现供热系统清洁低碳化。",
+            "clauseRefs": [
+              "通知 一（一）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "探索氢能、生物质等替代化石燃料和原料。",
+            "clauseRefs": [
+              "通知 一（一）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区用电应优先通过绿色电力直接供应满足，原则上直接供应比例不低于50%。",
+            "clauseRefs": [
+              "附件4 二（二）3①"
+            ],
+            "verified": false
+          },
+          {
+            "text": "非化石能源电力直接供应及绿证绿电交易可再生能源电力排放因子计为0。",
+            "clauseRefs": [
+              "附件4 二（二）3①"
+            ],
+            "verified": false
+          },
+          {
+            "text": "引导指标要求清洁能源消费占比不低于90%。",
+            "clauseRefs": [
+              "附件3 指标体系"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "efficiency",
+        "name": "园区节能降碳",
+        "label": "园区节能降碳",
+        "desc": "能源管理/能效诊断/重点用能设备/节能改造/设备更新",
+        "type": "list",
+        "points": [
+          {
+            "text": "推动园区建立用能和碳排放管理制度，深入推进企业能效碳效诊断评估。",
+            "clauseRefs": [
+              "通知 一（二）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "加强重点用能设备节能监察和日常监管，淘汰落后产能、落后工艺、落后产品设备。",
+            "clauseRefs": [
+              "通知 一（二）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "支持企业对标标杆水平和先进水平，实施节能降碳改造和用能设备更新。",
+            "clauseRefs": [
+              "通知 一（二）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "鼓励企业建设极致能效工厂、零碳工厂。",
+            "clauseRefs": [
+              "通知 一（二）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区企业产出产品单位能耗引导指标要求达到或优于二级能耗限额标准。",
+            "clauseRefs": [
+              "附件3 指标体系"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "industry",
+        "name": "园区产业结构优化",
+        "label": "园区产业结构优化",
+        "desc": "产业结构调整/低碳产业布局/高载能优化/绿色制造",
+        "type": "list",
+        "points": [
+          {
+            "text": "鼓励园区加快自身产业结构优化调整，布局发展低能耗、低污染、高附加值的新兴产业。",
+            "clauseRefs": [
+              "通知 一（三）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "园区可探索以碳路径推动产业结构优化。",
+            "clauseRefs": [
+              "通知 一（三）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "申报书应说明主导产业、重点企业发展状况、重点项目及投资规模，新建园区说明规划引入产业和招商引资情况。",
+            "clauseRefs": [
+              "附件2 一（二）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "建设目标应结合园区产业发展、重点企业产能变化和重点项目布局，分析能源消费和碳排放趋势。",
+            "clauseRefs": [
+              "附件2 二（一）"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "circular",
+        "name": "资源节约与循环利用",
+        "label": "资源节约与循环利用",
+        "desc": "土地集约/固废利用/余热余压/水循环/废弃物资源化",
+        "type": "list",
+        "points": [
+          {
+            "text": "统筹规划园区及企业空间布局，提高土地资源集约利用水平。",
+            "clauseRefs": [
+              "通知 一（四）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "促进能量梯级利用、水资源循环利用。",
+            "clauseRefs": [
+              "通知 一（四）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "健全园区废弃物循环利用网络，推进工业固体废弃物、余压余热余冷、废气废液废渣资源化利用。",
+            "clauseRefs": [
+              "通知 一（四）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "工业固体废弃物综合利用率引导指标要求不低于80%。",
+            "clauseRefs": [
+              "附件3 指标体系"
+            ],
+            "verified": false
+          },
+          {
+            "text": "余热/余冷/余压综合利用率引导指标要求不低于50%。",
+            "clauseRefs": [
+              "附件3 指标体系"
+            ],
+            "verified": false
+          },
+          {
+            "text": "工业用水重复利用率引导指标要求不低于80%。",
+            "clauseRefs": [
+              "附件3 指标体系"
+            ],
+            "verified": false
+          },
+          {
+            "text": "余热/余冷/余压综合利用率是三类能源综合利用率的加权平均值。",
+            "clauseRefs": [
+              "附件3 部分指标解释"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "infrastructure",
+        "name": "基础设施与低碳技术应用",
+        "label": "基础设施与低碳技术应用",
+        "desc": "电力热力燃气氢能/绿色建筑/绿色交通/低碳零碳负碳技术",
+        "type": "list",
+        "points": [
+          {
+            "text": "优化园区基础设施规划设计，系统推进电力、热力、燃气、氢能、供排水、污染治理等基础设施建设改造。",
+            "clauseRefs": [
+              "通知 一（五）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "推动新建建筑按照超低能耗建筑、近零能耗建筑标准设计建造。",
+            "clauseRefs": [
+              "通知 一（五）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "完善园区绿色交通基础设施，加快运输工具低碳零碳替代。",
+            "clauseRefs": [
+              "通知 一（五）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "支持园区与企业、高校、科研机构合作，加强科技成果转化应用，探索绿色低碳技术研发与产业发展深度融合机制。",
+            "clauseRefs": [
+              "通知 一（六）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "围绕低碳零碳负碳先进适用技术打造示范应用场景，形成具有商业价值的技术解决方案。",
+            "clauseRefs": [
+              "通知 一（六）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "综合供能方案应结合园区及周边资源能源禀赋设计，并论证是否满足园区及企业需求、是否达到零碳园区标准。",
+            "clauseRefs": [
+              "附件2 二（三）"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "management",
+        "name": "能碳管理与建设实施",
+        "label": "能碳管理与建设实施",
+        "desc": "能碳平台/能源监测/负荷预测/建设方案/评估验收",
+        "type": "list",
+        "points": [
+          {
+            "text": "支持园区建设覆盖主要用能企业的能碳管理平台，强化用能负荷监控、预测与调配能力。",
+            "clauseRefs": [
+              "通知 一（七）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "能碳管理平台应为碳排放核算、源网匹配调节、电力需求侧管理、多能协同互补、资源高效循环利用提供支撑。",
+            "clauseRefs": [
+              "通知 一（七）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "支持地方政府、园区企业、发电企业、电网企业、能源综合服务商等主体参与零碳园区建设。",
+            "clauseRefs": [
+              "通知 一（八）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "围绕高比例可再生能源供给消纳探索路径模式，鼓励有条件的园区以虚拟电厂（负荷聚合商）等形式参与电力市场。",
+            "clauseRefs": [
+              "通知 一（八）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "各地区发展改革委会同工业和信息化、能源主管部门推荐有条件、有意愿的园区建设国家级零碳园区。",
+            "clauseRefs": [
+              "通知 三（二）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "推荐园区数量不超过2个，应于8月22日前将推荐园区名单及建设方案报送国家发展改革委（环资司）。",
+            "clauseRefs": [
+              "通知 三（二）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "国家发展改革委将会同有关方面审核建设方案，统筹产业代表性、综合示范性、碳减排潜力等确定首批建设名单。",
+            "clauseRefs": [
+              "通知 三（三）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "建设期满后由省级发展改革委组织自评估，符合要求的由国家发展改革委组织评估验收，验收按附件3指标体系执行。",
+            "clauseRefs": [
+              "通知 三（四）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "申报书应设置建设基础、可行性分析、建设目标、重点任务、经济性分析和保障措施等章节。",
+            "clauseRefs": [
+              "附件2 目录"
+            ],
+            "verified": false
+          },
+          {
+            "text": "重点任务应围绕用能结构转型、节能降碳、产业结构优化、资源节约集约、基础设施升级、先进适用技术应用、能碳管理能力提升和改革创新展开。",
+            "clauseRefs": [
+              "附件2 四、重点任务"
+            ],
+            "verified": false
+          },
+          {
+            "text": "重点项目表应包含项目名称、建设主体、建设内容、投资规模、建设周期、实施计划及对零碳园区建设的意义。",
+            "clauseRefs": [
+              "附件2 四、重点任务"
+            ],
+            "verified": false
+          },
+          {
+            "text": "经济性分析应测算成本投入和预期经济收益，分析成本结构与收益来源，评估投资回收周期和内部收益率。",
+            "clauseRefs": [
+              "附件2 五、经济性分析"
+            ],
+            "verified": false
+          },
+          {
+            "text": "保障措施应说明组织方式、政策支持、能力建设，以及地方和企业支持、专项工作机制、产学研平台、可再生能源消纳探索和人才队伍等。",
+            "clauseRefs": [
+              "附件2 六、保障措施"
+            ],
+            "verified": false
+          }
+        ]
+      }
+    ],
+    "params": [
+      {
+        "key": "scopeRule",
+        "value": {
+          "boundary": "园区法定地理边界；园区整体或具有明确四至边界的园中园；核算边界为一个自然年内园区能源活动和工业过程排放之和",
+          "scope": "化石能源用作燃料、能源加工转换、电力与热力净受入、工业过程；仅核算CO₂"
+        },
+        "clauseRefs": [
+          "附件1 二",
+          "附件4 一、总体方法",
+          "附件4 二（一）"
+        ]
+      },
+      {
+        "key": "indicatorSystem",
+        "value": {
+          "core": [
+            {
+              "name": "单位能耗碳排放",
+              "thresholds": [
+                {
+                  "min": "20万",
+                  "max": "100万",
+                  "unit": "tce",
+                  "target": "≤0.2 tCO₂/tce"
+                },
+                {
+                  "min": "100万",
+                  "max": "",
+                  "unit": "tce",
+                  "target": "≤0.3 tCO₂/tce"
+                }
+              ]
+            }
+          ],
+          "guiding": [
+            {
+              "name": "清洁能源消费占比",
+              "target": "≥90%"
+            },
+            {
+              "name": "园区企业产出产品单位能耗",
+              "target": "达到或优于二级能耗限额标准"
+            },
+            {
+              "name": "工业固体废弃物综合利用率",
+              "target": "≥80%"
+            },
+            {
+              "name": "余热/余冷/余压综合利用率",
+              "target": "≥50%"
+            },
+            {
+              "name": "工业用水重复利用率",
+              "target": "≥80%"
+            }
+          ]
+        },
+        "clauseRefs": [
+          "附件3 指标体系"
+        ]
+      },
+      {
+        "key": "calcRule",
+        "value": {
+          "method": "园区总量=能源活动+工业过程；能源活动=燃料+加工转换+净受入间接；工业过程=产品产量×排放因子",
+          "gas": "仅CO₂",
+          "unit": "万吨CO₂；强度tCO₂/tce"
+        },
+        "clauseRefs": [
+          "附件4 一、总体方法",
+          "附件4 二（二）",
+          "附件4 三（二）"
+        ]
+      },
+      {
+        "key": "specialRule",
+        "value": {
+          "greenPowerFactor": 0,
+          "otherPowerFactor": "0.8325 kgCO₂/kWh",
+          "greenHeatFactor": 0,
+          "fossilHeatDefault": "0.11 tCO₂/GJ",
+          "directGreenPowerShare": "原则上不低于50%",
+          "internationalAviationShipping": "暂不扣减但单独列出"
+        },
+        "clauseRefs": [
+          "附件4 二（一）",
+          "附件4 二（二）3"
+        ]
+      },
+      {
+        "key": "granularity",
+        "value": {
+          "time": "一个自然年",
+          "space": "园区整体或园中园地理边界；按能源活动、工业过程汇总"
+        },
+        "clauseRefs": [
+          "附件4 一、总体方法"
+        ]
+      },
+      {
+        "key": "dataQuality",
+        "value": {
+          "mrv": true,
+          "activityDataSource": "园区或所在地区统计数据",
+          "factorSource": "国家温室气体排放因子数据库",
+          "industrialProductFactor": "省级清单/核查数据/企业科学测算",
+          "traceability": true
+        },
+        "clauseRefs": [
+          "附件4 二（三）",
+          "附件4 三（三）"
+        ]
+      },
+      {
+        "key": "baseYear",
+        "value": "2025",
+        "definition": "零碳园区建设目标以2025年为基准年。",
+        "clauseRefs": [
+          "附件2 三、建设目标"
+        ]
+      },
+      {
+        "key": "reportingDeadline",
+        "value": "8月22日前",
+        "definition": "各地区推荐园区名单及建设方案报送国家发展改革委（环资司）的截止日期。",
+        "clauseRefs": [
+          "通知 三（二）"
+        ]
+      },
+      {
+        "key": "recommendationLimit",
+        "value": 2,
+        "definition": "各地区推荐国家级零碳园区数量不超过2个。",
+        "clauseRefs": [
+          "通知 三（二）"
+        ]
+      },
+      {
+        "key": "materialRequirements",
+        "value": [
+          "零碳园区建设方案（按附件2申报书大纲编制）",
+          "园区申报边界、建设主体、区位条件、规划布局、经济产业发展水平等基本情况材料",
+          "园区主导产业、重点企业发展、重点项目及投资规模等产业发展材料",
+          "园区近三年分能源品种能源供应与消费情况材料",
+          "按附件4测算的近三年园区碳排放量、单位能耗碳排放和碳排放结构材料",
+          "园区能源消费与碳排放趋势、目标可达性及综合供能方案分析材料",
+          "以2025年为基准年的建设目标、路线图、时间表和阶段重点材料",
+          "8项重点任务实施方案及重点项目表",
+          "成本投入、预期经济收益、投资回收期和内部收益率等经济性分析材料",
+          "组织方式、政策支持、能力建设等保障措施材料",
+          "建设期满自评估及验收申请材料"
+        ],
+        "clauseRefs": [
+          "通知 三（二）",
+          "附件2"
+        ]
+      }
+    ],
+    "formulas": [
+      {
+        "code": "PARK-01",
+        "name": "园区碳排放总量",
+        "expression": "E园区 = E能源活动 + E工业过程",
+        "resultIndicator": "园区碳排放量",
+        "resultUnit": "万吨CO₂",
+        "paramRefs": [
+          "E能源活动",
+          "E工业过程"
+        ],
+        "paramRefsText": "E能源活动, E工业过程",
+        "clauseRef": "附件4 一、总体方法",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "code": "PARK-02",
+        "name": "园区能源活动碳排放",
+        "expression": "E能源活动 = E用作燃料 + E加工转换 + E间接排放",
+        "resultIndicator": "能源活动碳排放量",
+        "resultUnit": "万吨CO₂",
+        "paramRefs": [
+          "E用作燃料",
+          "E加工转换",
+          "E间接排放"
+        ],
+        "paramRefsText": "E用作燃料, E加工转换, E间接排放",
+        "clauseRef": "附件4 二（二）",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "code": "PARK-03",
+        "name": "化石能源用作燃料碳排放",
+        "expression": "E用作燃料 = Σ(能源消费量ij × 排放因子ij)",
+        "resultIndicator": "化石能源用作燃料碳排放量",
+        "resultUnit": "万吨CO₂",
+        "paramRefs": [
+          "能源消费量ij",
+          "排放因子ij"
+        ],
+        "paramRefsText": "能源消费量ij, 排放因子ij",
+        "clauseRef": "附件4 二（二）1",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "code": "PARK-04",
+        "name": "能源加工转换碳排放",
+        "expression": "E加工转换 = Σ(能源投入量ij × 排放因子ij) − Σ(能源产出量i’j × 排放因子i’j)",
+        "resultIndicator": "能源加工转换碳排放量",
+        "resultUnit": "万吨CO₂",
+        "paramRefs": [
+          "能源投入量ij",
+          "能源产出量i’j",
+          "排放因子ij"
+        ],
+        "paramRefsText": "能源投入量ij, 能源产出量i’j, 排放因子ij",
+        "clauseRef": "附件4 二（二）2",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "code": "PARK-05",
+        "name": "电力与热力净受入间接排放",
+        "expression": "E间接排放 = E电 + E热",
+        "resultIndicator": "电力与热力净受入间接排放",
+        "resultUnit": "万吨CO₂",
+        "paramRefs": [
+          "E电",
+          "E热"
+        ],
+        "paramRefsText": "E电, E热",
+        "clauseRef": "附件4 二（二）3",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "code": "PARK-06",
+        "name": "电力净受入间接排放",
+        "expression": "E电 = Σ(El受入i × Efi) − Σ(El送出i × Efi)",
+        "resultIndicator": "电力净受入间接排放",
+        "resultUnit": "万吨CO₂",
+        "paramRefs": [
+          "El受入i",
+          "El送出i",
+          "Efi"
+        ],
+        "paramRefsText": "El受入i, El送出i, Efi",
+        "clauseRef": "附件4 二（二）3①",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "code": "PARK-07",
+        "name": "热力净受入间接排放",
+        "expression": "E热 = Σ(H受入i × Hfi) − Σ(H送出i × Hfi)",
+        "resultIndicator": "热力净受入间接排放",
+        "resultUnit": "万吨CO₂",
+        "paramRefs": [
+          "H受入i",
+          "H送出i",
+          "Hfi"
+        ],
+        "paramRefsText": "H受入i, H送出i, Hfi",
+        "clauseRef": "附件4 二（二）3②",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "code": "PARK-08",
+        "name": "工业生产过程碳排放",
+        "expression": "E工业过程 = Σ(产品产量i × 排放因子i)",
+        "resultIndicator": "工业生产过程碳排放量",
+        "resultUnit": "万吨CO₂",
+        "paramRefs": [
+          "产品产量i",
+          "排放因子i"
+        ],
+        "paramRefsText": "产品产量i, 排放因子i",
+        "clauseRef": "附件4 三（二）",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "code": "PARK-09",
+        "name": "单位能耗碳排放",
+        "expression": "单位能耗碳排放 = E园区 ÷ 园区综合能源消费量",
+        "resultIndicator": "单位能耗碳排放",
+        "resultUnit": "tCO₂/tce",
+        "paramRefs": [
+          "E园区",
+          "园区综合能源消费量"
+        ],
+        "paramRefsText": "E园区, 园区综合能源消费量",
+        "clauseRef": "附件3 部分指标解释2",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf",
+        "verified": false
+      }
+    ],
+    "parameters": [
+      {
+        "key": "E能源活动",
+        "name": "能源活动碳排放量",
+        "definition": "园区化石能源用作燃料、能源加工转换及电力与热力净受入蕴含的间接碳排放之和。",
+        "unit": "万吨CO₂",
+        "source": "园区能源统计及排放核算",
+        "value": "",
+        "clauseRef": "附件4 二（二）",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "E工业过程",
+        "name": "工业生产过程碳排放量",
+        "definition": "园区工业产品生产过程产生的二氧化碳排放总量。",
+        "unit": "万吨CO₂",
+        "source": "企业生产记录及产品排放因子",
+        "value": "",
+        "clauseRef": "附件4 三（二）",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "E用作燃料",
+        "name": "化石能源用作燃料碳排放量",
+        "definition": "化石能源燃烧提供动力和热量产生的碳排放，包括终端消费、火力发电、供热等类型。",
+        "unit": "万吨CO₂",
+        "source": "各化石能源品种消费量及排放因子",
+        "value": "",
+        "clauseRef": "附件4 二（二）1",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "E加工转换",
+        "name": "能源加工转换过程碳排放量",
+        "definition": "炼油及煤制油、制气等能源加工转换过程的碳损失排放，按投入与产出碳平衡计算。",
+        "unit": "万吨CO₂",
+        "source": "能源投入量、产出量及排放因子",
+        "value": "",
+        "clauseRef": "附件4 二（二）2",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "E间接排放",
+        "name": "电力与热力净受入间接碳排放量",
+        "definition": "园区电力与热力受入送出蕴含的间接碳排放净额。",
+        "unit": "万吨CO₂",
+        "source": "受入送出电量热量及排放因子",
+        "value": "",
+        "clauseRef": "附件4 二（二）3",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "E电",
+        "name": "电力净受入间接排放量",
+        "definition": "园区受入电力蕴含间接排放与送出电力蕴含间接排放的差值。",
+        "unit": "万吨CO₂",
+        "source": "受入送出电量及电力排放因子",
+        "value": "",
+        "clauseRef": "附件4 二（二）3①",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "E热",
+        "name": "热力净受入间接排放量",
+        "definition": "园区受入热力蕴含间接排放与送出热力蕴含间接排放的差值。",
+        "unit": "万吨CO₂",
+        "source": "受入送出热量及热力排放因子",
+        "value": "",
+        "clauseRef": "附件4 二（二）3②",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "能源消费量ij",
+        "name": "化石能源消费量",
+        "definition": "能源活动类型 j 下化石能源品种 i 的消费量。",
+        "unit": "实物量或tce",
+        "source": "园区或所在地区统计数据、企业能源计量记录",
+        "value": "",
+        "clauseRef": "附件4 二（二）1",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "排放因子ij",
+        "name": "化石能源排放因子",
+        "definition": "能源品种 i 在活动类型 j 下对应的排放因子。",
+        "unit": "tCO₂/活动单位",
+        "source": "国家温室气体排放因子数据库",
+        "value": "",
+        "clauseRef": "附件4 二（三）2",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "能源投入量ij",
+        "name": "加工转换能源投入量",
+        "definition": "加工转换过程投入的化石能源品种 i 的数量。",
+        "unit": "实物量或tce",
+        "source": "企业能源加工转换记录",
+        "value": "",
+        "clauseRef": "附件4 二（二）2",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "能源产出量i’j",
+        "name": "加工转换能源产出量",
+        "definition": "加工转换过程产出的含碳二次能源品种 i’ 的数量。",
+        "unit": "实物量或tce",
+        "source": "企业能源加工转换记录",
+        "value": "",
+        "clauseRef": "附件4 二（二）2",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "El受入i",
+        "name": "园区受入电量",
+        "definition": "园区受入的第 i 类电力电量，包括公共电网、非化石能源直供、绿证绿电交易等。",
+        "unit": "kWh或万kWh",
+        "source": "电表、结算单、绿电/绿证凭证",
+        "value": "",
+        "clauseRef": "附件4 二（二）3①",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "El送出i",
+        "name": "园区送出电量",
+        "definition": "园区送出的第 i 类电力电量。",
+        "unit": "kWh或万kWh",
+        "source": "电表、结算单",
+        "value": "",
+        "clauseRef": "附件4 二（二）3①",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "Efi",
+        "name": "电力排放因子",
+        "definition": "第 i 类电力的排放因子。非化石能源直供及绿证绿电交易可再生能源电力按0；其他电力按0.8325 kgCO₂/kWh。",
+        "unit": "kgCO₂/kWh",
+        "source": "附件4规定及电力排放因子数据",
+        "value": "",
+        "clauseRef": "附件4 二（二）3①",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "H受入i",
+        "name": "园区受入热量",
+        "definition": "园区受入的第 i 类热力热量。",
+        "unit": "GJ",
+        "source": "热力计量记录、结算单",
+        "value": "",
+        "clauseRef": "附件4 二（二）3②",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "H送出i",
+        "name": "园区送出热量",
+        "definition": "园区送出的第 i 类热力热量。",
+        "unit": "GJ",
+        "source": "热力计量记录、结算单",
+        "value": "",
+        "clauseRef": "附件4 二（二）3②",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "Hfi",
+        "name": "热力排放因子",
+        "definition": "第 i 类热力排放因子。化石能源热力可采用实测值或缺省值0.11 tCO₂/GJ；非化石能源热力按0。",
+        "unit": "tCO₂/GJ",
+        "source": "实测值或附件4缺省值",
+        "value": "",
+        "clauseRef": "附件4 二（二）3②",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "产品产量i",
+        "name": "工业产品产量",
+        "definition": "报告期内生产且符合产品质量要求的工业产品 i 的实物量，包括商品量和自用量。",
+        "unit": "按产品确定",
+        "source": "企业生产记录及测量数据",
+        "value": "",
+        "clauseRef": "附件4 三（二）",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "产品排放因子i",
+        "name": "工业产品过程排放因子",
+        "definition": "工业产品 i 生产过程对应的二氧化碳排放因子。",
+        "unit": "tCO₂/产品单位",
+        "source": "省级温室气体清单、核查数据、企业科学测算或质量平衡法",
+        "value": "",
+        "clauseRef": "附件4 三（三）2",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "园区综合能源消费量",
+        "name": "园区综合能源消费量",
+        "definition": "园区范围内年度实际消费各类能源总和，电力按等价值计算。",
+        "unit": "tce",
+        "source": "园区能源统计",
+        "value": "",
+        "clauseRef": "附件3 部分指标解释1",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "单位能耗碳排放",
+        "name": "单位能耗碳排放",
+        "definition": "园区每消费一吨标准煤产生的二氧化碳排放量。",
+        "unit": "tCO₂/tce",
+        "source": "园区碳排放量及综合能源消费量",
+        "value": "",
+        "clauseRef": "附件3 部分指标解释2",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "清洁能源消费占比",
+        "name": "清洁能源消费占比",
+        "definition": "园区清洁能源消费量占能源消费总量的比例。",
+        "unit": "%",
+        "source": "园区能源统计",
+        "value": "",
+        "clauseRef": "附件3 指标体系",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "工业固体废弃物综合利用率",
+        "name": "工业固体废弃物综合利用率",
+        "definition": "工业固体废弃物综合利用量占产生量的比例。",
+        "unit": "%",
+        "source": "园区固废统计",
+        "value": "",
+        "clauseRef": "附件3 指标体系",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "余热余冷余压综合利用率",
+        "name": "余热/余冷/余压综合利用率",
+        "definition": "三类能源综合利用率的加权平均值。",
+        "unit": "%",
+        "source": "园区余能统计",
+        "value": "",
+        "clauseRef": "附件3 部分指标解释",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "工业用水重复利用率",
+        "name": "工业用水重复利用率",
+        "definition": "工业用水重复利用量占工业用水量的比例。",
+        "unit": "%",
+        "source": "园区水资源统计",
+        "value": "",
+        "clauseRef": "附件3 指标体系",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "E园区",
+        "name": "园区碳排放量",
+        "definition": "园区能源活动碳排放量与工业生产过程碳排放量之和，单位为万吨二氧化碳。",
+        "unit": "万吨CO₂",
+        "source": "按附件4总体方法核算",
+        "value": "",
+        "clauseRef": "附件4 一、总体方法",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "key": "排放因子i",
+        "name": "工业产品过程排放因子",
+        "definition": "工业产品 i 生产过程对应的二氧化碳排放因子；可采用省级温室气体清单、碳排放核查数据、企业科学测算值，未提供时可采用质量平衡法。",
+        "unit": "tCO₂/产品单位",
+        "source": "省级温室气体清单、核查数据、企业测算或质量平衡法",
+        "value": "",
+        "clauseRef": "附件4 三（三）2",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      }
+    ],
+    "calcRules": [
+      {
+        "type": "适用规则",
+        "content": "建设主体为省级及以上开发区；省级开发区原则上列入最新版中国开发区审核公告目录，或为省级及以上政府/主管部门批复的新建园区。",
+        "target": "申报主体",
+        "clauseRef": "附件1 一",
+        "sourceFile": "零碳园区附件1.零碳园区建设基本条件.pdf",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "园中园申报需明确四至边界，建设和管理由所在园区管理机构或所在地人民政府负责。",
+        "target": "园区边界",
+        "clauseRef": "附件1 二",
+        "sourceFile": "零碳园区附件1.零碳园区建设基本条件.pdf",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "核心指标按年综合能源消费量规模适用：20~100万吨tce园区≤0.2 tCO₂/tce；≥100万吨tce园区≤0.3 tCO₂/tce。",
+        "target": "单位能耗碳排放",
+        "clauseRef": "附件3 指标体系",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf",
+        "verified": false
+      },
+      {
+        "type": "单位规则",
+        "content": "园区碳排放总量单位为万吨CO₂；单位能耗碳排放单位为tCO₂/tce；本办法仅核算二氧化碳。",
+        "target": "园区核算",
+        "clauseRef": "附件4 一、总体方法",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "type": "处理规则",
+        "content": "非化石能源直供及绿证绿电交易可再生能源电力排放因子按0；其他电力按0.8325 kgCO₂/kWh；非化石热力按0，化石热力缺省0.11 tCO₂/GJ。",
+        "target": "公式 PARK-06、PARK-07",
+        "clauseRef": "附件4 二（二）3",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "type": "处理规则",
+        "content": "能源加工转换过程按投入与产出碳平衡计算，排放因子碳氧化率取100%。",
+        "target": "公式 PARK-04",
+        "clauseRef": "附件4 二（二）2",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "type": "处理规则",
+        "content": "国际航空航海燃料燃烧排放暂不从总量扣减，但须单独列出。",
+        "target": "园区排放总量",
+        "clauseRef": "附件4 二（一）",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "type": "数据规则",
+        "content": "活动水平数据来自园区或所在地区统计数据；排放因子采用国家温室气体排放因子数据库。",
+        "target": "能源活动",
+        "clauseRef": "附件4 二（三）",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "type": "数据规则",
+        "content": "工业过程活动数据来自企业生产记录及测量数据；排放因子可采用省级清单、核查数据或科学测算，未提供时可用质量平衡法并说明依据。",
+        "target": "工业过程",
+        "clauseRef": "附件4 三（三）",
+        "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf",
+        "verified": false
+      },
+      {
+        "type": "校验规则",
+        "content": "核心指标是验收首要条件，未达到原则上不得申请验收；引导指标客观不具备时可在申报材料说明，不纳入验收要求。",
+        "target": "评估验收",
+        "clauseRef": "附件3 指标类型说明",
+        "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf",
+        "verified": false
+      }
+    ],
+    "reportTemplate": {
+      "file": {
+        "name": "零碳园区附件2.国家级零碳园区申报书大纲.pdf",
+        "pages": "3",
+        "uploadedAt": "2026-12-01"
+      },
+      "sections": [
+        {
+          "name": "一、建设基础",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "园区基本情况",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "产业发展情况",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "能源供应及消费情况",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "碳排放情况",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "近三年园区碳排放量",
+              "type": "number",
+              "unit": "万吨CO₂",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf"
+            },
+            {
+              "name": "单位能耗碳排放",
+              "type": "number",
+              "unit": "tCO₂/tce",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf"
+            },
+            {
+              "name": "碳排放结构",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf"
+            }
+          ]
+        },
+        {
+          "name": "二、建设国家级零碳园区的可行性分析",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "园区能源消费与碳排放趋势",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "目标可达性分析",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "综合供能方案",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            }
+          ]
+        },
+        {
+          "name": "三、建设目标",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "基准年",
+              "type": "number",
+              "unit": "年",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "零碳园区建设期",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "建设目标",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "路线图和时间表",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "不同阶段建设重点",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            }
+          ]
+        },
+        {
+          "name": "四、重点任务",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "加快用能结构转型",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "推进节能降碳",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "调整优化产业结构",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "强化资源节约集约",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "完善升级基础设施",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "加强先进适用技术应用",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "提升能碳管理能力",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "加强改革创新",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "其他重点任务",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            }
+          ]
+        },
+        {
+          "name": "重点项目表",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "项目名称",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "建设主体",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "建设内容",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "投资规模",
+              "type": "number",
+              "unit": "万元",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "建设周期",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "实施计划",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "对零碳园区建设的意义",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            }
+          ]
+        },
+        {
+          "name": "五、经济性分析",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "成本投入",
+              "type": "number",
+              "unit": "万元",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "预期经济收益",
+              "type": "number",
+              "unit": "万元",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "成本结构",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "收益来源",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "投资回收周期",
+              "type": "number",
+              "unit": "年",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "内部收益率",
+              "type": "number",
+              "unit": "%",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            }
+          ]
+        },
+        {
+          "name": "六、保障措施",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "组织方式",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "政策支持",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "能力建设",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "地方政府和园区企业支持情况",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "专项工作机制",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "产学研合作平台",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "高比例可再生能源供给消纳探索",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            },
+            {
+              "name": "人才队伍",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件2.国家级零碳园区申报书大纲.pdf"
+            }
+          ]
+        },
+        {
+          "name": "园区建设指标自评表",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "指标类型",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+            },
+            {
+              "name": "指标名称",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+            },
+            {
+              "name": "单位",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+            },
+            {
+              "name": "目标要求",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+            },
+            {
+              "name": "现状值",
+              "type": "number",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+            },
+            {
+              "name": "是否达标",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+            },
+            {
+              "name": "说明及证明材料",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件3.国家级零碳园区建设指标体系（试行）.pdf"
+            }
+          ]
+        },
+        {
+          "name": "园区碳排放核算明细",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "排放项目",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf"
+            },
+            {
+              "name": "活动数据",
+              "type": "number",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf"
+            },
+            {
+              "name": "活动单位",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf"
+            },
+            {
+              "name": "排放因子",
+              "type": "number",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf"
+            },
+            {
+              "name": "排放因子单位",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf"
+            },
+            {
+              "name": "排放量",
+              "type": "number",
+              "unit": "万吨CO₂",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf"
+            },
+            {
+              "name": "数据来源及说明",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "零碳园区附件4.零碳园区碳排放核算方法（试行）.pdf"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -421,6 +421,16 @@ export default {
       const t = (text || '').trim()
       if (!t) return
       this.messages.push({ role: 'user', text: t, time: '刚刚', type: 'text' })
+      if (t.includes('新建')) {
+        const period = this.parsePeriod(t)
+        if (period) {
+          this.goCreateTask(period)
+          return
+        }
+        this.tempRange = []
+        this.messages.push({ role: 'agent', text: '', time: '刚刚', type: 'form' })
+        return
+      }
       const reply = this.reply(t)
       if (reply) {
         this.messages.push({ role: 'agent', text: reply, time: '刚刚', type: 'text' })
@@ -447,7 +457,7 @@ export default {
         }
         return '当前没有进行中的核算任务，输入「新建核算」开始一次核算。'
       }
-      if (/新建|创建|开始核算|核算\d{4}|\d{4}\s*年/.test(t)) {
+      if (/创建|开始核算|核算\d{4}|\d{4}\s*年/.test(t)) {
         const period = this.parsePeriod(t)
         if (period) {
           this.goCreateTask(period)

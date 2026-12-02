@@ -2,6 +2,8 @@ import * as echarts from 'echarts'
 import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
 import { listAccountingTasks, createAccountingTask, updateAccountingTask, deleteAccountingTask } from '@/api/accounting'
 import { chatWithAi } from '@/api/ai'
+import { listStandards } from '@/api/standards'
+import { matchPcfStandard } from '@/utils/pcfStandardMatcher'
 import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 
 export default {
@@ -89,13 +91,22 @@ export default {
       if (!this.standards.some(s => s.code === code)) return
       this.selectedStandard = code
       this.standardPickerOpen = false
+      const task = this.taskList.find(t => t.id === this.currentTaskId)
+      if (task) {
+        task.standard = code
+        task.standardName = this.getStandardName(code)
+        task.standardSelection = 'manual'
+        attachDependencySnapshot(task, 'PCF', { productName: task.productName, standardCode: code })
+        this.persistTaskList()
+        this.saveStageSnapshot()
+      }
       // 记录用户选择
       this.recordUserChoice('defaultStandard', code)
       if (this.currentStepIndex === 0 && this.messages.length > 0) {
         this.messages[0] = {
           id: 'MSG-001',
           role: 'assistant',
-          content: `您好！我是小易，产品碳足迹核算智能体。\n\n我将引导您对产品进行全生命周期（LCA）九阶段的碳足迹智能核算。\n当前系统处于 **【阶段一：政策标准】**。\n\n当前已选中标准：**${code}**（《${this.getStandardName(code)}》）\n\n请确认使用该标准进入核算，或在右侧切换其他标准：`,
+          content: `您好！我是小易，产品碳足迹核算智能体。\n\n我将引导您对产品进行全生命周期（LCA）九阶段的碳足迹智能核算。\n当前系统处于 **【阶段一：政策标准】**。\n\n当前核算标准已调整为：**${code}**（《${this.getStandardName(code)}》）\n\n请确认该标准进入核算：`,
           timestamp: new Date().toLocaleTimeString('zh-CN'),
           suggestions: ['确认使用当前标准']
         }
@@ -144,14 +155,14 @@ export default {
       this.ensureStandardValid && this.ensureStandardValid()
       // 构建个性化欢迎消息（风机任务定制：五环节 LCA、度电碳足迹目标）
       if (this.isWindTask()) {
-        const windWelcome = `您好！我是小易，产品碳足迹核算智能体。\n\n当前核算对象为 **6.5MW陆上风电机组**（叶轮直径171m / 塔架高度110m / 设计寿命20年）。\n\n当前处于 **【阶段一：政策标准】**：请在右侧「政策标准库」确认核算标准，系统将解析该标准的适用范围、生命周期阶段、边界量化规则与数据质量要求，作为后续核算的依据。\n\n当前已选中标准：**${this.selectedStandard}**`
+        const windWelcome = `您好！我是小易，产品碳足迹核算智能体。\n\n当前核算对象为 **6.5MW陆上风电机组**（叶轮直径171m / 塔架高度110m / 设计寿命20年）。\n\n当前处于 **【阶段一：政策标准】**：系统已根据产品信息自动匹配核算标准，并解析其适用范围、生命周期阶段、边界量化规则与数据质量要求。\n\n当前已匹配标准：**${this.selectedStandard}**`
         this.messages = [
           { id: 'MSG-001', role: 'assistant', content: windWelcome, timestamp: new Date().toLocaleTimeString('zh-CN'), suggestions: ['确认使用当前标准'] }
         ]
         return
       }
       // 构建通用个性化欢迎消息
-      let welcomeContent = `您好！我是小易，产品碳足迹核算智能体。\n\n我将引导您对产品进行全生命周期（LCA）九阶段的碳足迹智能核算。\n当前系统处于 **【阶段一：政策标准】**。\n\n当前已选中标准：**${this.selectedStandard}**`
+      let welcomeContent = `您好！我是小易，产品碳足迹核算智能体。\n\n我将引导您对产品进行全生命周期（LCA）九阶段的碳足迹智能核算。\n当前系统处于 **【阶段一：政策标准】**。\n\n系统已根据产品信息自动匹配标准：**${this.selectedStandard}**`
 
       // 添加用户偏好提示
       const prefHint = this.getPreferenceHint()
@@ -159,7 +170,7 @@ export default {
         welcomeContent += `\n\n💡 **根据您的历史偏好**：${prefHint}`
       }
 
-      welcomeContent += `\n\n请确认使用该标准进入核算，或在右侧切换其他标准：`
+      welcomeContent += `\n\n请确认该标准进入核算：`
 
       this.messages = [
         {
@@ -251,7 +262,7 @@ export default {
       if (!snapshot) return
       // 从快照恢复所有阶段状态数据
       this.currentStepIndex = snapshot.currentStepIndex || 0
-      this.selectedStandard = snapshot.selectedStandard || this.defaultStandardCode()
+      this.selectedStandard = snapshot.selectedStandard || ''
       this.selectedUnit = snapshot.selectedUnit || 'declaration'
       this.boundarySubStep = snapshot.boundarySubStep || 0
       this.boundaryConfig = snapshot.boundaryConfig ? JSON.parse(JSON.stringify(snapshot.boundaryConfig)) : this.boundaryConfig
@@ -299,13 +310,14 @@ export default {
     },
     // （原 handleTlSend/handleTlSendKey/autoResizeTlTextarea 系页内 task-list 对话输入，已随该模式回退移除）
     // 从第二层直接跳转进入九阶段（跳过初始化对话）
-    startDirectNineStage() {
+    async startDirectNineStage() {
       // 工作台点击已有任务进入：按 query.taskId 恢复对应任务（有快照恢复快照，无快照走兼容路径）
       var queryTaskId = this.$route.query.taskId ? decodeURIComponent(this.$route.query.taskId) : ''
       if (queryTaskId) {
         var existTask = this.taskList.find(t => t.id === queryTaskId)
         if (existTask) {
-          this.continueTask(existTask)
+          await this.continueTask(existTask)
+          this.$nextTick(() => { this.scrollToBottom() })
           return
         }
       }
@@ -344,7 +356,8 @@ export default {
       )
       if (hasActiveFlow) {
         if (reusableTask && reusableTask.id !== this.currentTaskId) {
-          this.continueTask(reusableTask)
+          await this.continueTask(reusableTask)
+          this.$nextTick(() => { this.scrollToBottom() })
           return
         }
         if (reusableTask) this.currentTaskId = reusableTask.id
@@ -358,7 +371,8 @@ export default {
       if (this.$route.query.create !== '1') {
         var fallbackTask = this.taskList.find(t => t && t.id)
         if (fallbackTask) {
-          this.continueTask(fallbackTask)
+          await this.continueTask(fallbackTask)
+          this.$nextTick(() => { this.scrollToBottom() })
           return
         }
         this.pageMode = 'task-active'
@@ -379,7 +393,9 @@ export default {
       const task = {
         id: id,
         productName: inheritData ? inheritData.productName : (queryProductName || '产品碳足迹核算'),
-        standard: inheritData ? inheritData.standard : 'ISO 14067',
+        productCategory: this.$route.query.productCategory ? decodeURIComponent(this.$route.query.productCategory) : '',
+        productSpecs: this.$route.query.productSpecs ? decodeURIComponent(this.$route.query.productSpecs) : '',
+        standard: '',
         sopId: inheritData ? inheritData.sopId : null,
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
@@ -390,6 +406,7 @@ export default {
       this.taskList.unshift(task)
       this.persistTaskList()
       this.currentTaskId = id
+      await this.autoMatchTaskStandard(task)
       this.resetSession()
       this.modelEntryInitialized = false
       this.stage3SopCandidates = []
@@ -451,7 +468,7 @@ export default {
       const task = {
         id: id,
         productName: productName || '新核算任务',
-        standard: isWind ? 'GB/T 24067-2024' : 'QC/T 1248-2025',
+        standard: '',
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
         updatedAt: new Date().toLocaleString('zh-CN'),
@@ -468,7 +485,9 @@ export default {
       // 初始化九阶段对话会话
       this.resetSession()
       this.pageMode = 'task-active'
-      this.initChatFlow()
+      this.autoMatchTaskStandard(task).then(() => {
+        if (this.currentTaskId === id) this.initChatFlow()
+      })
     },
     /** 工作台右栏产品库页签：读企业产品库（cfp_products_v4，与 EnterpriseProductLibrary 同源）。任务详情页已回退页签，本方法供外部复用 */
     loadTlProducts() {
@@ -481,6 +500,33 @@ export default {
       } catch (e) { /* ignore */ }
       return []
     },
+    async autoMatchTaskStandard(task) {
+      if (!task || !task.productName) return { matched: false, reason: '缺少核算产品' }
+      try {
+        const res = await listStandards()
+        const standards = Array.isArray(res.data) ? res.data : []
+        const match = matchPcfStandard({
+          name: task.productName,
+          category: task.productCategory,
+          specs: task.productSpecs
+        }, standards)
+        if (!match.matched) {
+          this.$message.warning(match.reason)
+          return match
+        }
+        task.standard = match.standard.code
+        task.standardName = match.standard.name
+        task.standardMatchReason = match.reason
+        task.standardSelection = 'auto'
+        if (this.currentTaskId === task.id) this.selectedStandard = task.standard
+        attachDependencySnapshot(task, 'PCF', { productName: task.productName, standardCode: task.standard })
+        this.persistTaskList()
+        return match
+      } catch (e) {
+        this.$message.warning('标准自动匹配失败：' + (e.message || '请检查标准库服务'))
+        return { matched: false, reason: e.message || '标准库服务不可用' }
+      }
+    },
     createNewTask() {
       if (!this.newTaskProductName.trim()) {
         this.$message.warning('请输入产品名称')
@@ -491,7 +537,7 @@ export default {
       const task = {
         id: id,
         productName: this.newTaskProductName.trim(),
-        standard: this.newTaskStandard || 'QC/T 1248-2025',
+        standard: this.newTaskStandard || '',
         currentStepIndex: 0,
         createdAt: nowStr,
         updatedAt: nowStr,
@@ -509,9 +555,11 @@ export default {
       this.resetSession()
       this.selectedStandard = task.standard
       this.pageMode = 'task-active'
-      this.initChatFlow()
+      this.autoMatchTaskStandard(task).then(() => {
+        if (this.currentTaskId === id) this.initChatFlow()
+      })
     },
-    continueTask(task) {
+    async continueTask(task) {
       this.currentTaskId = task.id
       // 无快照恢复时按任务类型应用画像（风机/通用）；有快照时快照内已含对应状态
       // 无快照恢复时按任务类型应用画像（风机/通用）；有快照时快照内已含对应状态
@@ -531,7 +579,8 @@ export default {
       } else {
         // 旧任务没有快照，走兼容路径
         this.currentStepIndex = task.currentStepIndex || 0
-        this.selectedStandard = task.standard || this.defaultStandardCode()
+        this.selectedStandard = task.standard || ''
+        if (!this.selectedStandard) await this.autoMatchTaskStandard(task)
         if (task.currentStepIndex >= 2) this.isModelBuilt = true
         this.initChatFlow()
       }
@@ -565,7 +614,7 @@ export default {
       if (this.isWindTask()) {
         this.applyWindTaskProfile()
         this.validationItems = this.createWindValidationItems()
-        if (!this.standards.some(x => x.code === this.selectedStandard)) this.selectedStandard = this.defaultStandardCode()
+        if (!this.standards.some(x => x.code === this.selectedStandard)) this.selectedStandard = ''
       }
       this.pageMode = 'task-active'
     },
@@ -638,7 +687,7 @@ export default {
     },
     resetSession() {
       this.currentStepIndex = 0
-      this.selectedStandard = this.defaultStandardCode()
+      this.selectedStandard = ''
       this.selectedUnit = 'declaration'
       this.boundarySubStep = 0
       this.validationStep = 0
@@ -786,7 +835,7 @@ export default {
         return
       }
       var summaries = [
-        '**【阶段1·政策标准】**\n请从右侧政策标准库选择核算标准，查看标准解析结果。选择标准后系统将自动进入下一阶段。',
+        '**【阶段1·政策标准】**\n系统已根据产品信息自动匹配核算标准。请核对标准解析结果，确认后进入下一阶段。',
         '**【阶段2·核算边界】**\n配置生命周期范围、量化单位、分配规则、取舍规则和时间边界共5个步骤。',
         '**【阶段3·核算模型】**\n系统已自动初始化并校验SOP库，右侧已生成可编辑的空白模型。可直接手动编辑，也可在左侧选择SOP复用或上传材料自动生成。',
         '**【阶段4·活动数据（自动执行）】**\n确认模型后系统自动并发拉取多源活动数据（BOM清单、能耗数据等），无需人工操作。',
@@ -797,7 +846,7 @@ export default {
         '**【阶段9·碳足迹报告】**\n查看并导出产品碳足迹核算报告，可发布为SOP或提交第三方认证。'
       ]
       var suggestionsMap = [
-        this.isWindTask() ? ['选择 GB/T 24067-2024 标准', '选择 ISO 14067 标准'] : ['选择 QC/T 1248-2025 标准', '选择 ISO 14067 标准'],
+        ['确认自动匹配标准'],
         ['确认边界配置'],
         ['上传材料创建'],
         ['确认数据，进入因子匹配'],
@@ -1352,7 +1401,7 @@ export default {
 
       if (lower.includes('重新开始') || lower.includes('重置')) {
         return {
-          content: `核算会话已重置。目前处于 **【阶段一：政策标准】**。\n请确认使用右侧选中的核算标准：`,
+          content: `核算会话已重置。目前处于 **【阶段一：政策标准】**。\n请确认系统自动匹配的核算标准：`,
           suggestions: ['确认使用当前标准'],
           nextStepIndex: 0
         }

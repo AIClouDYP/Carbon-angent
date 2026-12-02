@@ -4,6 +4,9 @@
   "description": "产品碳足迹核算智能体前端页面（Mock数据演示版）",
   "private": true,
   "scripts": {
+    "dev": "node scripts/dev.js",
+    "start:bg": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-bg.ps1",
+    "stop:bg": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-bg.ps1",
     "serve": "vue-cli-service serve --port 8080",
     "serve:mock": "vue-cli-service serve --port 8080 --use-mock",
     "build": "vue-cli-service build",

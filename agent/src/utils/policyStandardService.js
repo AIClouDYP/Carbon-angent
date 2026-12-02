@@ -1,4 +1,9 @@
 import PARSED_STANDARDS from '@/data/parsedStandards.json'
+import GHG_PROTOCOL_PARSED from '@/data/ghgProtocolParsed.json'
+import ISO_14064_1_2018_PARSED from '@/data/iso14064_1_2018_parsed.json'
+import ZCF_NATIONAL_PARSED from '@/data/zcfNationalParsed.json'
+import PARK_NATIONAL_PARSED from '@/data/parkNationalParsed.json'
+import GF_GBT36132_PARSED from '@/data/gfGbt36132Parsed.json'
 import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
 import { getEditableBoundaryTemplate, toRuntimeBoundaryTemplate } from '@/pages/zcip/agent-center/data/boundaryConfig'
 /**
@@ -12,7 +17,7 @@ import { getEditableBoundaryTemplate, toRuntimeBoundaryTemplate } from '@/pages/
 const STORE_KEY = 'carbon-library-standards-v2'
 const SEED_KEY = 'carbon-library-pcf-seed-version'
 // 版本 2：新增智慧报告（REPORT）场景种子，并使已有缓存中的条目补齐 scope / scenarios / 参数化 structured
-const SEED_VERSION = 16  // v16：生命周期范围交还用户确认；修正乘用车取舍阈值与标准缓存迁移
+const SEED_VERSION = 23  // v23：新增绿色工厂评价通则GB/T 36132-2025结构化解析
 
 /** 一级场景枚举（与 R040102:STORY-001 场景路由 7 场景对齐，RULE-007；REPORT 为智慧报告场景扩充） */
 export const SCENARIOS = [
@@ -95,7 +100,7 @@ export function saveStandards(list) {
 export function ensureSeed() {
   let merged = 0
   try {
-    const seeds = PCF_SEEDS.concat(REPORT_SEEDS, BJ_SEEDS, PARK_SEEDS, PEF_SEEDS, ORG_SEEDS)
+    const seeds = PCF_SEEDS.concat(REPORT_SEEDS, BJ_SEEDS, PARK_SEEDS, PEF_SEEDS, ORG_SEEDS, ZCF_SEEDS, GF_SEEDS)
     const prevVer = Number(localStorage.getItem(SEED_KEY) || 0)
     // 版本升级：**完全以种子重建**（种子为唯一数据源，保证页面数据与解析结果一致）
     if (prevVer < SEED_VERSION) {
@@ -325,7 +330,7 @@ export function loadParkStandardsForAgent() {
   ensureSeed()
   // 园区碳核算：只返回标注适用 PARK 场景的标准
   // 首选《零碳园区碳排放核算方法（试行）》（附件4）
-  const prefer = ['零碳园区碳排放核算方法（试行）']
+  const prefer = ['发改环资〔2025〕910号', '零碳园区碳排放核算方法（试行）']
   const list = loadStandards().filter(x => {
     const sc = x.scenarios || []
     return sc.indexOf('PARK') > -1 || String(x.code || '').indexOf('零碳园区') > -1
@@ -524,13 +529,20 @@ export function validateIndicatorsWeight(indicators) {
  * 同一规则集可被多个模板复用，政策变更时升版即生效，在途任务按创建时快照执行不受影响。
  */
 /** 北京碳市场 7 项地方标准（DB11/T 1781~1787-2020，2020-12-24 发布 / 2021-01-01 实施） */
-/** 组织碳核算（ORG）标准种子：GHG Protocol / ISO 14064-1（暂不含国内标准） */
-export const ORG_SEEDS = []
+/** 组织碳核算（ORG）标准种子：GHG Protocol / ISO 14064-1 */
+export const ORG_SEEDS = [
+  GHG_PROTOCOL_PARSED,
+  ISO_14064_1_2018_PARSED,
+]
+
+export const ZCF_SEEDS = [ZCF_NATIONAL_PARSED]
 
 export const BJ_SEEDS = []
 
 /** 零碳园区 1 项核算依据（附件4《零碳园区碳排放核算方法（试行）》） */
-export const PARK_SEEDS = []
+export const PARK_SEEDS = [PARK_NATIONAL_PARSED]
+
+export const GF_SEEDS = [GF_GBT36132_PARSED]
 
 export const REPORT_SEEDS = []
 

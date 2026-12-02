@@ -1483,23 +1483,16 @@ import { getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/mo
     },
 
     // ===== 历史对话栏 =====
-    // 默认标准编码：汽车类任务优先乘用车核算技术规范，其余取列表第一条
+    // 兼容旧入口：仅按产品关键词选择候选，不再无条件套用第一条标准。
     defaultStandardCode() {
-      const CAR_STD = '乘用车生命周期碳排放核算技术规范'
-      const list = this.standards || []
-      if (this.isWindTask && this.isWindTask()) {
-        return (list[0] || {}).code || ''
-      }
-      // 汽车类任务：优先乘用车规范
-      if (list.some(s => s.code === CAR_STD)) return CAR_STD
-      return (list[0] || {}).code || ''
+      return ''
     },
     // 确保默认选中标准（汽车类优先乘用车核算技术规范）
     ensureDefaultStandard() {
       const list = this.standards || []
       if (!list.length) return
       if (!this.selectedStandard || !list.some(s => s.code === this.selectedStandard)) {
-        this.$set(this, 'selectedStandard', this.defaultStandardCode() || list[0].code)
+        this.$set(this, 'selectedStandard', this.defaultStandardCode())
       }
     },
     toggleHistorySidebar() {
@@ -1653,10 +1646,7 @@ import { getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/mo
     // 应用用户偏好到当前配置
     applyUserPreferences() {
       const prefs = this.userPreferences
-      // 应用默认标准
-      if (prefs.defaultStandard && this.standards.some(s => s.code === prefs.defaultStandard)) {
-        this.selectedStandard = prefs.defaultStandard
-      }
+      // 核算标准由产品自动匹配，不再应用跨产品的手选偏好
       // 应用默认单位类型
       if (prefs.defaultUnitType) {
         this.selectedUnit = prefs.defaultUnitType
@@ -1690,7 +1680,7 @@ import { getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/mo
     getPreferenceHint() {
       const prefs = this.userPreferences
       const hints = []
-      if (prefs.defaultStandard) hints.push(`常用标准：${prefs.defaultStandard}`)
+      // 标准由产品自动匹配，历史手选标准不再作为提示
       if (prefs.recentProducts.length > 0) hints.push(`最近产品：${prefs.recentProducts[0]}`)
       if (prefs.lastTaskDuration > 0) {
         const mins = Math.round(prefs.lastTaskDuration / 60)
@@ -3111,7 +3101,7 @@ import { getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/mo
       if (!Array.isArray(this.standards) || !this.standards.length) {
         this.standards = loadPcfStandardsForAgent()
       }
-      this.selectedStandard = this.defaultStandardCode() || (this.standards[0] && this.standards[0].code) || '' ;
+      this.selectedStandard = this.defaultStandardCode();
       this.modelStages = this.createEmptyModelStages()
       this.validationItems = this.createDefaultValidationItems()
       // 迟一拍同步：确保 selectedStandardConfig 已解析完成

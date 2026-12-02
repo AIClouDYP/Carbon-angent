@@ -1,0 +1,12 @@
+{
+  "name": "zero-carbon-park-agent",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix agent run dev",
+    "start:bg": "npm --prefix agent run start:bg",
+    "stop:bg": "npm --prefix agent run stop:bg",
+    "serve": "npm --prefix agent run serve",
+    "server": "npm --prefix agent run server"
+  }
+}

@@ -3,6 +3,7 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
 import { loadOrgStandardsForAgent, ensureSeed } from '@/utils/policyStandardService'
 import { recordDependencyAccess } from '@/utils/scenarioDependencyService'
 import { readExcelFile, recognizeSourcesFromRows, isExcelFile } from '@/utils/excelSourceRecognizer'
+import { listStandards } from '@/api/standards'
 ﻿export default {
   data() {
     return {
@@ -1824,6 +1825,21 @@ import { readExcelFile, recognizeSourcesFromRows, isExcelFile } from '@/utils/ex
       const ghg = list.find(s => s.code === 'GHG Protocol')
       return (ghg || list[0] || {}).code || ''
     },
+    async syncOrgStandardsFromBackend() {
+      try {
+        const res = await listStandards()
+        const rows = Array.isArray(res.data) ? res.data : []
+        const orgRows = rows.filter(s => s.parseStatus === 'effective' && Array.isArray(s.scenarios) && s.scenarios.indexOf('ORG') > -1)
+        if (!orgRows.length) return
+        const local = loadOrgStandardsForAgent()
+        this.standards = orgRows.map(std => local.find(s => s.code === std.code) || {
+          code: std.code, name: std.name, version: std.version,
+          scope: std.scope || '', type: std.type || '', issuer: std.issuer || '',
+          structured: std.structured || null
+        })
+        if (!this.standards.some(s => s.code === this.selectedStandard)) this.selectedStandard = this.defaultStandardCode()
+      } catch (e) { /* keep local fallback */ }
+    },
     // 确保默认选中第一条标准
     ensureDefaultStandard() {
       const list = this.standards || []
@@ -3504,6 +3520,7 @@ import { readExcelFile, recognizeSourcesFromRows, isExcelFile } from '@/utils/ex
     },
   },
   mounted() {
+    this.syncOrgStandardsFromBackend()
     // 从工作台「新建核算」进入：直接开启阶段1（政策标准）
     // 从工作台点击任务卡片进入：继续该任务
     if (this.$route && this.$route.query && this.$route.query.task) {

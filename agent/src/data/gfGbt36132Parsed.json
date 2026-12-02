@@ -1,0 +1,2248 @@
+{
+  "code": "GB/T 36132-2025",
+  "name": "绿色工厂评价通则",
+  "type": "国家标准",
+  "issuer": "国家市场监督管理总局、国家标准化管理委员会",
+  "year": "2025",
+  "yearNum": 2025,
+  "version": "2025",
+  "scenarios": [
+    "GF"
+  ],
+  "scope": "适用于工业行业制定绿色工厂评价标准和相关技术依据，也适用于指导相关企业开展绿色工厂创建工作。",
+  "scopeExcluded": "本文件不直接规定具体行业的评价指标权重和门槛值；行业评价标准应结合行业特点按附录A编制。",
+  "status": "现行",
+  "parseStatus": "pending",
+  "desc": "GB/T 36132-2025《绿色工厂评价通则》，代替GB/T 36132-2018。规定绿色工厂基本要求、能源低碳化/资源高效化/生产洁净化/产品绿色化/用地集约化五类评价指标、百分制评分规则和评价结果判定，并在附录B给出主要定量指标计算方法、附录C给出指标表示例。",
+  "sourceFile": "GBT_36132-2025.pdf",
+  "sourcePath": "99输出材料/10政策标准库/标准文件/GBT_36132-2025.pdf",
+  "structured": {
+    "kind": "policy",
+    "scenarioKind": "GF",
+    "parseMeta": {
+      "source": "standard-parsing-ai-assisted",
+      "skillId": "standard-parsing",
+      "skillName": "标准解析",
+      "fileName": "GBT_36132-2025.pdf",
+      "sourceFiles": [
+        {
+          "name": "GBT_36132-2025.pdf",
+          "role": "main",
+          "size": 363822
+        }
+      ],
+      "parsedAt": "2026-12-01T00:00:00.000Z",
+      "extraction": "PDF中文嵌入字体编码损坏，采用页面OCR恢复正文；按章节、附录和表C.1校核。",
+      "editionNote": "2025-12-31发布并实施，代替GB/T 36132-2018。"
+    },
+    "applyConditions": [
+      "绿色工厂是在规划、建设和生产运营全过程中贯彻绿色制造理念，实现能源低碳化、资源高效化、生产洁净化、产品绿色化和用地集约化的直接从事工业生产活动的企业。",
+      "近三年未发生安全、质量、环保等违法违规行为。",
+      "明确绿色制造相关管理层职责，制定绿色低碳发展中长期规划及年度量化目标。",
+      "实施、保持并持续改进质量、环境、能源和职业健康安全管理体系。",
+      "工厂应满足行业评价标准或评价方案规定的评价指标要求。"
+    ],
+    "indicators": [
+      {
+        "category": "能源低碳化",
+        "indicator": "1 能源消耗强度",
+        "name": "能源消耗强度",
+        "code": "1",
+        "indicatorType": "逆向定量",
+        "unit": "tce/产品单位或tce/万元",
+        "basicRequirement": "行业平均水平或适用国家强制性能源消耗限额2级水平",
+        "targetRequirement": "行业先进水平或适用国家强制性能源消耗限额1级水平",
+        "statCaliber": "计算并根据单位产品综合能耗或单位产值综合能耗与本行业先进水平或适用国家强制性能源消耗限额1级水平对标情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重30%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "能源低碳化",
+        "indicator": "2 碳排放强度",
+        "name": "碳排放强度",
+        "code": "2",
+        "indicatorType": "逆向定量",
+        "unit": "tCO₂/产品单位或tCO₂/万元",
+        "basicRequirement": "行业平均水平",
+        "targetRequirement": "行业先进水平",
+        "statCaliber": "计算并根据单位产品二氧化碳排放量或单位产值二氧化碳排放量与本行业先进水平对标情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重30%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "能源低碳化",
+        "indicator": "3 可再生能源利用率",
+        "name": "可再生能源利用率",
+        "code": "3",
+        "indicatorType": "正向定量",
+        "unit": "%",
+        "basicRequirement": "行业平均水平",
+        "targetRequirement": "行业先进水平",
+        "statCaliber": "计算并根据与本行业先进水平对标情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重30%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "能源低碳化",
+        "indicator": "4 能碳管理系统平台功能符合数量",
+        "name": "能碳管理系统平台功能符合数量",
+        "code": "4",
+        "indicatorType": "正向定量",
+        "unit": "项",
+        "basicRequirement": "行业平均水平",
+        "targetRequirement": "行业先进水平",
+        "statCaliber": "建成运行并统计能耗查询、能源消费量和强度计算、能源消费分析与用能策略推荐、能效对标、能流分析、能效平衡与优化、用能与碳排放预算管理、碳排放核算、碳足迹核算、供应链碳管理、碳核查支撑、碳资产管理等12项业务功能符合数量",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重30%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "资源高效化",
+        "indicator": "5 原材料消耗强度",
+        "name": "原材料消耗强度",
+        "code": "5",
+        "indicatorType": "逆向定量",
+        "unit": "原材料单位/产品单位或原材料单位/万元",
+        "basicRequirement": "行业平均水平",
+        "targetRequirement": "行业先进水平",
+        "statCaliber": "计算并根据单位产品主要原材料消耗量或单位产值主要原材料消耗量与本行业先进水平对标情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重30%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "资源高效化",
+        "indicator": "6 取水强度",
+        "name": "取水强度",
+        "code": "6",
+        "indicatorType": "逆向定量",
+        "unit": "m³/产品单位或m³/万元",
+        "basicRequirement": "行业平均水平或适用工业用水定额通用值",
+        "targetRequirement": "行业先进水平或适用工业用水定额先进值",
+        "statCaliber": "计算并根据单位产品取水量或单位产值取水量与本行业先进水平或适用工业用水定额先进值对标情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重30%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "资源高效化",
+        "indicator": "7 工业用水重复利用率",
+        "name": "工业用水重复利用率",
+        "code": "7",
+        "indicatorType": "正向定量",
+        "unit": "%",
+        "basicRequirement": "行业平均水平",
+        "targetRequirement": "行业先进水平",
+        "statCaliber": "计算并根据与本行业先进水平对标情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重30%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "资源高效化",
+        "indicator": "8 一般工业固体废物综合利用率",
+        "name": "一般工业固体废物综合利用率",
+        "code": "8",
+        "indicatorType": "正向定量",
+        "unit": "%",
+        "basicRequirement": "行业平均水平",
+        "targetRequirement": "行业先进水平",
+        "statCaliber": "计算并根据与本行业先进水平对标情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重30%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "生产洁净化",
+        "indicator": "9 生产工艺和设备先进性",
+        "name": "生产工艺和设备先进性",
+        "code": "9",
+        "indicatorType": "正向定性",
+        "unit": "—",
+        "basicRequirement": "—",
+        "targetRequirement": "采用国家鼓励的节能、节水、资源综合利用、低碳、环保先进适用技术和设备",
+        "statCaliber": "提供相关证明，依据与国家相关行政主管部门发布的推荐目录、行业规范条件等符合情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重16%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "生产洁净化",
+        "indicator": "10 绿色低碳改造升级项目投资",
+        "name": "绿色低碳改造升级项目投资",
+        "code": "10",
+        "indicatorType": "正向定量",
+        "unit": "%",
+        "basicRequirement": "行业平均水平",
+        "targetRequirement": "行业先进水平",
+        "statCaliber": "提供近3年绿色低碳改造升级项目投入和成效证明，按投资额占3年总产值比例与行业先进水平对标赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重16%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "生产洁净化",
+        "indicator": "11 主要污染物产生或排放强度",
+        "name": "主要污染物产生或排放强度",
+        "code": "11",
+        "indicatorType": "逆向定量",
+        "unit": "污染物单位/产品单位或污染物单位/万元",
+        "basicRequirement": "行业平均水平",
+        "targetRequirement": "行业先进水平",
+        "statCaliber": "计算并根据单位产品或产值废水、废气及主要污染物产生量或排放量与本行业先进水平对标情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重16%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "产品绿色化",
+        "indicator": "12 开展绿色设计",
+        "name": "开展绿色设计",
+        "code": "12",
+        "indicatorType": "正向定性",
+        "unit": "—",
+        "basicRequirement": "—",
+        "targetRequirement": "依据GB/T 24256提供绿色设计报告并取得良好环境绩效",
+        "statCaliber": "说明产品原材料选用、生产制造、包装运输、使用维护、废弃处置等阶段环境因素识别及引入产品设计情况",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重16%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "产品绿色化",
+        "indicator": "13 开展产品碳足迹量化",
+        "name": "开展产品碳足迹量化",
+        "code": "13",
+        "indicatorType": "正向定性",
+        "unit": "—",
+        "basicRequirement": "—",
+        "targetRequirement": "依据GB/T 24067等适用标准或规范开展主要产品碳足迹量化并提供报告",
+        "statCaliber": "产品类别依据GB/T 4754并结合具体产品分类归类，根据已开展情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重16%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      },
+      {
+        "category": "用地集约化",
+        "indicator": "14 土地产出率",
+        "name": "土地产出率",
+        "code": "14",
+        "indicatorType": "正向定量",
+        "unit": "产品单位/m²或万元/m²",
+        "basicRequirement": "行业平均水平",
+        "targetRequirement": "行业或地方先进水平",
+        "statCaliber": "计算并根据单位用地面积产能或单位用地面积产值与行业或地方先进水平对标情况赋分",
+        "weight": "",
+        "starRule": "",
+        "required": "参考示例权重8%大类",
+        "clauseRef": "附录C 表C.1",
+        "sourceFile": "GBT_36132-2025.pdf"
+      }
+    ],
+    "materialRequirements": [
+      "企业基本情况及近三年安全、质量、环保合规证明材料",
+      "绿色制造管理层职责文件、绿色低碳发展中长期规划及年度量化目标",
+      "质量管理体系、环境管理体系、能源管理体系和职业健康安全管理体系认证或运行材料",
+      "行业绿色工厂评价标准或评价方案",
+      "能源消耗、碳排放、资源消耗、水耗、固废、污染物、产品、土地等指标核算数据及证明材料",
+      "主要定量指标的计算过程、统计口径、数据来源和合格产品产量/产值依据",
+      "绿色设计、产品碳足迹量化、绿色产品等证明材料",
+      "评价指标表及评分依据、行业引领值与基准值来源说明",
+      "评价年数据和必要的历史对比数据",
+      "评价结论及支撑材料目录"
+    ],
+    "mappings": [
+      {
+        "indicator": "能源消耗强度",
+        "dataSource": "综合能耗、合格产品产量或产值",
+        "factorCategory": "能源折标系数",
+        "formula": "Eui = Ei ÷ Qi 或 Egi = Ei ÷ Gi",
+        "clauseRef": "附录B.1、B.2"
+      },
+      {
+        "indicator": "碳排放强度",
+        "dataSource": "二氧化碳排放量、合格产品产量或产值",
+        "factorCategory": "温室气体核算因子",
+        "formula": "Cui = Ci ÷ Qi 或 Cgi = Ci ÷ Gi",
+        "clauseRef": "附录B.3、B.4"
+      },
+      {
+        "indicator": "可再生能源利用率",
+        "dataSource": "可再生能源消耗量、综合能耗",
+        "factorCategory": "可再生能源折标系数",
+        "formula": "Rre = Erei ÷ E × 100%",
+        "clauseRef": "附录B.5"
+      },
+      {
+        "indicator": "原材料消耗强度",
+        "dataSource": "主要原材料消耗量、合格产品产量或产值",
+        "factorCategory": "原材料计量",
+        "formula": "Mui = Mi ÷ Qi 或 Mgi = Mi ÷ Gi",
+        "clauseRef": "附录B.6、B.7"
+      },
+      {
+        "indicator": "取水强度",
+        "dataSource": "取水量、合格产品产量或产值",
+        "factorCategory": "水计量",
+        "formula": "Vui = Vi ÷ Qi 或 Vgi = Vi ÷ Gi",
+        "clauseRef": "附录B.8、B.9"
+      },
+      {
+        "indicator": "工业用水重复利用率",
+        "dataSource": "重复利用水量、取水量",
+        "factorCategory": "水计量",
+        "formula": "Rw = Vr ÷ (Vr + Vi) × 100%",
+        "clauseRef": "附录B.10"
+      },
+      {
+        "indicator": "一般工业固体废物综合利用率",
+        "dataSource": "一般工业固废综合利用量、产生量、往年贮存量",
+        "factorCategory": "固废统计",
+        "formula": "Kr = Zr ÷ (Zi + Zp) × 100%",
+        "clauseRef": "附录B.11"
+      },
+      {
+        "indicator": "主要污染物产生或排放强度",
+        "dataSource": "污染物产生/排放量、合格产品产量或产值",
+        "factorCategory": "污染物计量",
+        "formula": "Sui = Si ÷ Qi 或 Sgi = Si ÷ Gi",
+        "clauseRef": "附录B.20~B.23"
+      },
+      {
+        "indicator": "土地产出率",
+        "dataSource": "总产能或总产值、总用地面积",
+        "factorCategory": "土地计量",
+        "formula": "单位用地面积产能或产值 = 总产能/产值 ÷ 用地面积",
+        "clauseRef": "附录B.24~B.26"
+      }
+    ],
+    "dimensions": [
+      {
+        "key": "principle",
+        "name": "评价基本要求与原则",
+        "label": "评价基本要求与原则",
+        "desc": "绿色工厂定义/评价范围/评价原则/基本要求/评价流程",
+        "type": "list",
+        "points": [
+          {
+            "text": "绿色工厂是在规划、建设和生产运营全过程中贯彻绿色制造理念，实现能源低碳化、资源高效化、生产洁净化、产品绿色化和用地集约化的直接从事工业生产活动的企业。",
+            "clauseRefs": [
+              "第3.1条 绿色工厂"
+            ],
+            "verified": false
+          },
+          {
+            "text": "本文件适用于工业行业制定绿色工厂评价标准和相关技术依据，也适用于指导相关企业开展绿色工厂创建工作。",
+            "clauseRefs": [
+              "第1章 范围"
+            ],
+            "verified": false
+          },
+          {
+            "text": "绿色工厂评价指标体系由基本要求和评价指标构成；基本要求包括应符合的法律法规、管理职责和管理体系等。",
+            "clauseRefs": [
+              "第4.1条 评价指标体系构成"
+            ],
+            "verified": false
+          },
+          {
+            "text": "评价指标包括能源低碳化、资源高效化、生产洁净化、产品绿色化和用地集约化五类一级指标。",
+            "clauseRefs": [
+              "第4.1条 评价指标体系构成"
+            ],
+            "verified": false
+          },
+          {
+            "text": "每类一级指标下设若干二级指标，并可根据具体行业特点增加三级指标；最低层级评价指标是直接评分指标。",
+            "clauseRefs": [
+              "第4.1条 评价指标体系构成"
+            ],
+            "verified": false
+          },
+          {
+            "text": "最低层级评价指标根据定量或定性属性以及与绿色化绩效水平的正负相关性，分为正向定量、正向定性、逆向定量、逆向定性四类。",
+            "clauseRefs": [
+              "第4.1条 评价指标体系构成"
+            ],
+            "verified": false
+          },
+          {
+            "text": "绿色工厂基本要求包括：近三年未发生安全、质量、环保等违法违规行为。",
+            "clauseRefs": [
+              "第4.2条 基本要求 a）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "绿色工厂基本要求包括：明确绿色制造相关管理层职责，制定绿色低碳发展中长期规划及年度量化目标。",
+            "clauseRefs": [
+              "第4.2条 基本要求 b）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "绿色工厂基本要求包括：实施、保持并持续改进质量、环境、能源和职业健康安全管理体系。",
+            "clauseRefs": [
+              "第4.2条 基本要求 c）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "宜根据行业特点制定具体评价方案或评价标准开展绿色工厂评价。",
+            "clauseRefs": [
+              "第4.4.1条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "评价方案内容应包含具体评价指标及其引领值、基准值、指标权重、评分规则；评价标准应按附录A编写。",
+            "clauseRefs": [
+              "第4.4.1条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "实施评价的组织应依据评价要求进行分析；工厂符合基本要求且评价结果达到评价指标要求时，判定为绿色工厂。",
+            "clauseRefs": [
+              "第6.2条"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "energy",
+        "name": "能源低碳化",
+        "label": "能源低碳化",
+        "desc": "能源结构/能源消费/利用效率/可再生能源/节能降碳",
+        "type": "list",
+        "points": [
+          {
+            "text": "能源低碳化指标应从减少能源消耗和碳排放、提高能源利用效率等方面提出。",
+            "clauseRefs": [
+              "第4.3.1.1条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "根据行业特点重点选取能源消耗强度、碳排放强度、可再生能源利用率等指标。",
+            "clauseRefs": [
+              "第4.3.1.2条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "可再生能源包括水能、风能、太阳能、生物质能、地热能、海洋能等。",
+            "clauseRefs": [
+              "第4.3.1.2条 注"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产品综合能耗 Eui = Ei ÷ Qi；Ei为评价年第i种产品综合能耗（不含原料用能），Qi为合格产品产量。",
+            "clauseRefs": [
+              "附录B.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "同时生产多种产品时，应按每种产品实际消耗能源分别计算；无法分别计量时，可折算标准产品或按产量与能耗量比例分摊。",
+            "clauseRefs": [
+              "附录B.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产值综合能耗 Egi = Ei ÷ Gi；Gi为评价年第i种产品产值。",
+            "clauseRefs": [
+              "附录B.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产品二氧化碳排放量 Cui = Ci ÷ Qi；Ci依据GB/T 32150、GB/T 32151或适用标准核算，核算边界原则上与单位产品综合能耗一致。",
+            "clauseRefs": [
+              "附录B.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产值二氧化碳排放量 Cgi = Ci ÷ Gi。",
+            "clauseRefs": [
+              "附录B.4"
+            ],
+            "verified": false
+          },
+          {
+            "text": "可再生能源利用率 Rre = Erei ÷ E × 100%；Erei为可再生能源消耗量，E为主要、辅助和附属生产系统综合能耗（不含原料用能）。",
+            "clauseRefs": [
+              "附录B.5"
+            ],
+            "verified": false
+          },
+          {
+            "text": "可再生能源电力消费包括自发自用、市场化交易购入使用、具备专线直供交易结算凭证的电力，以及单独购买的绿证对应电量；应依据合同、结算凭证、绿证或交易机构核算清单，遵循不重复计算原则统计。",
+            "clauseRefs": [
+              "附录B.5 注"
+            ],
+            "verified": false
+          },
+          {
+            "text": "附录C示例指标将能源消耗强度、碳排放强度、可再生能源利用率、能碳管理系统平台功能符合数量列于能源低碳化类别。",
+            "clauseRefs": [
+              "附录C 表C.1"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "resource",
+        "name": "资源高效化",
+        "label": "资源高效化",
+        "desc": "原材料利用/水资源利用/资源循环/固废利用/产出效率",
+        "type": "list",
+        "points": [
+          {
+            "text": "资源高效化指标应从减少资源消耗、提高资源利用效率等方面提出。",
+            "clauseRefs": [
+              "第4.3.2.1条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "根据行业特点重点选取原材料消耗强度、取水强度、工业用水重复利用率、一般工业固体废物综合利用率等指标。",
+            "clauseRefs": [
+              "第4.3.2.2条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产品主要原材料消耗量 Mui = Mi ÷ Qi。",
+            "clauseRefs": [
+              "附录B.6"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产值主要原材料消耗量 Mgi = Mi ÷ Gi。",
+            "clauseRefs": [
+              "附录B.7"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产品取水量 Vui = Vi ÷ Qi；取水范围包括主要、辅助和附属生产系统，不包括基础设施建设和改造、消防、外供等。",
+            "clauseRefs": [
+              "附录B.8"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产值取水量 Vgi = Vi ÷ Gi。",
+            "clauseRefs": [
+              "附录B.9"
+            ],
+            "verified": false
+          },
+          {
+            "text": "工业用水重复利用率 Rw = Vr ÷ (Vr + Vi) × 100%；Vr为重复利用水量（循环利用、直接和经处理后回收再利用水量总和），Vi为取水量。",
+            "clauseRefs": [
+              "附录B.10"
+            ],
+            "verified": false
+          },
+          {
+            "text": "一般工业固体废物综合利用率 Kr = Zr ÷ (Zi + Zp) × 100%；Zr为综合利用量（不含外购），Zi为产生量，Zp为综合利用往年贮存量。",
+            "clauseRefs": [
+              "附录B.11"
+            ],
+            "verified": false
+          },
+          {
+            "text": "固废指标统计范围参考《固体废物污染环境防治信息发布指南》。",
+            "clauseRefs": [
+              "附录B.11 注"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "clean",
+        "name": "生产洁净化",
+        "label": "生产洁净化",
+        "desc": "清洁生产/污染物排放/污染防治/过程控制/环境管理",
+        "type": "list",
+        "points": [
+          {
+            "text": "生产洁净化指标应从采用节能、节水、节材、减污、降碳先进适用工艺技术和设备，促进技术改造升级，源头减少污染物产生和有毒有害物质替代等方面提出。",
+            "clauseRefs": [
+              "第4.3.3.1条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "根据行业特点重点选取生产工艺和设备先进性、绿色低碳改造升级、主要污染物产生或排放强度等指标。",
+            "clauseRefs": [
+              "第4.3.3.2条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产品废水产生量 Wui = Wi ÷ Qi；单位产值废水产生量 Wgi = Wi ÷ Gi。",
+            "clauseRefs": [
+              "附录B.12、B.13"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产品废水排放量 Wui = Wi ÷ Qi；单位产值废水排放量 Wgi = Wi ÷ Gi。",
+            "clauseRefs": [
+              "附录B.14、B.15"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产品废气产生量 Pui = Pi ÷ Qi；单位产值废气产生量 Pgi = Pi ÷ Gi。",
+            "clauseRefs": [
+              "附录B.16、B.17"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产品废气排放量 Pui = Pi ÷ Qi；单位产值废气排放量 Pgi = Pi ÷ Gi。",
+            "clauseRefs": [
+              "附录B.18、B.19"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产品主要污染物产生量 Sui = Si ÷ Qi；单位产值主要污染物产生量 Sgi = Si ÷ Gi。",
+            "clauseRefs": [
+              "附录B.20、B.21"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位产品主要污染物排放量 Sui = Si ÷ Qi；单位产值主要污染物排放量 Sgi = Si ÷ Gi。",
+            "clauseRefs": [
+              "附录B.22、B.23"
+            ],
+            "verified": false
+          },
+          {
+            "text": "附录C示例要求生产工艺和设备先进性提供采用国家鼓励的节能、节水、资源综合利用、低碳、环保先进工艺技术和设备的证明。",
+            "clauseRefs": [
+              "附录C 表C.1 第9项"
+            ],
+            "verified": false
+          },
+          {
+            "text": "绿色低碳改造升级示例指标要求提供近3年实施项目投入和成效证明，按投资额占3年总产值比例与行业先进水平对标赋分。",
+            "clauseRefs": [
+              "附录C 表C.1 第10项"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "product",
+        "name": "产品绿色化",
+        "label": "产品绿色化",
+        "desc": "绿色设计/绿色产品/有害物质控制/生命周期评价",
+        "type": "list",
+        "points": [
+          {
+            "text": "产品绿色化指标应依据生命周期理念，从开展绿色设计、产品碳足迹量化、加强有害物质管控、开发绿色产品、提升绿色产值等方面提出。",
+            "clauseRefs": [
+              "第4.3.4.1条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "根据行业特点重点选取绿色设计、产品碳足迹等指标。",
+            "clauseRefs": [
+              "第4.3.4.2条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "绿色设计示例指标应依据GB/T 24256提供报告，说明产品原材料选用、生产制造、包装运输、使用维护、废弃处置等阶段的环境因素识别，并将环境因素引入产品设计和开发。",
+            "clauseRefs": [
+              "附录C 表C.1 第12项"
+            ],
+            "verified": false
+          },
+          {
+            "text": "产品碳足迹示例指标应依据GB/T 24067等适用标准或规范开展主要产品碳足迹量化并提供报告。",
+            "clauseRefs": [
+              "附录C 表C.1 第13项"
+            ],
+            "verified": false
+          },
+          {
+            "text": "产品类别依据GB/T 4754并结合具体产品分类归类，根据已开展情况赋分。",
+            "clauseRefs": [
+              "附录C 表C.1 第13项"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "land",
+        "name": "用地集约化",
+        "label": "用地集约化",
+        "desc": "土地利用效率/厂区布局/建筑集约/土地资源管理",
+        "type": "list",
+        "points": [
+          {
+            "text": "用地集约化指标应从提升工业用地节约、集约利用水平等方面提出。",
+            "clauseRefs": [
+              "第4.3.5.1条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "根据行业特点重点选取土地产出率、建筑系数、容积率等指标。",
+            "clauseRefs": [
+              "第4.3.5.2条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位用地面积产能 = 工厂总产能 ÷ 工厂总用地面积；总产能以年代表产品可产出量当量求和。",
+            "clauseRefs": [
+              "附录B.24"
+            ],
+            "verified": false
+          },
+          {
+            "text": "产品换算系数 ki = ti ÷ t0；ti为第i种产品时间定额，t0为代表产品时间定额。",
+            "clauseRefs": [
+              "附录B.25"
+            ],
+            "verified": false
+          },
+          {
+            "text": "单位用地面积产值 = 评价年工厂总产值 ÷ 工厂总用地面积。",
+            "clauseRefs": [
+              "附录B.26"
+            ],
+            "verified": false
+          },
+          {
+            "text": "建筑系数 = (总建筑物占地面积 + 总构筑物占地面积 + 堆场用地面积) ÷ 工厂总用地面积。",
+            "clauseRefs": [
+              "附录B.27"
+            ],
+            "verified": false
+          },
+          {
+            "text": "容积率 = 工厂总建筑面积 ÷ 工厂总用地面积。",
+            "clauseRefs": [
+              "附录B.28"
+            ],
+            "verified": false
+          },
+          {
+            "text": "工厂总用地面积按土地权属、界址确定。",
+            "clauseRefs": [
+              "附录B.24~B.28"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "indicator",
+        "name": "评价指标与实施要求",
+        "label": "评价指标与实施要求",
+        "desc": "指标定义/指标计算/基准值引领值/评分规则/证明材料",
+        "type": "list",
+        "points": [
+          {
+            "text": "评价中涉及的主要定量指标应按附录B方法计算；若有能源消耗限额、工业用水定额等适用标准，应按相关标准计算。",
+            "clauseRefs": [
+              "第4.4.2条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "评价指标的引领值为工厂宜达到的标杆水平，以覆盖本行业前5%的先进水平为取值原则，并应具有一定技术前瞻性。",
+            "clauseRefs": [
+              "第4.4.3条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "评价指标的基准值为工厂应达到的基本水平，宜针对定量指标结合行业情况设置，并以行业平均水平为取值原则。",
+            "clauseRefs": [
+              "第4.4.3条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "评价指标权重应根据其对绿色化水平影响的重要性和敏感度确定，宜采用专家咨询法、层次分析法或值法分别对各级指标赋权。",
+            "clauseRefs": [
+              "第4.4.4条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "评价应采用百分制法对各评价指标进行评分。",
+            "clauseRefs": [
+              "第5.1条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "评价指标实际值达到或优于引领值时得满分；未达到基准值时得零分。",
+            "clauseRefs": [
+              "第5.2条 a）、b）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "实际值介于引领值和基准值之间时，宜采用线性比例法、极差法等方法计算分值。",
+            "clauseRefs": [
+              "第5.2条 c）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "评价结果应为各一级评价指标综合得分的累计分值。",
+            "clauseRefs": [
+              "第6.1条"
+            ],
+            "verified": false
+          },
+          {
+            "text": "附录A规定绿色工厂评价标准文件结构：范围、规范性引用文件、术语和定义、评价指标体系（基本要求、评价指标和评分规则）、评价结果、附录A（规范性）主要定量指标计算方法。",
+            "clauseRefs": [
+              "附录A.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "评价指标应以表A.1格式编写，包含一级指标、序号、二级指标、指标类型、单位、引领值、基准值、权重分值、评分规则。",
+            "clauseRefs": [
+              "附录A.3 表A.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "附录C表C.1为资料性示例；表中权重取值仅作为示例提供参考，不应作为所有行业的强制权重。",
+            "clauseRefs": [
+              "附录C 表C.1 注"
+            ],
+            "verified": false
+          }
+        ]
+      }
+    ],
+    "params": [
+      {
+        "key": "applicability",
+        "value": {
+          "object": "直接从事工业生产活动的企业",
+          "purpose": "行业制定绿色工厂评价标准和技术依据，指导企业开展绿色工厂创建",
+          "minimum": "符合基本要求且评价结果达到评价指标要求",
+          "levelRule": "本文件未规定统一分数等级"
+        },
+        "clauseRefs": [
+          "第1章 范围",
+          "第3.1条",
+          "第6.2条"
+        ]
+      },
+      {
+        "key": "indicatorSystem",
+        "value": {
+          "basicRequirements": 3,
+          "firstLevel": [
+            "能源低碳化",
+            "资源高效化",
+            "生产洁净化",
+            "产品绿色化",
+            "用地集约化"
+          ],
+          "indicatorTypes": [
+            "正向定量",
+            "正向定性",
+            "逆向定量",
+            "逆向定性"
+          ],
+          "exampleWeights": {
+            "能源低碳化": "30%（参考示例）",
+            "资源高效化": "30%（参考示例）",
+            "生产洁净化": "16%（参考示例）",
+            "产品绿色化": "16%（参考示例）",
+            "用地集约化": "8%（参考示例）"
+          }
+        },
+        "clauseRefs": [
+          "第4.1条",
+          "第4.2条",
+          "附录C 表C.1"
+        ]
+      },
+      {
+        "key": "calcRule",
+        "value": {
+          "method": "按附录B计算主要定量指标；有适用能耗限额、用水定额等标准时按相关标准计算",
+          "scoring": "百分制；达到或优于引领值满分；未达到基准值零分；区间内采用线性比例法或极差法",
+          "result": "各一级评价指标综合得分累计",
+          "levelRule": "标准正文未规定统一分数等级"
+        },
+        "clauseRefs": [
+          "第4.4.2条",
+          "第5章",
+          "第6章"
+        ]
+      },
+      {
+        "key": "dataQuality",
+        "value": {
+          "traceable": true,
+          "calculationTrace": true,
+          "evidence": true,
+          "principle": "指标数据应可追溯；评价方案应明确指标、引领值、基准值、权重和评分规则"
+        },
+        "clauseRefs": [
+          "第4.4.1条",
+          "附录A"
+        ]
+      },
+      {
+        "key": "timeBoundary",
+        "value": "评价年；绿色低碳改造升级示例指标采用近3年数据",
+        "definition": "主要指标按评价年计算；附录C绿色低碳改造升级示例指标按近3年项目投资额占3年总产值比例评价。",
+        "clauseRefs": [
+          "附录B",
+          "附录C 表C.1 第10项"
+        ]
+      },
+      {
+        "key": "factorPriority",
+        "value": [
+          "行业评价标准规定的引领值/基准值",
+          "适用国家强制性能源消耗限额或工业用水定额",
+          "行业先进水平/平均水平",
+          "地方先进水平"
+        ],
+        "clauseRefs": [
+          "第4.4.2条",
+          "第4.4.3条",
+          "附录C"
+        ]
+      },
+      {
+        "key": "reportingMinimum",
+        "value": {
+          "basicRequirements": true,
+          "fiveIndicatorCategories": true,
+          "scoreRule": true,
+          "calculationMethods": true,
+          "evidence": true
+        },
+        "clauseRefs": [
+          "附录A",
+          "附录C"
+        ]
+      },
+      {
+        "key": "materialRequirements",
+        "value": [
+          "企业基本情况及近三年安全、质量、环保合规证明材料",
+          "绿色制造管理层职责文件、绿色低碳发展中长期规划及年度量化目标",
+          "质量管理体系、环境管理体系、能源管理体系和职业健康安全管理体系认证或运行材料",
+          "行业绿色工厂评价标准或评价方案",
+          "能源消耗、碳排放、资源消耗、水耗、固废、污染物、产品、土地等指标核算数据及证明材料",
+          "主要定量指标的计算过程、统计口径、数据来源和合格产品产量/产值依据",
+          "绿色设计、产品碳足迹量化、绿色产品等证明材料",
+          "评价指标表及评分依据、行业引领值与基准值来源说明",
+          "评价年数据和必要的历史对比数据",
+          "评价结论及支撑材料目录"
+        ],
+        "clauseRefs": [
+          "第4.2条",
+          "附录A",
+          "附录C"
+        ]
+      }
+    ],
+    "formulas": [
+      {
+        "code": "GF-B01",
+        "name": "单位产品综合能耗",
+        "expression": "Eui = Ei ÷ Qi",
+        "resultIndicator": "单位产品综合能耗",
+        "resultUnit": "tce/产品单位",
+        "paramRefs": [
+          "Ei",
+          "Qi"
+        ],
+        "paramRefsText": "Ei, Qi",
+        "clauseRef": "附录B.1",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B02",
+        "name": "单位产值综合能耗",
+        "expression": "Egi = Ei ÷ Gi",
+        "resultIndicator": "单位产值综合能耗",
+        "resultUnit": "tce/万元",
+        "paramRefs": [
+          "Ei",
+          "Gi"
+        ],
+        "paramRefsText": "Ei, Gi",
+        "clauseRef": "附录B.2",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B03",
+        "name": "单位产品二氧化碳排放量",
+        "expression": "Cui = Ci ÷ Qi",
+        "resultIndicator": "单位产品二氧化碳排放量",
+        "resultUnit": "tCO₂/产品单位",
+        "paramRefs": [
+          "Ci",
+          "Qi"
+        ],
+        "paramRefsText": "Ci, Qi",
+        "clauseRef": "附录B.3",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B04",
+        "name": "单位产值二氧化碳排放量",
+        "expression": "Cgi = Ci ÷ Gi",
+        "resultIndicator": "单位产值二氧化碳排放量",
+        "resultUnit": "tCO₂/万元",
+        "paramRefs": [
+          "Ci",
+          "Gi"
+        ],
+        "paramRefsText": "Ci, Gi",
+        "clauseRef": "附录B.4",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B05",
+        "name": "可再生能源利用率",
+        "expression": "Rre = Erei ÷ E × 100%",
+        "resultIndicator": "可再生能源利用率",
+        "resultUnit": "%",
+        "paramRefs": [
+          "Erei",
+          "E"
+        ],
+        "paramRefsText": "Erei, E",
+        "clauseRef": "附录B.5",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B06",
+        "name": "单位产品主要原材料消耗量",
+        "expression": "Mui = Mi ÷ Qi",
+        "resultIndicator": "单位产品主要原材料消耗量",
+        "resultUnit": "原材料单位/产品单位",
+        "paramRefs": [
+          "Mi",
+          "Qi"
+        ],
+        "paramRefsText": "Mi, Qi",
+        "clauseRef": "附录B.6",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B07",
+        "name": "单位产值主要原材料消耗量",
+        "expression": "Mgi = Mi ÷ Gi",
+        "resultIndicator": "单位产值主要原材料消耗量",
+        "resultUnit": "原材料单位/万元",
+        "paramRefs": [
+          "Mi",
+          "Gi"
+        ],
+        "paramRefsText": "Mi, Gi",
+        "clauseRef": "附录B.7",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B08",
+        "name": "单位产品取水量",
+        "expression": "Vui = Vi ÷ Qi",
+        "resultIndicator": "单位产品取水量",
+        "resultUnit": "m³/产品单位",
+        "paramRefs": [
+          "Vi",
+          "Qi"
+        ],
+        "paramRefsText": "Vi, Qi",
+        "clauseRef": "附录B.8",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B09",
+        "name": "单位产值取水量",
+        "expression": "Vgi = Vi ÷ Gi",
+        "resultIndicator": "单位产值取水量",
+        "resultUnit": "m³/万元",
+        "paramRefs": [
+          "Vi",
+          "Gi"
+        ],
+        "paramRefsText": "Vi, Gi",
+        "clauseRef": "附录B.9",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B10",
+        "name": "工业用水重复利用率",
+        "expression": "Rw = Vr ÷ (Vr + Vi) × 100%",
+        "resultIndicator": "工业用水重复利用率",
+        "resultUnit": "%",
+        "paramRefs": [
+          "Vr",
+          "Vi"
+        ],
+        "paramRefsText": "Vr, Vi",
+        "clauseRef": "附录B.10",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B11",
+        "name": "一般工业固体废物综合利用率",
+        "expression": "Kr = Zr ÷ (Zi + Zp) × 100%",
+        "resultIndicator": "一般工业固体废物综合利用率",
+        "resultUnit": "%",
+        "paramRefs": [
+          "Zr",
+          "Zi",
+          "Zp"
+        ],
+        "paramRefsText": "Zr, Zi, Zp",
+        "clauseRef": "附录B.11",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B12",
+        "name": "单位产品废水产生量",
+        "expression": "Wui = Wi ÷ Qi",
+        "resultIndicator": "单位产品废水产生量",
+        "resultUnit": "t/产品单位",
+        "paramRefs": [
+          "Wi",
+          "Qi"
+        ],
+        "paramRefsText": "Wi, Qi",
+        "clauseRef": "附录B.12",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B13",
+        "name": "单位产值废水产生量",
+        "expression": "Wgi = Wi ÷ Gi",
+        "resultIndicator": "单位产值废水产生量",
+        "resultUnit": "t/万元",
+        "paramRefs": [
+          "Wi",
+          "Gi"
+        ],
+        "paramRefsText": "Wi, Gi",
+        "clauseRef": "附录B.13",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B14",
+        "name": "单位产品废水排放量",
+        "expression": "Wui = Wi ÷ Qi",
+        "resultIndicator": "单位产品废水排放量",
+        "resultUnit": "t/产品单位",
+        "paramRefs": [
+          "Wi",
+          "Qi"
+        ],
+        "paramRefsText": "Wi, Qi",
+        "clauseRef": "附录B.14",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B15",
+        "name": "单位产值废水排放量",
+        "expression": "Wgi = Wi ÷ Gi",
+        "resultIndicator": "单位产值废水排放量",
+        "resultUnit": "t/万元",
+        "paramRefs": [
+          "Wi",
+          "Gi"
+        ],
+        "paramRefsText": "Wi, Gi",
+        "clauseRef": "附录B.15",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B16",
+        "name": "单位产品废气产生量",
+        "expression": "Pui = Pi ÷ Qi",
+        "resultIndicator": "单位产品废气产生量",
+        "resultUnit": "m³/产品单位",
+        "paramRefs": [
+          "Pi",
+          "Qi"
+        ],
+        "paramRefsText": "Pi, Qi",
+        "clauseRef": "附录B.16",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B17",
+        "name": "单位产值废气产生量",
+        "expression": "Pgi = Pi ÷ Gi",
+        "resultIndicator": "单位产值废气产生量",
+        "resultUnit": "m³/万元",
+        "paramRefs": [
+          "Pi",
+          "Gi"
+        ],
+        "paramRefsText": "Pi, Gi",
+        "clauseRef": "附录B.17",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B18",
+        "name": "单位产品废气排放量",
+        "expression": "Pui = Pi ÷ Qi",
+        "resultIndicator": "单位产品废气排放量",
+        "resultUnit": "m³/产品单位",
+        "paramRefs": [
+          "Pi",
+          "Qi"
+        ],
+        "paramRefsText": "Pi, Qi",
+        "clauseRef": "附录B.18",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B19",
+        "name": "单位产值废气排放量",
+        "expression": "Pgi = Pi ÷ Gi",
+        "resultIndicator": "单位产值废气排放量",
+        "resultUnit": "m³/万元",
+        "paramRefs": [
+          "Pi",
+          "Gi"
+        ],
+        "paramRefsText": "Pi, Gi",
+        "clauseRef": "附录B.19",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B20",
+        "name": "单位产品主要污染物产生量",
+        "expression": "Sui = Si ÷ Qi",
+        "resultIndicator": "单位产品主要污染物产生量",
+        "resultUnit": "污染物单位/产品单位",
+        "paramRefs": [
+          "Si",
+          "Qi"
+        ],
+        "paramRefsText": "Si, Qi",
+        "clauseRef": "附录B.20",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B21",
+        "name": "单位产值主要污染物产生量",
+        "expression": "Sgi = Si ÷ Gi",
+        "resultIndicator": "单位产值主要污染物产生量",
+        "resultUnit": "污染物单位/万元",
+        "paramRefs": [
+          "Si",
+          "Gi"
+        ],
+        "paramRefsText": "Si, Gi",
+        "clauseRef": "附录B.21",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B22",
+        "name": "单位产品主要污染物排放量",
+        "expression": "Sui = Si ÷ Qi",
+        "resultIndicator": "单位产品主要污染物排放量",
+        "resultUnit": "污染物单位/产品单位",
+        "paramRefs": [
+          "Si",
+          "Qi"
+        ],
+        "paramRefsText": "Si, Qi",
+        "clauseRef": "附录B.22",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B23",
+        "name": "单位产值主要污染物排放量",
+        "expression": "Sgi = Si ÷ Gi",
+        "resultIndicator": "单位产值主要污染物排放量",
+        "resultUnit": "污染物单位/万元",
+        "paramRefs": [
+          "Si",
+          "Gi"
+        ],
+        "paramRefsText": "Si, Gi",
+        "clauseRef": "附录B.23",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B24",
+        "name": "单位用地面积产能",
+        "expression": "n = C产能 ÷ A用地",
+        "resultIndicator": "单位用地面积产能",
+        "resultUnit": "产品单位/m²",
+        "paramRefs": [
+          "C产能",
+          "A用地"
+        ],
+        "paramRefsText": "C产能, A用地",
+        "clauseRef": "附录B.24",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B25",
+        "name": "产品换算系数",
+        "expression": "ki = ti ÷ t0",
+        "resultIndicator": "产品换算系数",
+        "resultUnit": "无量纲",
+        "paramRefs": [
+          "ti",
+          "t0"
+        ],
+        "paramRefsText": "ti, t0",
+        "clauseRef": "附录B.25",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B26",
+        "name": "单位用地面积产值",
+        "expression": "g = G ÷ A用地",
+        "resultIndicator": "单位用地面积产值",
+        "resultUnit": "万元/m²",
+        "paramRefs": [
+          "G",
+          "A用地"
+        ],
+        "paramRefsText": "G, A用地",
+        "clauseRef": "附录B.26",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B27",
+        "name": "建筑系数",
+        "expression": "r = (a总建筑物 + a总构筑物 + a堆场) ÷ A用地",
+        "resultIndicator": "建筑系数",
+        "resultUnit": "%",
+        "paramRefs": [
+          "a总建筑物",
+          "a总构筑物",
+          "a堆场",
+          "A用地"
+        ],
+        "paramRefsText": "a总建筑物, a总构筑物, a堆场, A用地",
+        "clauseRef": "附录B.27",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "code": "GF-B28",
+        "name": "容积率",
+        "expression": "R = A总建筑面积 ÷ A用地",
+        "resultIndicator": "容积率",
+        "resultUnit": "无量纲",
+        "paramRefs": [
+          "A总建筑面积",
+          "A用地"
+        ],
+        "paramRefsText": "A总建筑面积, A用地",
+        "clauseRef": "附录B.28",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      }
+    ],
+    "parameters": [
+      {
+        "key": "Ei",
+        "name": "产品综合能耗",
+        "definition": "评价年第i种产品的综合能耗，不含用作原料的能源。",
+        "unit": "tce",
+        "source": "工厂能源统计及产品能耗核算",
+        "value": "",
+        "clauseRef": "附录B.1",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Qi",
+        "name": "合格产品产量",
+        "definition": "评价年工厂第i种产品的合格产品产量。",
+        "unit": "产品单位",
+        "source": "生产记录及质量合格证明",
+        "value": "",
+        "clauseRef": "附录B.1",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Gi",
+        "name": "产品产值",
+        "definition": "评价年工厂第i种产品的产值。",
+        "unit": "万元",
+        "source": "财务或统计报表",
+        "value": "",
+        "clauseRef": "附录B.2",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Ci",
+        "name": "产品二氧化碳排放量",
+        "definition": "评价年第i种产品二氧化碳排放量，依据GB/T 32150、GB/T 32151或适用标准核算，边界原则上与单位产品综合能耗一致。",
+        "unit": "tCO₂",
+        "source": "温室气体核算报告及排放数据",
+        "value": "",
+        "clauseRef": "附录B.3",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Erei",
+        "name": "可再生能源消耗量",
+        "definition": "评价年工厂生产实际消费的各种可再生能源总量，折算为标准煤。",
+        "unit": "tce",
+        "source": "能源统计、交易合同、结算凭证、绿证或核算清单",
+        "value": "",
+        "clauseRef": "附录B.5",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "E",
+        "name": "综合能耗",
+        "definition": "主要生产系统、辅助生产系统和附属生产系统的综合能耗，不含用作原料的能源。",
+        "unit": "tce",
+        "source": "能源统计台账",
+        "value": "",
+        "clauseRef": "附录B.5",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Mi",
+        "name": "主要原材料消耗量",
+        "definition": "评价年工厂生产第i种产品的某种主要原材料消耗量。",
+        "unit": "原材料单位",
+        "source": "采购、领用和库存台账",
+        "value": "",
+        "clauseRef": "附录B.6",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Vi",
+        "name": "取水量",
+        "definition": "评价年工厂第i种产品的取水量，包括主要、辅助和附属生产系统，不包括基础设施建设和改造、消防、外供。",
+        "unit": "m³",
+        "source": "水计量记录及水费单",
+        "value": "",
+        "clauseRef": "附录B.8",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Vr",
+        "name": "重复利用水量",
+        "definition": "循环利用水量、直接和经处理后回收再利用水量总和。",
+        "unit": "m³",
+        "source": "水计量记录",
+        "value": "",
+        "clauseRef": "附录B.10",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Zr",
+        "name": "一般工业固废综合利用量",
+        "definition": "评价年工厂一般工业固体废物综合利用量，不含外购。",
+        "unit": "t",
+        "source": "固废台账及利用凭证",
+        "value": "",
+        "clauseRef": "附录B.11",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Zi",
+        "name": "一般工业固废产生量",
+        "definition": "评价年工厂一般工业固体废物产生量。",
+        "unit": "t",
+        "source": "固废台账",
+        "value": "",
+        "clauseRef": "附录B.11",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Zp",
+        "name": "综合利用往年贮存量",
+        "definition": "评价年工厂综合利用往年贮存的一般工业固体废物量。",
+        "unit": "t",
+        "source": "固废台账",
+        "value": "",
+        "clauseRef": "附录B.11",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Wi",
+        "name": "废水产生或排放量",
+        "definition": "评价年第i种产品的生产废水产生量或排放量。",
+        "unit": "t",
+        "source": "水计量、监测或统计记录",
+        "value": "",
+        "clauseRef": "附录B.12~B.15",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Pi",
+        "name": "废气产生或排放量",
+        "definition": "评价年第i种产品的废气产生量或排放量。",
+        "unit": "m³",
+        "source": "废气监测或统计记录",
+        "value": "",
+        "clauseRef": "附录B.16~B.19",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "Si",
+        "name": "主要污染物产生或排放量",
+        "definition": "评价年第i种产品的某种主要污染物产生量或排放量。",
+        "unit": "污染物单位",
+        "source": "环境监测、统计或许可证执行报告",
+        "value": "",
+        "clauseRef": "附录B.20~B.23",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "C产能",
+        "name": "工厂总产能",
+        "definition": "以年代表产品可产出量当量求和计算；代表产品为可产出量与工时定额乘积最大的产品。",
+        "unit": "产品单位",
+        "source": "生产能力和产品工时定额资料",
+        "value": "",
+        "clauseRef": "附录B.24",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "A用地",
+        "name": "工厂总用地面积",
+        "definition": "按土地权属、界址确定的总用地面积。",
+        "unit": "m²",
+        "source": "土地权属和界址资料",
+        "value": "",
+        "clauseRef": "附录B.24",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "ti",
+        "name": "第i种产品时间定额",
+        "definition": "第i种产品的工时定额。",
+        "unit": "工时/产品单位",
+        "source": "工艺定额资料",
+        "value": "",
+        "clauseRef": "附录B.25",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "t0",
+        "name": "代表产品时间定额",
+        "definition": "代表产品的工时定额。",
+        "unit": "工时/产品单位",
+        "source": "工艺定额资料",
+        "value": "",
+        "clauseRef": "附录B.25",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "G",
+        "name": "工厂总产值",
+        "definition": "评价年工厂总产值。",
+        "unit": "万元",
+        "source": "财务或统计报表",
+        "value": "",
+        "clauseRef": "附录B.26",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "a总建筑物",
+        "name": "总建筑物占地面积",
+        "definition": "工厂用地范围内各种建筑物占地面积。",
+        "unit": "m²",
+        "source": "总平面图及测绘资料",
+        "value": "",
+        "clauseRef": "附录B.27",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "a总构筑物",
+        "name": "总构筑物占地面积",
+        "definition": "用于生产和直接为生产服务的构筑物占地面积。",
+        "unit": "m²",
+        "source": "总平面图及测绘资料",
+        "value": "",
+        "clauseRef": "附录B.27",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "a堆场",
+        "name": "堆场用地面积",
+        "definition": "工厂堆场用地面积。",
+        "unit": "m²",
+        "source": "总平面图及测绘资料",
+        "value": "",
+        "clauseRef": "附录B.27",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "A总建筑面积",
+        "name": "总建筑面积",
+        "definition": "工厂总建筑面积，按适用建筑面积计算规则计算。",
+        "unit": "m²",
+        "source": "建筑测绘或竣工资料",
+        "value": "",
+        "clauseRef": "附录B.28",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "引领值",
+        "name": "指标引领值",
+        "definition": "工厂宜达到的标杆水平，以覆盖本行业前5%先进水平为取值原则，并具有技术前瞻性。",
+        "unit": "按指标确定",
+        "source": "行业评价标准或评价方案",
+        "value": "",
+        "clauseRef": "第4.4.3条",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "基准值",
+        "name": "指标基准值",
+        "definition": "工厂应达到的基本水平，定量指标宜结合行业情况设置，以行业平均水平为取值原则。",
+        "unit": "按指标确定",
+        "source": "行业评价标准或评价方案",
+        "value": "",
+        "clauseRef": "第4.4.3条",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "key": "指标权重",
+        "name": "指标权重",
+        "definition": "根据指标对绿色化水平影响的重要性和敏感度确定；可采用专家咨询法、层次分析法等赋权。",
+        "unit": "%或分值",
+        "source": "行业评价标准或评价方案",
+        "value": "",
+        "clauseRef": "第4.4.4条",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      }
+    ],
+    "calcRules": [
+      {
+        "type": "适用规则",
+        "content": "绿色工厂应符合基本要求：近三年无安全、质量、环保违法违规；明确管理层职责和中长期规划/年度量化目标；实施并持续改进质量、环境、能源和职业健康安全管理体系。",
+        "target": "绿色工厂基本要求",
+        "clauseRef": "第4.2条",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "评价指标由能源低碳化、资源高效化、生产洁净化、产品绿色化、用地集约化五类一级指标构成，可按行业增加二级、三级指标。",
+        "target": "评价指标体系",
+        "clauseRef": "第4.1条",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "type": "数据规则",
+        "content": "主要定量指标按附录B计算；有能源消耗限额、工业用水定额等适用标准时，应按相关标准计算。",
+        "target": "全部定量指标",
+        "clauseRef": "第4.4.2条",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "引领值以覆盖本行业前5%先进水平为取值原则；基准值以行业平均水平为取值原则；具体值由行业评价方案确定。",
+        "target": "引领值和基准值",
+        "clauseRef": "第4.4.3条",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "指标权重根据影响重要性和敏感度确定，宜采用专家咨询法、层次分析法等；附录C权重仅为示例参考，不得直接作为全行业强制权重。",
+        "target": "指标权重",
+        "clauseRef": "第4.4.4条；附录C 表C.1注",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "type": "精度规则",
+        "content": "采用百分制评分；达到或优于引领值得满分，未达到基准值得零分。",
+        "target": "评分",
+        "clauseRef": "第5.1条、第5.2条",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "type": "精度规则",
+        "content": "实际值介于引领值和基准值之间时，宜采用线性比例法、极差法等方法计算分值。",
+        "target": "评分区间",
+        "clauseRef": "第5.2条 c）",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "type": "校验规则",
+        "content": "评价结果为各一级评价指标综合得分累计；工厂符合基本要求且评价结果达到评价指标要求时判定为绿色工厂。",
+        "target": "评价结果",
+        "clauseRef": "第6.1条、第6.2条",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "type": "数据规则",
+        "content": "可再生能源电力消费应依据交易合同、结算凭证、绿证或交易机构核算清单统计，并遵循不重复计算原则。",
+        "target": "可再生能源利用率",
+        "clauseRef": "附录B.5 注",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      },
+      {
+        "type": "处理规则",
+        "content": "多产品工厂无法分别计量能耗时，可折算标准产品或按产量与能耗量比例分摊计算。",
+        "target": "单位产品/产值综合能耗",
+        "clauseRef": "附录B.1",
+        "sourceFile": "GBT_36132-2025.pdf",
+        "verified": false
+      }
+    ],
+    "reportTemplate": {
+      "file": {
+        "name": "GBT_36132-2025.pdf",
+        "pages": "23",
+        "uploadedAt": "2026-12-01"
+      },
+      "sections": [
+        {
+          "name": "一、企业基本情况",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "企业名称",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "统一社会信用代码",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "所属行业",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "主要产品",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "评价年",
+              "type": "number",
+              "unit": "年",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "工厂地址",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "联系人及联系方式",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            }
+          ]
+        },
+        {
+          "name": "二、基本要求符合情况",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "近三年安全、质量、环保违法违规情况",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "绿色制造管理层职责",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "绿色低碳发展中长期规划",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "年度量化目标",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "质量管理体系",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "环境管理体系",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "能源管理体系",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "职业健康安全管理体系",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            }
+          ]
+        },
+        {
+          "name": "三、评价指标表",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "一级指标",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "一级指标权重",
+              "type": "number",
+              "unit": "%",
+              "required": false,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "序号",
+              "type": "number",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "二级指标",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "指标类型",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "单位",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "引领值",
+              "type": "number",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "基准值",
+              "type": "number",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "权重分值",
+              "type": "number",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "实际值",
+              "type": "number",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "得分",
+              "type": "calc",
+              "unit": "",
+              "required": true,
+              "calcRule": "按第5章评分规则计算",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "评分规则",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "依据条款",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            }
+          ]
+        },
+        {
+          "name": "四、主要定量指标计算",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "指标名称",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "公式编码",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "分子/输入值",
+              "type": "number",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "分母/基准值",
+              "type": "number",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "计算结果",
+              "type": "calc",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "单位",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "数据来源",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "计算过程",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "依据条款",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            }
+          ]
+        },
+        {
+          "name": "五、评价结果",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "各一级指标综合得分",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "累计总分",
+              "type": "calc",
+              "unit": "分",
+              "required": true,
+              "calcRule": "各一级评价指标综合得分累计",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "是否满足基本要求",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "是否达到评价指标要求",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "绿色工厂评价结论",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "主要改进建议",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            }
+          ]
+        },
+        {
+          "name": "六、证明材料目录",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "证明材料编号",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "证明材料名称",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "对应指标",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "页码",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            },
+            {
+              "name": "备注",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": "",
+              "sourceFile": "GBT_36132-2025.pdf"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

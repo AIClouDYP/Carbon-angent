@@ -1,0 +1,1408 @@
+{
+  "code": "GHG Protocol",
+  "name": "温室气体核算体系：企业核算与报告标准（修订版）",
+  "type": "规范/指南",
+  "issuer": "世界资源研究所（WRI） / 世界可持续发展工商理事会（WBCSD）",
+  "year": "2004",
+  "yearNum": 2004,
+  "version": "V1",
+  "scenarios": [
+    "ORG"
+  ],
+  "scope": "适用于企业或组织核算并报告其拥有或控制业务产生的温室气体排放；至少分别核算和报告范围一与范围二，范围三按企业报告目标选择纳入。",
+  "scopeExcluded": "本标准关注企业或机构层面的温室气体核算与报告，不直接规定产品碳足迹、项目减排量或第三方核查的独立方法。",
+  "status": "现行",
+  "parseStatus": "effective",
+  "desc": "GHG Protocol 企业核算与报告标准中文修订版。规定五项核算与报告原则、组织边界与合并方法、范围一/二/三运营边界、基准年与重算、排放源识别与计算方法、清单质量管理、温室气体报告披露及核查配合要求。本次按「标准解析」Skill 对 124 页原文进行结构化解析，结果待人工核对后发布。",
+  "sourceFile": "GHG Protocol.pdf",
+  "sourcePath": "99输出材料/10政策标准库/标准文件/GHG Protocol.pdf",
+  "structured": {
+    "kind": "accounting",
+    "scenarioKind": "ORG",
+    "parseMeta": {
+      "source": "standard-parsing-ai-assisted",
+      "skillId": "standard-parsing",
+      "skillName": "标准解析",
+      "fileName": "GHG Protocol.pdf",
+      "sourceFiles": [
+        {
+          "name": "GHG Protocol.pdf",
+          "role": "main",
+          "size": 9462951
+        }
+      ],
+      "parsedAt": "2026-12-01T00:00:00.000Z",
+      "extraction": "前 46 页采用页面 OCR，后 78 页采用 PDF 原生文本；正文按章节与条款校核。",
+      "editionNote": "归档 PDF 为企业标准中文修订版，正文覆盖第 1~11 章、附录 I~VI；文件内含 2011 年基准年重算增补和 2006 年租赁增补。"
+    },
+    "params": [
+      {
+        "key": "scopeRule",
+        "value": {
+          "boundary": "先选择股权比例法或控制权法确定组织边界；采用控制权法时须在财务控制权与运营控制权中选择一种。合并规则须在组织所有层级一致采用。",
+          "scope": "运营边界分为范围一直接排放、范围二外购电力/热力/冷力间接排放、范围三其他间接排放；至少分别核算并报告范围一和范围二，范围三为选择性报告。"
+        },
+        "clauseRefs": [
+          "第3章 设定组织边界",
+          "第4章 设立运营边界"
+        ]
+      },
+      {
+        "key": "boundaryMethod",
+        "value": {
+          "allowed": [
+            "equity-share",
+            "financial-control",
+            "operational-control"
+          ],
+          "selected": "",
+          "consistency": "选定后在组织所有层级一致应用；报告须披露所选合并方法。"
+        },
+        "clauseRefs": [
+          "第3章 设定组织边界",
+          "第9章 报告温室气体排放量"
+        ]
+      },
+      {
+        "key": "indicatorMapping",
+        "value": {
+          "mode": "scope-category",
+          "note": "按范围一、范围二、范围三分别识别与汇总排放源。范围一包含固定燃烧、移动燃烧、工艺排放和无组织排放；范围二包含外购电力、热力、蒸汽或冷力的消耗；范围三覆盖价值链其他间接排放。"
+        },
+        "clauseRefs": [
+          "第4章 设立运营边界",
+          "第6章 识别与计算温室气体排放量"
+        ]
+      },
+      {
+        "key": "calcRule",
+        "value": {
+          "method": "活动数据 × 排放因子；必要时可采用直接监测、物料平衡或化学计量等方法",
+          "formula": "E_i = AD_i × EF_i",
+          "aggregation": "范围排放量按排放源汇总，企业排放量按范围及设施/业务单元汇总",
+          "co2e": "各温室气体排放量乘以相应全球增温潜势（GWP）折算为 CO₂e；本标准不提供固定 GWP 数值，应按适用计划与发布版本取值。"
+        },
+        "clauseRefs": [
+          "第6章 识别与计算温室气体排放量",
+          "第9章 报告温室气体排放量",
+          "词汇表 二氧化碳当量（CO2-e）"
+        ]
+      },
+      {
+        "key": "granularity",
+        "value": {
+          "time": "按报告期核算；选择基准年并保持报告期与基准年口径一致",
+          "space": "按组织、设施、业务单元、国家、排放源类型和范围汇总或细分"
+        },
+        "clauseRefs": [
+          "第5章 跟踪长期排放量",
+          "第9章 报告温室气体排放量"
+        ]
+      },
+      {
+        "key": "baseYear",
+        "value": {
+          "required": true,
+          "policy": "须选择和报告具有可核查排放数据的基准年并说明选择理由；须制定并一致执行基准年重算政策。",
+          "recalculationTriggers": [
+            "合并、收购、资产剥离",
+            "排放活动外包或内包",
+            "计算方法、排放因子或活动数据准确性发生重要变化",
+            "发现重大错误或累积错误"
+          ]
+        },
+        "clauseRefs": [
+          "第5章 跟踪长期排放量",
+          "第9章 报告温室气体排放量"
+        ]
+      },
+      {
+        "key": "dataQuality",
+        "value": {
+          "managementSystem": true,
+          "auditTrail": true,
+          "uncertainty": true,
+          "principle": "建立排放清单计划与质量管理体系，覆盖方法、数据、流程和文件记录；保留可追溯的审计线索。"
+        },
+        "clauseRefs": [
+          "第7章 管理排放清单质量",
+          "第10章 核查温室气体排放量"
+        ]
+      },
+      {
+        "key": "ghgGases",
+        "value": [
+          "CO2",
+          "CH4",
+          "N2O",
+          "HFCs",
+          "PFCs",
+          "SF6"
+        ],
+        "clauseRefs": [
+          "第4章 设立运营边界",
+          "第9章 报告温室气体排放量",
+          "词汇表 温室气体"
+        ]
+      },
+      {
+        "key": "emissionSources",
+        "value": [
+          "固定燃烧",
+          "移动燃烧",
+          "工艺排放",
+          "无组织排放",
+          "外购电力、热力或蒸汽消耗"
+        ],
+        "clauseRefs": [
+          "第6章 识别与计算温室气体排放量"
+        ]
+      },
+      {
+        "key": "excludedSources",
+        "value": [
+          "生物质燃烧产生的直接二氧化碳排放不计入范围一，须在范围外单独报告",
+          "《京都议定书》未规定的温室气体不计入范围一，可单独报告"
+        ],
+        "clauseRefs": [
+          "第4章 设立运营边界",
+          "第9章 报告温室气体排放量"
+        ]
+      },
+      {
+        "key": "factorPriority",
+        "value": [
+          "具体排放源或设施的排放因子",
+          "供应商或本地电网排放因子",
+          "地区或全国公布排放因子",
+          "通用缺省排放因子"
+        ],
+        "clauseRefs": [
+          "第6章 收集数据与选择排放因子",
+          "附录I 选择电力排放因子"
+        ]
+      },
+      {
+        "key": "reportingMinimum",
+        "value": {
+          "scope1": true,
+          "scope2": true,
+          "scope3": false,
+          "separateByScope": true,
+          "biogenicOutsideScopes": true
+        },
+        "clauseRefs": [
+          "第4章 设立运营边界",
+          "第9章 报告温室气体排放量"
+        ]
+      },
+      {
+        "key": "materialityThreshold",
+        "value": "",
+        "definition": "核查中判断误差或遗漏是否具有实质性的阈值。正文给出超过被核查清单总量 5% 的经验法则，同时要求结合信息背景判断；具体阈值可由适用计划或国家核查标准确定。",
+        "clauseRefs": [
+          "第10章 核查温室气体排放量"
+        ]
+      },
+      {
+        "key": "recalculationImportanceThreshold",
+        "value": "",
+        "definition": "用于判断数据、边界、方法或其他相关因素变化是否重要的定性或定量标准；由企业确定并披露，标准正文未统一规定数值。",
+        "clauseRefs": [
+          "第5章 重新计算的重要限度"
+        ]
+      }
+    ],
+    "mappings": [
+      {
+        "indicator": "范围1·固定燃烧",
+        "dataSource": "固定设备燃料消耗量",
+        "factorCategory": "燃料排放因子",
+        "formula": "燃料活动数据 × 燃料排放因子",
+        "clauseRef": "第6章 识别与计算温室气体排放量"
+      },
+      {
+        "indicator": "范围1·移动燃烧",
+        "dataSource": "自有或控制运输工具的燃料消耗量",
+        "factorCategory": "燃料排放因子",
+        "formula": "燃料活动数据 × 燃料排放因子",
+        "clauseRef": "第6章 识别与计算温室气体排放量"
+      },
+      {
+        "indicator": "范围1·工艺排放",
+        "dataSource": "原料投入量、产品产量或工艺活动数据",
+        "factorCategory": "过程排放因子",
+        "formula": "工艺活动数据 × 过程排放因子",
+        "clauseRef": "第6章 识别与计算温室气体排放量"
+      },
+      {
+        "indicator": "范围1·无组织排放",
+        "dataSource": "制冷剂/灭火剂补充量、泄漏量或设备活动数据",
+        "factorCategory": "逸散排放因子或 GWP",
+        "formula": "逸散活动数据 × 逸散排放因子或 GWP",
+        "clauseRef": "第6章 识别与计算温室气体排放量"
+      },
+      {
+        "indicator": "范围2·外购电力",
+        "dataSource": "外购电量",
+        "factorCategory": "供应商、本地电网、地区或全国电力排放因子",
+        "formula": "外购电量 × 电力排放因子",
+        "clauseRef": "第4章 范围二：电力产生的间接温室气体排放"
+      },
+      {
+        "indicator": "范围2·外购热力/蒸汽/冷力",
+        "dataSource": "外购热力、蒸汽或冷力消耗量",
+        "factorCategory": "外购能源排放因子",
+        "formula": "外购能源消耗量 × 排放因子",
+        "clauseRef": "第4章 设立运营边界"
+      },
+      {
+        "indicator": "范围3·其他间接排放",
+        "dataSource": "价值链活动数据",
+        "factorCategory": "适用价值链排放因子",
+        "formula": "活动数据 × 排放因子",
+        "clauseRef": "第4章 范围三：其他的间接温室气体排放"
+      }
+    ],
+    "dimensions": [
+      {
+        "key": "principle",
+        "name": "基本原则与术语",
+        "label": "基本原则与术语",
+        "desc": "核算原则/温室气体种类/术语",
+        "type": "list",
+        "points": [
+          {
+            "text": "核算与报告须遵循相关性、完整性、一致性、透明性和准确性五项原则，使排放清单真实、公允地反映企业温室气体排放情况。",
+            "clauseRefs": [
+              "第1章 温室气体核算与报告原则"
+            ],
+            "verified": false
+          },
+          {
+            "text": "相关性：报告应包含企业内外部用户决策所需的信息，并选择能反映业务关系本质和经济状况的清单边界。",
+            "clauseRefs": [
+              "第1章 相关性"
+            ],
+            "verified": false
+          },
+          {
+            "text": "完整性：选定清单边界内所有相关排放源均应核算；数据缺失或成本限制不能作为设定最低排放核算阈值而遗漏排放的理由，未计入或低质量估算须明确说明。",
+            "clauseRefs": [
+              "第1章 完整性"
+            ],
+            "verified": false
+          },
+          {
+            "text": "一致性：核算方法、清单边界和计算方法学应在时间上保持一致；边界、方法、数据或其他影响估算的因素发生变化时，须清晰记录并说明。",
+            "clauseRefs": [
+              "第1章 一致性"
+            ],
+            "verified": false
+          },
+          {
+            "text": "透明性：应依据清晰记录和审计线索，以清晰、真实、中立和易懂的方式披露工艺、程序、假设、局限、特殊排除及其理由，使第三方能够使用相同原始数据推导相同结论。",
+            "clauseRefs": [
+              "第1章 透明性"
+            ],
+            "verified": false
+          },
+          {
+            "text": "准确性：在可知范围内应尽量减少测量、估算和计算中的系统性偏差与不确定性，使目标用户对报告信息有合理信心。",
+            "clauseRefs": [
+              "第1章 准确性"
+            ],
+            "verified": false
+          },
+          {
+            "text": "温室气体范围：《企业标准》核算《京都议定书》规定的六种温室气体——二氧化碳、甲烷、氧化亚氮、氢氟碳化物、全氟碳化物和六氟化硫。",
+            "clauseRefs": [
+              "第4章 设立运营边界",
+              "词汇表 温室气体"
+            ],
+            "verified": false
+          },
+          {
+            "text": "二氧化碳当量：将各类温室气体按其全球增温潜势折算为统一 CO₂e；本标准未给出固定 GWP 数值，应使用适用计划或标准发布版本规定的 GWP。",
+            "clauseRefs": [
+              "第9章 报告温室气体排放量",
+              "词汇表 二氧化碳当量（CO2-e）",
+              "词汇表 全球升温潜势（GWP）"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "boundary",
+        "name": "核算对象与组织边界",
+        "label": "核算对象与组织边界",
+        "desc": "核算主体/组织边界/股权比例法/控制权法",
+        "type": "list",
+        "points": [
+          {
+            "text": "企业须先选择股权比例法或控制权法作为温室气体排放合并方法，再按所选方法界定业务活动和运营，核算并报告合并后的温室气体数据。",
+            "clauseRefs": [
+              "第3章 设定组织边界"
+            ],
+            "verified": false
+          },
+          {
+            "text": "股权比例法：企业按其在一项业务中的股权比例核算温室气体排放量；股权比例应反映企业承担的经济风险和获得的回报，经济实质优先于法律所有权形式。",
+            "clauseRefs": [
+              "第3章 股权比例法"
+            ],
+            "verified": false
+          },
+          {
+            "text": "控制权法：企业对其控制的业务范围核算全部温室气体排放，对仅享有权益但不持有控制权的业务不核算；采用控制权法须在财务控制和运营控制两种标准中选择一种。",
+            "clauseRefs": [
+              "第3章 控制权法"
+            ],
+            "verified": false
+          },
+          {
+            "text": "财务控制权：企业能够直接影响业务的财务和运营政策并从活动中获取经济利益，即对业务享有财务控制权；该判断以经济实质优先于法律所有权形式，并与财务核算口径一致。",
+            "clauseRefs": [
+              "第3章 财务控制权"
+            ],
+            "verified": false
+          },
+          {
+            "text": "运营控制权：企业或其子公司对提出和执行一项业务的运营政策具有完全权力时，享有运营控制权；采用该标准时，对自身或子公司持有运营控制权的业务核算 100% 排放量。",
+            "clauseRefs": [
+              "第3章 运营控制权"
+            ],
+            "verified": false
+          },
+          {
+            "text": "多级合并：母公司管理层先确定统一合并方法，并在组织所有层级采用同一规则，确保温室气体数据合并结果一致。",
+            "clauseRefs": [
+              "第3章 多级合并"
+            ],
+            "verified": false
+          },
+          {
+            "text": "组织边界与运营边界共同构成排放清单边界；组织边界决定纳入哪些业务，运营边界决定这些业务中哪些直接和间接排放纳入清单。",
+            "clauseRefs": [
+              "第3章 设定组织边界",
+              "第4章 设立运营边界"
+            ],
+            "verified": false
+          },
+          {
+            "text": "涉及国家所有权或公私混合所有权的合营业务同样适用组织边界规则；自愿公开报告若充分披露合并方法，不同企业采用不同方法造成的重复计算可能可接受，但交易体系和强制性政府报告通常须避免重复计算。",
+            "clauseRefs": [
+              "第3章 国家所有权",
+              "第3章 重复计算"
+            ],
+            "verified": false
+          },
+          {
+            "text": "租赁资产的排放归类取决于组织边界合并方法和租赁类型：融资/资本租赁通常由承租人按自有资产处理；运营租赁在股权比例法或财务控制权法下通常归入范围三，在运营控制权法下由承租人运营的资产可归入范围一和范围二。",
+            "clauseRefs": [
+              "第4章 租赁资产、外包和特许",
+              "附录VI 与租赁资产有关的温室气体排放分类"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "scope",
+        "name": "排放范围与排放源识别",
+        "label": "排放范围与排放源识别",
+        "desc": "范围一/范围二/范围三/排放源分类",
+        "type": "list",
+        "points": [
+          {
+            "text": "企业须至少分别核算并报告范围一和范围二的排放信息；范围三为选择性报告，企业应根据业务目标、相关性和数据可靠性选择纳入的活动类别。",
+            "clauseRefs": [
+              "第4章 设立运营边界",
+              "第4章 范围三：其他的间接温室气体排放"
+            ],
+            "verified": false
+          },
+          {
+            "text": "范围一为直接温室气体排放，产生自企业拥有或控制的排放源，包括固定燃烧、移动燃烧、物理或化学工艺排放以及无组织排放。",
+            "clauseRefs": [
+              "第4章 范围一：直接温室气体排放",
+              "第6章 识别温室气体排放源"
+            ],
+            "verified": false
+          },
+          {
+            "text": "范围二为外购电力产生的间接温室气体排放，核算企业消耗的外购电力生产所产生的排放；本标准中“电力”一词同时涵盖电力、蒸汽和热力/冷气。",
+            "clauseRefs": [
+              "第4章 范围二：电力产生的间接温室气体排放"
+            ],
+            "verified": false
+          },
+          {
+            "text": "范围三为其他间接温室气体排放，是企业活动导致但并非产生于企业拥有或控制排放源的排放，包括上游采购、运输、差旅、通勤以及售出产品使用和废弃等价值链活动。",
+            "clauseRefs": [
+              "第4章 范围三：其他的间接温室气体排放"
+            ],
+            "verified": false
+          },
+          {
+            "text": "排放源识别一般按固定燃烧、移动燃烧、工艺排放、无组织排放四类开展；范围二应识别外购电力、热力或蒸汽消耗，范围三应识别上游和下游价值链的其他间接排放。",
+            "clauseRefs": [
+              "第6章 识别温室气体排放源"
+            ],
+            "verified": false
+          },
+          {
+            "text": "生物质燃烧产生的直接二氧化碳排放不应计入范围一，须在范围一、范围二和范围三之外单独报告。",
+            "clauseRefs": [
+              "第4章 范围一：直接温室气体排放",
+              "第9章 报告温室气体排放量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "《京都议定书》未规定的温室气体（如氯氟碳化物、氮氧化物）不计入范围一，可在各范围之外单独报告。",
+            "clauseRefs": [
+              "第4章 范围一：直接温室气体排放",
+              "第9章 报告温室气体排放量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "销售自产电力、热力或蒸汽的排放不得从范围一扣除；相关销售/转移排放可在范围之外作为选报信息报告。",
+            "clauseRefs": [
+              "第4章 销售自产电力",
+              "第9章 报告温室气体排放量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "拥有或控制输配业务的企业应在范围二报告输配损耗排放；最终用户不拥有或不控制输配业务，因此可在范围三报告输配损耗所对应电力生产的间接排放。",
+            "clauseRefs": [
+              "第4章 电力传输和配送的间接排放",
+              "附录I 核算输配损耗的间接排放量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "企业合并排放清单时应识别并排除重复核算，特别是同一排放已被集团内其他设施或业务单元计入范围一，而本设施又计入范围二或范围三的情形。",
+            "clauseRefs": [
+              "第6章 将温室气体排放数据汇总到企业一级",
+              "第9章 重复计算"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "data",
+        "name": "活动数据与数据质量",
+        "label": "活动数据与数据质量",
+        "desc": "活动数据/数据来源/数据质量/监测要求",
+        "type": "list",
+        "points": [
+          {
+            "text": "企业应建立排放清单计划与质量管理体系，覆盖方法、数据、编制流程和文件记录四个核心要素，并在所有组织层级实施。",
+            "clauseRefs": [
+              "第7章 排放清单计划的框架"
+            ],
+            "verified": false
+          },
+          {
+            "text": "活动水平数据往往是排放清单质量的最大限制因素；应建立可在未来重复执行的数据收集规程，并保留原始凭证、数据来源和计算记录。",
+            "clauseRefs": [
+              "第7章 活动水平数据"
+            ],
+            "verified": false
+          },
+          {
+            "text": "排放因子和其他参数应能代表企业具体特征；对实测值与默认值的差异应作定性解释，优先使用具体排放源或设施的数据。",
+            "clauseRefs": [
+              "第6章 收集数据与选择排放因子",
+              "第7章 排放因子和其他参数"
+            ],
+            "verified": false
+          },
+          {
+            "text": "企业应比较当年活动数据与历史趋势；年度间变化不一致时（例如约 10% 的年度变化）应调查原因，并在可能时与其他参照数据或内部设施数据交叉核对。",
+            "clauseRefs": [
+              "第7章 活动水平数据"
+            ],
+            "verified": false
+          },
+          {
+            "text": "排放量估算值应与历史数据、其他估算值或直接监测结果比较，确认处于合理范围；发现异常时应核查排放因子、活动数据、方法学、市场因素或事件变化。",
+            "clauseRefs": [
+              "第7章 排放量估算"
+            ],
+            "verified": false
+          },
+          {
+            "text": "温室气体清单不确定性可划分为科学不确定性、模型不确定性和参数不确定性；企业应重点量化活动数据和排放因子等参数的不确定性，并说明估算的局限。",
+            "clauseRefs": [
+              "第7章 排放清单质量与排放清单不确定性",
+              "第7章 不确定性的类型"
+            ],
+            "verified": false
+          },
+          {
+            "text": "质量管理体系应包含成立清单质量小组、制定质量管理方案、一般性质量检查、具体排放源质量检查、最终清单与报告审查、正式反馈和记录归档等步骤。",
+            "clauseRefs": [
+              "第7章 实施排放清单质量管理体系"
+            ],
+            "verified": false
+          },
+          {
+            "text": "一般性质量检查应覆盖数据输入与转录、版本控制、数据来源索引、假设与标准记录、单位与换算因子、公式与汇总过程，并保留可追溯的审计线索。",
+            "clauseRefs": [
+              "第7章 表4 一般性质量管理措施"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "factor",
+        "name": "排放因子与核算方法",
+        "label": "排放因子与核算方法",
+        "desc": "排放因子/GWP/计算方法/单位换算",
+        "type": "list",
+        "points": [
+          {
+            "text": "排放量计算的普遍方法是活动数据乘以排放因子；排放因子是排放源活动水平与温室气体排放量之间的比率。",
+            "clauseRefs": [
+              "第6章 收集数据与选择排放因子"
+            ],
+            "verified": false
+          },
+          {
+            "text": "除排放因子法外，可采用直接监测、物料平衡法或化学计量法；企业应选择适合报告情况且可行的最精确计算方法。",
+            "clauseRefs": [
+              "第6章 选择计算方法"
+            ],
+            "verified": false
+          },
+          {
+            "text": "排放因子选择优先级：具体排放源或设施的排放因子优先于通用排放因子；范围二应优先采用采购电力的排放源/供应商具体因子，不能取得时使用地区或电网因子。",
+            "clauseRefs": [
+              "第6章 收集数据与选择排放因子",
+              "附录I 选择电力排放因子"
+            ],
+            "verified": false
+          },
+          {
+            "text": "计算范围二排放应使用生产排放因子 EFG（生产电力排放量 ÷ 电力产量），以统一电力上游排放口径并避免范围二重复计算。",
+            "clauseRefs": [
+              "附录I 核算输配损耗的间接排放量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "电力消费排放因子 EFC 与生产排放因子 EFG 的关系为 EFC = EFG × (1 + 输配损耗 ÷ 电力消费量)；输配损耗间接排放 = EFG × 输配损耗。",
+            "clauseRefs": [
+              "附录I 核算输配损耗的间接排放量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "各类温室气体排放量应按 GWP 折算为二氧化碳当量；GWP 数值不在本标准正文中固定给出，应按适用计划及标准版本引用。",
+            "clauseRefs": [
+              "第6章 采用计算工具",
+              "词汇表 二氧化碳当量（CO2-e）",
+              "词汇表 全球升温潜势（GWP）"
+            ],
+            "verified": false
+          },
+          {
+            "text": "排放数据可在设施一级计算后汇总（分散法），也可将活动数据上报企业一级后统一计算（集中法）；两种方法应得到一致结果，并识别和排除汇总过程中的重复核算。",
+            "clauseRefs": [
+              "第6章 将温室气体排放数据汇总到企业一级的方法"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "special",
+        "name": "特殊排放核算要求",
+        "label": "特殊排放核算要求",
+        "desc": "生物质燃烧/购入电力/温室气体移除/抵消",
+        "type": "list",
+        "points": [
+          {
+            "text": "生物质/生物燃料燃烧产生的直接二氧化碳排放不计入范围一，应在范围一、范围二和范围三之外单独报告。",
+            "clauseRefs": [
+              "第4章 范围一：直接温室气体排放",
+              "第9章 要求报告的信息"
+            ],
+            "verified": false
+          },
+          {
+            "text": "自用外购电力的排放计入范围二；转售给最终用户的采购电力排放可在范围三报告；转售给非终端用户或中间商的采购电力排放可作为范围外选报信息报告。",
+            "clauseRefs": [
+              "附录I 核算采购电力的间接排放量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "范围二只核算企业实际消耗电力对应的生产排放；拥有或控制输配系统时，输配损耗排放纳入范围二，垂直整合企业不得将其同时计入范围一和范围二。",
+            "clauseRefs": [
+              "附录I 自用的采购电力"
+            ],
+            "verified": false
+          },
+          {
+            "text": "企业排放清单可核算清单边界内每年的温室气体清除量；碳封存/移除的量化方法应明确说明，并与清单边界外项目减排量分开报告。",
+            "clauseRefs": [
+              "附录II 核算碳封存量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "碳抵消用于补偿清单边界外排放，须相对于无项目情景的基准线计算；应评估额外性、次要影响、可逆性并避免重复计算。",
+            "clauseRefs": [
+              "第8章 核算温室气体减排量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "企业目标使用抵消量或信用额度时，应具体说明是否使用及使用数量，并单独报告抵消量而不以净排放数据替代绝对排放量。",
+            "clauseRefs": [
+              "第11章 确定温室气体抵消量或信用额度的使用"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "result",
+        "name": "排放结果与质量控制",
+        "label": "排放结果与质量控制",
+        "desc": "排放量汇总/基准年/数据修正/不确定性",
+        "type": "list",
+        "points": [
+          {
+            "text": "企业排放量采用自下而上方法，从排放源或设施一级计算并汇总至企业一级；可按设施、业务单元、国家、排放源类型和活动类型细分。",
+            "clauseRefs": [
+              "第6章 将温室气体排放数据汇总到企业一级",
+              "第8章 设施或国家一级的企业温室气体减量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "企业须选择并报告具有可核查排放数据的基准年，并说明选择该年份的理由；可采用单一年份或多年连续平均值作为基准。",
+            "clauseRefs": [
+              "第5章 选择基准年"
+            ],
+            "verified": false
+          },
+          {
+            "text": "企业须制定基准年排放量重算政策，明确重算依据和重要限度；发生收购、剥离、合并、外包/内包、方法变化或重大错误且影响一致性与相关性时，应追溯重算基准年排放量。",
+            "clauseRefs": [
+              "第5章 重算基准年排放量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "固定基准年发生重要结构性变化时，应重算全年而非仅重算变化后的剩余期间；无法在变化当年完成时可于第二年重算。附录V建议采用“全年法”调整固定基准年。",
+            "clauseRefs": [
+              "第5章 因结构变化进行重新计算的时间安排",
+              "附录V 针对结构性变化的基准年排放量调整"
+            ],
+            "verified": false
+          },
+          {
+            "text": "若收购或内包的设施在基准年尚不存在，不重算其基准年排放量；有机增长或缩减不引起基准年和历史数据重算。",
+            "clauseRefs": [
+              "第5章 对基准年不存在的设施，不重新计算其基准年排放量",
+              "第5章 不因有机增长或缩减而进行重新计算"
+            ],
+            "verified": false
+          },
+          {
+            "text": "核查中如误差超过被核查排放清单总量的 5%，通常被视为具有实质性的误导；但应结合全面背景判断，具体阈值可由适用计划或国家核查标准确定。",
+            "clauseRefs": [
+              "第10章 实质性的概念"
+            ],
+            "verified": false
+          },
+          {
+            "text": "企业应保证文件存在、质量与保管，建立编制排放清单的审计线索；如设定基准年，应保管证明基准年数据的历史记录。",
+            "clauseRefs": [
+              "第10章 温室气体核查准备阶段"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "report",
+        "name": "报告披露与核查要求",
+        "label": "报告披露与核查要求",
+        "desc": "报告内容/披露要求/第三方核查/证据要求",
+        "type": "list",
+        "points": [
+          {
+            "text": "公开温室气体报告须具备相关性、完整性、一致性、透明性和准确性，至少报告范围一和范围二的排放量，并分别披露每个范围。",
+            "clauseRefs": [
+              "第9章 报告温室气体排放量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "报告须说明组织边界及所选合并方法、运营边界及范围三活动类型、涵盖的报告期间，以及排除在外的具体排放源、设施或业务。",
+            "clauseRefs": [
+              "第9章 要求报告的信息"
+            ],
+            "verified": false
+          },
+          {
+            "text": "报告须披露范围一和范围二总排放量并与温室气体交易区分，按六种温室气体以公吨和吨二氧化碳当量分别报告；生物质直接二氧化碳排放须在范围外单独报告。",
+            "clauseRefs": [
+              "第9章 要求报告的信息"
+            ],
+            "verified": false
+          },
+          {
+            "text": "报告须说明基准年、基准年重算政策、按该政策计算的期间排放变化，以及触发基准年重算的重大变化。",
+            "clauseRefs": [
+              "第9章 要求报告的信息"
+            ],
+            "verified": false
+          },
+          {
+            "text": "报告须说明计算和测量排放量的方法学，并为所用计算工具提供来源参考或链接。",
+            "clauseRefs": [
+              "第9章 要求报告的信息"
+            ],
+            "verified": false
+          },
+          {
+            "text": "选报信息宜包括可靠可得的范围三排放、按设施/国家/排放源/活动类型细分的数据、绩效比率指标、管理或减排战略、外部保证与核查声明、清单质量与不确定性、设施清单及联系人。",
+            "clauseRefs": [
+              "第9章 选择报告的信息"
+            ],
+            "verified": false
+          },
+          {
+            "text": "核查应客观评价报告排放信息的准确性和完整性，以及是否符合既定核算与报告原则；核查范围、保证水平、实质性阈值和预期用途应由企业与核查方事先明确。",
+            "clauseRefs": [
+              "第10章 核查温室气体排放量"
+            ],
+            "verified": false
+          },
+          {
+            "text": "企业应保留支持外部核查的数据和文件，包括组织与运营边界、股权结构、协议、排放源识别规程、活动数据、排放因子、计算假设、计量校准记录、数据收集流程和质量控制程序。",
+            "clauseRefs": [
+              "第10章 温室气体核查准备阶段"
+            ],
+            "verified": false
+          }
+        ]
+      }
+    ],
+    "formulas": [
+      {
+        "code": "GHG-ORG-01",
+        "name": "排放源温室气体排放量",
+        "expression": "E_i = AD_i × EF_i",
+        "resultIndicator": "排放源温室气体排放量",
+        "resultUnit": "tCO₂e",
+        "paramRefs": [
+          "AD_i",
+          "EF_i"
+        ],
+        "paramRefsText": "AD_i, EF_i",
+        "clauseRef": "第6章 收集数据与选择排放因子",
+        "verified": false
+      },
+      {
+        "code": "GHG-ORG-02",
+        "name": "范围排放量汇总",
+        "expression": "E_scope,s = Σ_i E_i,s",
+        "resultIndicator": "范围温室气体排放量",
+        "resultUnit": "tCO₂e",
+        "paramRefs": [
+          "E_i,s"
+        ],
+        "paramRefsText": "E_i,s",
+        "clauseRef": "第6章 将温室气体排放数据汇总到企业一级",
+        "verified": false
+      },
+      {
+        "code": "GHG-ORG-03",
+        "name": "企业温室气体排放总量",
+        "expression": "E_total = E_scope1 + E_scope2 + E_scope3",
+        "resultIndicator": "企业温室气体排放总量",
+        "resultUnit": "tCO₂e",
+        "paramRefs": [
+          "E_scope1",
+          "E_scope2",
+          "E_scope3"
+        ],
+        "paramRefsText": "E_scope1, E_scope2, E_scope3",
+        "clauseRef": "第4章 设立运营边界；第9章 报告温室气体排放量",
+        "verified": false
+      },
+      {
+        "code": "GHG-ORG-04",
+        "name": "温室气体二氧化碳当量折算",
+        "expression": "E_CO2e,g = E_g × GWP_g",
+        "resultIndicator": "单种温室气体 CO₂e 排放量",
+        "resultUnit": "tCO₂e",
+        "paramRefs": [
+          "E_g",
+          "GWP_g"
+        ],
+        "paramRefsText": "E_g, GWP_g",
+        "clauseRef": "第6章 采用计算工具；词汇表 二氧化碳当量（CO2-e）",
+        "verified": false
+      },
+      {
+        "code": "GHG-ORG-05",
+        "name": "范围二电力排放量",
+        "expression": "E_scope2,elec = EC × EFG",
+        "resultIndicator": "范围二外购电力排放量",
+        "resultUnit": "tCO₂e",
+        "paramRefs": [
+          "EC",
+          "EFG"
+        ],
+        "paramRefsText": "EC, EFG",
+        "clauseRef": "附录I 选择电力排放因子",
+        "verified": false
+      },
+      {
+        "code": "GHG-ORG-06",
+        "name": "电力输配损耗间接排放量",
+        "expression": "E_TDL = EFG × L_TD",
+        "resultIndicator": "输配损耗间接排放量",
+        "resultUnit": "tCO₂e",
+        "paramRefs": [
+          "EFG",
+          "L_TD"
+        ],
+        "paramRefsText": "EFG, L_TD",
+        "clauseRef": "附录I 核算输配损耗的间接排放量",
+        "verified": false
+      }
+    ],
+    "parameters": [
+      {
+        "key": "AD_i",
+        "name": "活动数据",
+        "definition": "排放源 i 的活动水平，如燃料消耗量、原料投入量、产品产量或外购电量；应采用适合报告目的且可追溯的活动数据。",
+        "unit": "按排放源确定",
+        "source": "企业实测、台账、计量记录、发票或可核查估算",
+        "value": "",
+        "clauseRef": "第6章 收集数据与选择排放因子",
+        "verified": false
+      },
+      {
+        "key": "EF_i",
+        "name": "排放因子",
+        "definition": "排放源活动水平与温室气体排放量之间的比率；优先采用具体排放源或设施因子，其次采用供应商、地区、全国或通用缺省因子。",
+        "unit": "tCO₂e/活动单位（按排放源确定）",
+        "source": "具体排放源或设施因子、供应商或电网因子、地区/全国公布因子、通用缺省因子",
+        "value": "",
+        "clauseRef": "第6章 收集数据与选择排放因子",
+        "verified": false
+      },
+      {
+        "key": "E_i,s",
+        "name": "排放源范围排放量",
+        "definition": "排放源 i 在范围 s 内计算得到的温室气体排放量。",
+        "unit": "tCO₂e",
+        "source": "按公式 GHG-ORG-01 计算",
+        "value": "",
+        "clauseRef": "第6章 将温室气体排放数据汇总到企业一级",
+        "verified": false
+      },
+      {
+        "key": "E_scope1",
+        "name": "范围一排放量",
+        "definition": "企业拥有或控制的排放源产生的直接温室气体排放量，包括固定燃烧、移动燃烧、工艺排放和无组织排放。",
+        "unit": "tCO₂e",
+        "source": "按排放源汇总",
+        "value": "",
+        "clauseRef": "第4章 范围一：直接温室气体排放",
+        "verified": false
+      },
+      {
+        "key": "E_scope2",
+        "name": "范围二排放量",
+        "definition": "企业消耗的外购电力、热力、蒸汽或冷力所对应的生产环节间接温室气体排放量。",
+        "unit": "tCO₂e",
+        "source": "按外购能源消耗量及排放因子计算",
+        "value": "",
+        "clauseRef": "第4章 范围二：电力产生的间接温室气体排放",
+        "verified": false
+      },
+      {
+        "key": "E_scope3",
+        "name": "范围三排放量",
+        "definition": "范围二以外的其他间接温室气体排放量；企业按报告目标和相关性选择纳入的具体价值链活动。",
+        "unit": "tCO₂e",
+        "source": "价值链活动数据及适用排放因子",
+        "value": "",
+        "clauseRef": "第4章 范围三：其他的间接温室气体排放",
+        "verified": false
+      },
+      {
+        "key": "E_g",
+        "name": "单种温室气体排放量",
+        "definition": "某一温室气体 g 的质量排放量，在折算 CO₂e 前应保持该气体的实际质量单位。",
+        "unit": "t（按气体）",
+        "source": "活动数据、排放因子、直接监测或物料平衡",
+        "value": "",
+        "clauseRef": "第9章 要求报告的信息",
+        "verified": false
+      },
+      {
+        "key": "GWP_g",
+        "name": "全球增温潜势",
+        "definition": "一单位特定温室气体相对于一单位 CO₂ 的辐射影响因子；本标准正文未给出固定 GWP 数值，应按适用计划或标准发布版本取值。",
+        "unit": "tCO₂e/t气体",
+        "source": "适用温室气体计划、IPCC 或标准发布版本",
+        "value": "",
+        "clauseRef": "词汇表 全球升温潜势（GWP）",
+        "verified": false
+      },
+      {
+        "key": "EC",
+        "name": "外购电力消费量",
+        "definition": "企业实际消耗的外购电量，范围二按自用外购电力对应的生产排放核算。",
+        "unit": "MWh",
+        "source": "电表读数、电费单或供应商结算记录",
+        "value": "",
+        "clauseRef": "附录I 自用的采购电力",
+        "verified": false
+      },
+      {
+        "key": "EFG",
+        "name": "电力生产排放因子",
+        "definition": "生产电力产生的二氧化碳排放总量除以电力产量；用于范围二核算，以统一上游排放口径并避免重复计算。",
+        "unit": "tCO₂/MWh",
+        "source": "供应商具体因子、地区/电网或全国公布因子",
+        "value": "",
+        "clauseRef": "附录I 核算输配损耗的间接排放量",
+        "verified": false
+      },
+      {
+        "key": "EFC",
+        "name": "电力消费排放因子",
+        "definition": "生产电力二氧化碳排放总量除以电力消费量；与 EFG 的关系为 EFC = EFG × (1 + 输配损耗 ÷ 电力消费量)。",
+        "unit": "tCO₂/MWh",
+        "source": "按 EFG、输配损耗和消费量计算或由供应商提供",
+        "value": "",
+        "clauseRef": "附录I 核算输配损耗的间接排放量",
+        "verified": false
+      },
+      {
+        "key": "L_TD",
+        "name": "电力输配损耗量",
+        "definition": "电力在传输和配送过程中消耗或损耗的电量；用于核算输配损耗对应电力生产的间接排放。",
+        "unit": "MWh",
+        "source": "供应商、特定地点输配损耗系数或输配系统计量数据",
+        "value": "",
+        "clauseRef": "附录I 核算输配损耗的间接排放量",
+        "verified": false
+      },
+      {
+        "key": "baseYear",
+        "name": "基准年",
+        "definition": "用于比较企业长期排放量的特定年份或多年平均值；须具有可核查排放数据并说明选择理由。",
+        "unit": "年",
+        "source": "企业历史排放清单",
+        "value": "",
+        "clauseRef": "第5章 选择基准年",
+        "verified": false
+      },
+      {
+        "key": "materialityThreshold",
+        "name": "实质性阈值",
+        "definition": "核查中用于判断误差或遗漏是否具有实质性的阈值；正文给出超过总量 5% 的经验法则，但须结合全面背景并由适用计划或国家核查标准确定。",
+        "unit": "%",
+        "source": "适用温室气体计划、国家核查标准或核查约定",
+        "value": "",
+        "clauseRef": "第10章 实质性的概念",
+        "verified": false
+      }
+    ],
+    "calcRules": [
+      {
+        "type": "适用规则",
+        "content": "企业须选择股权比例法或控制权法，并在组织所有层级一致应用；控制权法下须明确财务控制权或运营控制权。",
+        "target": "组织边界",
+        "clauseRef": "第3章 设定组织边界",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "至少分别核算并报告范围一和范围二；范围三按报告目标、相关性和数据可靠性选择纳入。",
+        "target": "运营边界",
+        "clauseRef": "第4章 设立运营边界",
+        "verified": false
+      },
+      {
+        "type": "数据规则",
+        "content": "优先使用具体排放源或设施的活动数据和排放因子；不能取得时使用地区、全国或通用缺省因子，并说明来源与代表性。",
+        "target": "全部排放源",
+        "clauseRef": "第6章 收集数据与选择排放因子",
+        "verified": false
+      },
+      {
+        "type": "单位规则",
+        "content": "各温室气体按适用 GWP 折算为 CO₂e；报告按公吨和吨二氧化碳当量分别披露；标准未规定固定 GWP 数值，不得自行固化。",
+        "target": "公式 GHG-ORG-04",
+        "clauseRef": "第9章 要求报告的信息；词汇表 全球升温潜势（GWP）",
+        "verified": false
+      },
+      {
+        "type": "处理规则",
+        "content": "生物质燃烧直接 CO₂ 排放不计入范围一，须在范围外单独报告；《京都议定书》未规定温室气体不计入范围一，可单独报告。",
+        "target": "排放范围分类",
+        "clauseRef": "第4章 范围一：直接温室气体排放",
+        "verified": false
+      },
+      {
+        "type": "处理规则",
+        "content": "范围二电力排放应使用生产排放因子 EFG；拥有或控制输配系统时，输配损耗排放纳入范围二，避免重复计算。",
+        "target": "公式 GHG-ORG-05、GHG-ORG-06",
+        "clauseRef": "附录I 核算输配损耗的间接排放量",
+        "verified": false
+      },
+      {
+        "type": "处理规则",
+        "content": "发生影响一致性和相关性的结构变化、方法变化或重大错误时须重算基准年；固定基准年结构变化按全年法调整。",
+        "target": "基准年",
+        "clauseRef": "第5章 重算基准年排放量；附录V",
+        "verified": false
+      },
+      {
+        "type": "校验规则",
+        "content": "合并排放清单时须识别并排除同一排放被集团内设施重复计入范围一、范围二或范围三的情形。",
+        "target": "企业排放汇总",
+        "clauseRef": "第6章 将温室气体排放数据汇总到企业一级",
+        "verified": false
+      },
+      {
+        "type": "校验规则",
+        "content": "核查中误差超过被核查清单总量 5% 通常视为实质性；实际阈值须结合信息背景及适用计划或国家核查标准判断。",
+        "target": "核查与报告",
+        "clauseRef": "第10章 实质性的概念",
+        "verified": false
+      }
+    ],
+    "reportTemplate": {
+      "file": {
+        "name": "GHG Protocol.pdf（第9章报告要求）",
+        "pages": "3",
+        "uploadedAt": "2026-12-01"
+      },
+      "sections": [
+        {
+          "name": "一、企业与排放清单边界",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "企业名称",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "组织边界概述",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "合并方法",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "运营边界概述",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "纳入的范围三活动类型",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "报告期间",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "排除在外的排放源、设施或业务",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "二、基准年与排放趋势",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "基准年",
+              "type": "number",
+              "unit": "年",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "基准年重算政策",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "按重算政策计算的期间排放变化",
+              "type": "calc",
+              "unit": "%",
+              "required": true,
+              "calcRule": "(报告年排放量 - 重算基准年排放量) ÷ 重算基准年排放量 × 100%"
+            },
+            {
+              "name": "触发基准年重算的重大变化",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "基准年与报告年之间各年排放数据",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "三、温室气体排放结果",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "排放范围",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "温室气体种类",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "排放量（公吨）",
+              "type": "number",
+              "unit": "t",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "排放量（吨二氧化碳当量）",
+              "type": "number",
+              "unit": "tCO₂e",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "数据来源",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "排放因子及来源",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "四、排放范围汇总",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "排放范围",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "总排放量",
+              "type": "calc",
+              "unit": "tCO₂e",
+              "required": true,
+              "calcRule": "按该范围各排放源及温室气体排放量汇总"
+            },
+            {
+              "name": "占比",
+              "type": "calc",
+              "unit": "%",
+              "required": false,
+              "calcRule": "该范围排放量 ÷ 范围一、范围二、范围三合计排放量 × 100%"
+            },
+            {
+              "name": "备注",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "五、方法学与计算工具",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "排放计算方法说明",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "排放因子来源",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "GWP 来源及版本",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "计算工具名称及链接",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "生物源直接二氧化碳排放量",
+              "type": "number",
+              "unit": "tCO₂",
+              "required": true,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "六、清单质量与核查",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "不确定性原因及量级",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "质量管理措施说明",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "外部保证或核查声明",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "纳入清单的设施列表",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "联系人",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "七、温室气体交易与抵消（选报）",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "交易或抵消类型",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "数量",
+              "type": "number",
+              "unit": "tCO₂e",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "项目或来源说明",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "核查/认证情况",
+              "type": "text",
+              "unit": "",
+              "required": false,
+              "calcRule": ""
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

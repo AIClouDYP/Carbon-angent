@@ -91,7 +91,7 @@
             <template slot-scope="{ row }"><el-input v-model="row.pattern" size="mini" placeholder="如：铝|铸铝"></el-input></template>
           </el-table-column>
           <el-table-column label="因子ID" width="130">
-            <template slot-scope="{ row }"><el-input v-model="row.factorId" size="mini" placeholder="如：CPCD-MA-003"></el-input></template>
+            <template slot-scope="{ row }"><el-input v-model="row.factorId" size="mini" placeholder="如：NGEF-EN-011"></el-input></template>
           </el-table-column>
           <el-table-column label="因子名称" width="150">
             <template slot-scope="{ row }"><el-input v-model="row.factorName" size="mini"></el-input></template>
@@ -455,7 +455,9 @@
           :align="col.align || 'left'"
           show-overflow-tooltip>
           <template slot-scope="{ row }">
-            <span :class="{ 'fp-en': col.key === 'nameEn', 'fp-unc': col.key === 'uncertainty' }">{{ row[col.key] || '—' }}</span>
+            <el-tag v-if="col.key === 'verification' && row.verification && row.verification.status === 'verified'" size="mini" type="success">已核验</el-tag>
+            <el-tag v-else-if="col.key === 'verification'" size="mini" type="warning">待核验</el-tag>
+            <span v-else :class="{ 'fp-en': col.key === 'nameEn', 'fp-unc': col.key === 'uncertainty' }">{{ row[col.key] || '—' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="类别" prop="category" width="90">
@@ -791,7 +793,6 @@
 
 <script>
 import {
-  generateDemoRecords,
   parseImportText,
   buildCoverageReport,
   buildTemplateCSV
@@ -832,46 +833,6 @@ const PROVINCES = [
   { name: '中国贵州', short: '贵州', grid: '南方' }, { name: '中国海南', short: '海南', grid: '南方' },
   { name: '中国西藏', short: '西藏', grid: '西南' }
 ]
-
-// ===== 分时分区电碳因子库（时空分辨率电力因子） =====
-// 演示数据：北京 2025-12-01 起 31 天（本案例企业所在地）
-function makeElecTsDb() {
-  const records = []
-  // 北京（省级）
-  records.push(...generateDemoRecords('北京', '2025-12-01', '2025-12-31', 'measured'))
-
-  const regions = Array.from(new Set(records.map(r => r.regionCode)))
-  const dates = Array.from(new Set(records.map(r => r.date))).sort()
-
-  return {
-    id: 'ELEC-TS',
-    name: '分时分区电碳因子库',
-    type: '时空因子库',
-    publisher: '电力交易中心 / 电网调度机构',
-    region: '中国',
-    version: '2025版（小时级）',
-    factorCount: records.length,
-    status: '启用',
-    sourceTier: 1,
-    icon: 'el-icon-lightning',
-    color: '#E6A23C',
-    isTimeSpace: true,                 // 标记：使用专用的时空视图
-    temporalGranularity: 'hourly',     // monthly | daily | hourly | 15min
-    spatialGranularity: 'province+city',
-    coveragePeriod: dates.length ? `${dates[0]} ~ ${dates[dates.length - 1]}` : '',
-    regionCount: regions.length,
-    dayCount: dates.length,
-    unit: 'kgCO₂e/kWh',
-    formatDesc: '时空分辨电力碳强度因子 · 空间支持省级/市级（可回退区域电网/全国） · 时间粒度小时级 · 支持标准模板 CSV 导入（区域/日期/小时/碳排放因子） · 优先用于精细化电力间接排放核算',
-    extraColumns: [
-      { key: 'regionLevel', label: '层级', width: 90, align: 'center' },
-      { key: 'date', label: '日期', width: 110, align: 'center' },
-      { key: 'hourLabel', label: '时段', width: 120, align: 'center' }
-    ],
-    factors: [],
-    records
-  }
-}
 
 // ===== GWP 全球增温潜势系数库（折算参数库，非活动排放因子） =====
 // 工厂函数：默认数据与 localStorage 迁移共用，保证两处数据一致
@@ -967,112 +928,21 @@ export default {
       tsImportMode: 'append',
       databases: [
         {
-          id: 'CPCD',
-          name: '中国产品全生命周期温室气体排放系数库（CPCD）',
-          type: '生命周期数据库',
-          publisher: '生态环境部环境规划院',
-          region: '中国',
-          version: '2026版',
-          factorCount: 18,
-          status: '启用',
-          sourceTier: 1,
-          icon: 'el-icon-s-data',
-          color: '#409EFF',
-          formatDesc: '中文名称 · 按能源/原材料/资源/运输/废水/固废分类 · 标注数据等级（实测/统计/文献） · DQR质量评分 · CO₂e统一按AR6 GWP(100)折算（基准年2020） · 真实因子经CPCD官方核实（lca.cityghg.com）',
-          extraColumns: [{ key: 'dataGrade', label: '数据等级', width: 90, align: 'center' }],
-          factors: [
-            { factorId: 'CPCD-EN-001', activityId: 'electricity_grid-average_east-china', name: '华东电网平均排放因子', category: '能源', activityUnit: 'kWh', value: '0.581', factorUnit: 'kgCO₂e/kWh', gasType: 'CO₂e', region: '华东', year: '2024', dqr: 5, dataGrade: '统计', tags: ['电网', '电力', '外购电', '购入电力', '华东'], techInfo: '适用于华东区域电网覆盖范围内的外购电力间接排放核算' },
-            { factorId: 'CPCD-EN-002', activityId: 'electricity_grid-average_north-china', name: '华北电网平均排放因子', category: '能源', activityUnit: 'kWh', value: '0.647', factorUnit: 'kgCO₂e/kWh', gasType: 'CO₂e', region: '华北', year: '2024', dqr: 5, dataGrade: '统计', tags: ['电网', '电力', '外购电', '购入电力', '华北'], techInfo: '适用于华北区域电网覆盖范围内的外购电力间接排放核算' },
-            { factorId: 'CPCD-EN-003', activityId: 'electricity_grid-average_south-china', name: '南方电网平均排放因子', category: '能源', activityUnit: 'kWh', value: '0.527', factorUnit: 'kgCO₂e/kWh', gasType: 'CO₂e', region: '南方', year: '2024', dqr: 5, dataGrade: '统计', tags: ['电网', '电力', '外购电', '购入电力', '南方'], techInfo: '适用于南方区域电网覆盖范围内的外购电力间接排放核算' },
-            { factorId: 'CPCD-EN-004', activityId: 'electricity_generation_pv', name: '光伏发电排放因子', category: '能源', activityUnit: 'kWh', value: '0.048', factorUnit: 'kgCO₂e/kWh', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '统计', tags: ['光伏', '绿电', '清洁能源', '电力'], techInfo: '适用于自发自用或合同购入的光伏电力排放核算' },
-            { factorId: 'CPCD-EN-005', activityId: 'electricity_generation_wind', name: '风力发电排放因子', category: '能源', activityUnit: 'kWh', value: '0.015', factorUnit: 'kgCO₂e/kWh', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '统计', tags: ['风电', '绿电', '清洁能源', '电力'], techInfo: '适用于自发自用或合同购入的风电电力排放核算' },
-            { factorId: 'CPCD-EN-006', activityId: 'electricity_generation_hydro', name: '水力发电排放因子', category: '能源', activityUnit: 'kWh', value: '0.005', factorUnit: 'kgCO₂e/kWh', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '统计', tags: ['水电', '绿电', '清洁能源', '电力'], techInfo: '适用于自发自用或合同购入的水电电力排放核算' },
-            { factorId: 'CPCD-EN-007', activityId: 'fuel-production_natural-gas', name: '天然气生产', category: '能源', activityUnit: 'm³', value: '0.548', factorUnit: 'kgCO₂e/m³', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '统计', tags: ['天然气', '燃气', '燃料', '上游生产'], techInfo: '天然气生产环节（上游）排放，不含燃烧环节' },
-            { factorId: 'CPCD-EN-008', activityId: 'fuel-production_diesel', name: '柴油生产', category: '能源', activityUnit: 'kg', value: '0.620', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '统计', tags: ['柴油', '燃料', '上游生产'], techInfo: '柴油生产环节（上游）排放，不含燃烧环节' },
-            { factorId: 'CPCD-EN-009', activityId: 'heat_supply_district-heating', name: '热力（集中供热）', category: '能源', activityUnit: 'MJ', value: '0.092', factorUnit: 'kgCO₂e/MJ', gasType: 'CO₂e', region: '华北', year: '2023', dqr: 4, dataGrade: '统计', tags: ['热力', '供热', '蒸汽', '外购热力'], techInfo: '适用于外购热力/蒸汽的间接排放核算' },
-            { factorId: 'CPCD-MA-001', activityId: 'material_steel_hot-rolled-bar', name: '热轧钢棒（碳钢/合金钢）', category: '原材料', activityUnit: 'kg', value: '2.43', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '中国江苏', year: '2022', dqr: 5, dataGrade: '实测', techRoute: '热轧', materialOrigin: '原生', source: { dataset: 'CPCD词条41242X0072022B', publisher: '中国城市温室气体工作组', url: 'https://lca.cityghg.com/pages/product-view/9050' }, tags: ['钢材', '热轧钢棒', '圆钢', '扁钢', '钢', '金属'], techInfo: '摇篮到大门 · 企业数据（江苏沙钢集团淮钢特钢）· 具体工艺 · 经第三方认证机构审核' },
-            { factorId: 'CPCD-MA-002', activityId: 'material_steel_alloy', name: '高合金钢', category: '原材料', activityUnit: 'kg', value: '3.52', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '文献', tags: ['钢材', '合金钢', '不锈钢', '金属'], techInfo: '合金元素占比高的特种钢材平均' },
-            { factorId: 'CPCD-MA-003', activityId: 'material_aluminium_cast', name: '铸造铝合金', category: '原材料', activityUnit: 'kg', value: '8.52', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '文献', tags: ['铝', '铝合金', '铸造铝', '金属'], techInfo: '含电解铝上游电解环节排放' },
-            { factorId: 'CPCD-MA-004', activityId: 'material_plastic_thermoplastic', name: '热塑性塑料', category: '原材料', activityUnit: 'kg', value: '2.73', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '文献', tags: ['塑料', '热塑性', '树脂', 'PP', 'PE'], techInfo: '通用热塑性树脂（PP/PE/ABS）平均' },
-            { factorId: 'CPCD-RE-001', activityId: 'water_supply', name: '自来水', category: '资源', activityUnit: 't', value: '0.193', factorUnit: 'kgCO₂e/t', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '统计', tags: ['水', '自来水', '水资源', '供水'] },
-            { factorId: 'CPCD-TR-001', activityId: 'transport_road_freight-diesel', name: '公路运输-柴油货车', category: '运输', activityUnit: 't·km', value: '0.085', factorUnit: 'kgCO₂e/t·km', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '统计', tags: ['运输', '公路', '货车', '物流', '柴油车'], techInfo: '中型及以上柴油货车公路货运平均' },
-            { factorId: 'CPCD-TR-002', activityId: 'transport_rail_freight', name: '铁路运输', category: '运输', activityUnit: 't·km', value: '0.010', factorUnit: 'kgCO₂e/t·km', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 5, dataGrade: '统计', tags: ['运输', '铁路', '火车', '货运'], techInfo: '电气化铁路货运平均，含电力间接排放' },
-            { factorId: 'CPCD-WW-001', activityId: 'wastewater_treatment', name: '废水处理', category: '废水', activityUnit: 'm³', value: '0.296', factorUnit: 'kgCO₂e/m³', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 4, dataGrade: '统计', tags: ['废水', '污水处理', '水处理', '市政'] },
-            { factorId: 'CPCD-SW-001', activityId: 'waste_sludge-disposal', name: '污泥处置', category: '固废', activityUnit: 'kg', value: '0.486', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全国', year: '2023', dqr: 3, dataGrade: '文献', tags: ['污泥', '固废', '处置', '填埋'] }
-          ]
+          id: 'CPCD', name: '中国产品全生命周期温室气体排放系数库（CPCD）', type: '生命周期数据库', publisher: '生态环境部环境规划院', region: '中国', version: '待接入授权数据', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-s-data', color: '#409EFF',
+          formatDesc: '库条目保留，因子暂清空。接入CPCD授权原始数据并完成词条、年份、边界、单位核验后，方可添加因子。', extraColumns: [{ key: 'verification', label: '核验状态', width: 100, align: 'center' }], factors: []
         },
         {
-          id: 'IPCC',
-          name: 'IPCC排放因子数据库',
-          type: '国际通用',
-          publisher: 'IPCC',
-          region: '全球',
-          version: '2006指南',
-          factorCount: 5,
-          status: '启用',
-          sourceTier: 1,
-          icon: 'el-icon-s-flag',
-          color: '#F56C6C',
-          formatDesc: '燃料燃烧Tier-1缺省因子（真实数据） · 净热值基准AR5 GWP-100 · 以不确定度区间表征数据质量 · GWP折算系数已独立至「GWP全球增温潜势系数库」',
-          extraColumns: [
-            { key: 'gasType', label: '气体种类', width: 90, align: 'center' },
-            { key: 'uncertainty', label: '不确定度', width: 90, align: 'center' }
-          ],
-          factors: [
-            { factorId: 'IPCC-EN-001', activityId: 'fuel-combustion_natural-gas', name: '天然气燃烧', category: '能源', activityUnit: 'm³', value: '2.16172', factorUnit: 'kgCO₂e/m³', gasType: 'CO₂e', region: '全球', year: '2006', techRoute: '燃烧', systemBoundary: 'direct-combustion', uncertainty: '±5%', source: { dataset: 'IPCC 2006 Guidelines Vol.2 Tables 1.2-1.4, 2.3', publisher: 'IPCC', url: 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html' }, tags: ['天然气', '燃烧', '锅炉', '燃料', '燃气'], techInfo: '固定源燃烧缺省因子 · 净热值基准 · AR5 GWP-100（CH₄=28, N₂O=265）' },
-            { factorId: 'IPCC-EN-002', activityId: 'fuel-combustion_diesel', name: '柴油燃烧', category: '能源', activityUnit: 'L', value: '2.66085', factorUnit: 'kgCO₂e/L', gasType: 'CO₂e', region: '全球', year: '2006', techRoute: '燃烧', systemBoundary: 'direct-combustion', uncertainty: '±5%', source: { dataset: 'IPCC 2006 Guidelines Vol.2 Tables 1.2-1.4, 2.3', publisher: 'IPCC', url: 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html' }, tags: ['柴油', '燃烧', '燃料', '内燃机'], techInfo: '净热值基准 · AR5 GWP-100 · 按质量计为 3196.75 kgCO₂e/t' },
-            { factorId: 'IPCC-EN-003', activityId: 'fuel-combustion_gasoline', name: '汽油燃烧', category: '能源', activityUnit: 'L', value: '2.29886', factorUnit: 'kgCO₂e/L', gasType: 'CO₂e', region: '全球', year: '2006', techRoute: '燃烧', systemBoundary: 'direct-combustion', uncertainty: '±5%', source: { dataset: 'IPCC 2006 Guidelines Vol.2 Tables 1.2-1.4, 2.3', publisher: 'IPCC', url: 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html' }, tags: ['汽油', '燃烧', '燃料', '乘用车'], techInfo: '净热值基准 · AR5 GWP-100 · 按质量计为 3080.75 kgCO₂e/t' },
-            { factorId: 'IPCC-EN-004', activityId: 'fuel-combustion_bituminous-coal', name: '烟煤燃烧', category: '能源', activityUnit: 'kg', value: '2.45816', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全球', year: '2006', techRoute: '燃烧', systemBoundary: 'direct-combustion', uncertainty: '±5%', source: { dataset: 'IPCC 2006 Guidelines Vol.2 Tables 1.2-1.4, 2.3', publisher: 'IPCC', url: 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html' }, tags: ['煤', '烟煤', '煤炭', '燃烧', '燃料'], techInfo: '其他烟煤（other bituminous coal）· 净热值基准 · AR5 GWP-100' },
-            { factorId: 'IPCC-EN-005', activityId: 'fuel-combustion_anthracite', name: '无烟煤燃烧', category: '能源', activityUnit: 'kg', value: '2.6427', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全球', year: '2006', techRoute: '燃烧', systemBoundary: 'direct-combustion', uncertainty: '±5%', source: { dataset: 'IPCC 2006 Guidelines Vol.2 Tables 1.2-1.4, 2.3', publisher: 'IPCC', url: 'https://www.ipcc-nggip.iges.or.jp/public/2006gl/vol2.html' }, tags: ['煤', '无烟煤', '燃烧', '燃料'], techInfo: '无烟煤（anthracite）· 净热值基准 · AR5 GWP-100 · CO₂不确定度较紧，CH₄/N₂O缺省值不确定度可达数量级' }
-          ]
+          id: 'IPCC', name: 'IPCC排放因子数据库', type: '国际通用', publisher: 'IPCC', region: '全球', version: '待接入原始表格数据', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-s-flag', color: '#F56C6C',
+          formatDesc: '库条目保留，燃料因子暂清空。需按IPCC 2006指南原始表1.2~1.4、表2.3逐项复核燃料状态、热值、GWP版本与单位后再导入。', extraColumns: [{ key: 'uncertainty', label: '不确定度', width: 90, align: 'center' }], factors: []
         },
         makeGwpDb(),
         {
-          id: 'ECOINVENT',
-          name: 'Ecoinvent',
-          type: '生命周期数据库',
-          publisher: 'ecoinvent Centre',
-          region: '全球',
-          version: 'v3.10',
-          factorCount: 7,
-          status: '启用',
-          sourceTier: 3,
-          icon: 'el-icon-s-grid',
-          color: '#67C23A',
-          formatDesc: '国际通用LCA数据集 · 中英双语命名 · DQR质量评分 · ⚠️ 演示数据，完整数据集需ecoinvent商业授权',
-          extraColumns: [{ key: 'nameEn', label: '英文原名', width: 190 }],
-          factors: [
-            { factorId: 'ECO-MA-001', activityId: 'material_steel_converter', name: '转炉钢', nameEn: 'Steel, converter', category: '原材料', activityUnit: 'kg', value: '2.11', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全球', year: '2023', dqr: 5, tags: ['钢材', '转炉', '钢', '金属', 'Steel'], techInfo: '全球平均转炉钢（BOF），cut-off模型' },
-            { factorId: 'ECO-MA-002', activityId: 'material_aluminium_primary', name: '原生铝', nameEn: 'Aluminium, primary', category: '原材料', activityUnit: 'kg', value: '8.25', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全球', year: '2023', dqr: 5, tags: ['铝', '原生铝', '电解铝', '金属', 'Aluminium'], techInfo: '全球平均原生电解铝' },
-            { factorId: 'ECO-MA-003', activityId: 'material_copper', name: '铜', nameEn: 'Copper', category: '原材料', activityUnit: 'kg', value: '3.52', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全球', year: '2023', dqr: 5, tags: ['铜', '紫铜', '线束', '金属', 'Copper'], techInfo: '全球平均阴极铜' },
-            { factorId: 'ECO-MA-004', activityId: 'material_plastic_pp', name: '聚丙烯', nameEn: 'Plastics, PP', category: '原材料', activityUnit: 'kg', value: '1.95', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全球', year: '2023', dqr: 5, tags: ['塑料', '聚丙烯', 'PP', '树脂'], techInfo: '全球平均聚丙烯粒料' },
-            { factorId: 'ECO-MA-005', activityId: 'material_rubber', name: '橡胶', nameEn: 'Rubber', category: '原材料', activityUnit: 'kg', value: '2.80', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全球', year: '2023', dqr: 4, tags: ['橡胶', '轮胎', '密封件'], techInfo: '合成橡胶全球平均' },
-            { factorId: 'ECO-MA-006', activityId: 'material_glass', name: '玻璃', nameEn: 'Glass', category: '原材料', activityUnit: 'kg', value: '1.27', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '全球', year: '2023', dqr: 5, tags: ['玻璃', '平板玻璃', '光伏玻璃'], techInfo: '平板玻璃全球平均' },
-            { factorId: 'ECO-TR-001', activityId: 'transport_sea_freight', name: '海运货运', nameEn: 'Transport, freight, sea', category: '运输', activityUnit: 't·km', value: '0.011', factorUnit: 'kgCO₂e/t·km', gasType: 'CO₂e', region: '全球', year: '2023', dqr: 5, tags: ['运输', '海运', '船运', '物流', '国际运输'], techInfo: '远洋集装箱船货运全球平均' }
-          ]
+          id: 'ECOINVENT', name: 'Ecoinvent', type: '生命周期数据库', publisher: 'ecoinvent Centre', region: '全球', version: '待接入授权数据', factorCount: 0, status: '启用', sourceTier: 3, icon: 'el-icon-s-grid', color: '#67C23A',
+          formatDesc: '库条目保留，因子暂清空。完整数据集需ecoinvent商业授权，接入后按许可证和数据集版本使用。', extraColumns: [{ key: 'nameEn', label: '英文原名', width: 190 }], factors: []
         },
         {
-          id: 'ELCD',
-          name: 'ELCD（European Life Cycle Database）',
-          type: '生命周期数据库',
-          publisher: '欧洲委员会联合研究中心(JRC)',
-          region: '欧盟',
-          version: 'v3.2',
-          factorCount: 6,
-          status: '启用',
-          sourceTier: 1,
-          icon: 'el-icon-s-grid',
-          color: '#9B59B6',
-          formatDesc: '欧盟官方LCA数据集 · 中英双语命名 · DQR质量评分 · ⚠️ 演示数据，官方已停止更新（v3.2为最终版）',
-          extraColumns: [{ key: 'nameEn', label: '英文原名', width: 190 }],
-          factors: [
-            { factorId: 'ELCD-EN-001', activityId: 'electricity_grid-average_eu', name: '电力(中压)', nameEn: 'Electricity, medium voltage', category: '能源', activityUnit: 'kWh', value: '0.436', factorUnit: 'kgCO₂e/kWh', gasType: 'CO₂e', region: '欧盟', year: '2023', dqr: 5, tags: ['电力', '电网', '外购电', '中压'], techInfo: '欧盟混合电网中压供电平均' },
-            { factorId: 'ELCD-MA-001', activityId: 'material_steel_primary_eu', name: '原生钢', nameEn: 'Steel, primary', category: '原材料', activityUnit: 'kg', value: '2.45', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '欧盟', year: '2023', dqr: 5, tags: ['钢材', '原生钢', '钢', '金属', 'Steel'], techInfo: '欧盟平均原生钢（高炉-转炉路线）' },
-            { factorId: 'ELCD-MA-002', activityId: 'material_aluminium_primary_eu', name: '原生铝', nameEn: 'Aluminium, primary', category: '原材料', activityUnit: 'kg', value: '8.16', factorUnit: 'kgCO₂e/kg', gasType: 'CO₂e', region: '欧盟', year: '2023', dqr: 5, tags: ['铝', '原生铝', '电解铝', '金属', 'Aluminium'], techInfo: '欧盟平均原生电解铝（水电占比高）' },
-            { factorId: 'ELCD-TR-001', activityId: 'transport_road_freight_eu', name: '公路货运', nameEn: 'Transport, freight, road', category: '运输', activityUnit: 't·km', value: '0.062', factorUnit: 'kgCO₂e/t·km', gasType: 'CO₂e', region: '欧盟', year: '2023', dqr: 5, tags: ['运输', '公路', '货车', '物流'], techInfo: '欧盟平均公路货运（欧六排放标准车队）' },
-            { factorId: 'ELCD-TR-002', activityId: 'transport_rail_freight_eu', name: '铁路货运', nameEn: 'Transport, freight, rail', category: '运输', activityUnit: 't·km', value: '0.018', factorUnit: 'kgCO₂e/t·km', gasType: 'CO₂e', region: '欧盟', year: '2023', dqr: 5, tags: ['运输', '铁路', '火车', '货运'], techInfo: '欧盟平均铁路货运（电气化率约80%）' },
-            { factorId: 'ELCD-EN-002', activityId: 'fuel-combustion_natural-gas_boiler', name: '锅炉天然气燃烧', nameEn: 'Natural gas, burned in boiler', category: '能源', activityUnit: 'Nm³', value: '2.04', factorUnit: 'kgCO₂e/Nm³', gasType: 'CO₂e', region: '欧盟', year: '2023', dqr: 4, tags: ['天然气', '锅炉', '燃烧', '燃气'], techInfo: '欧盟工业锅炉天然气燃烧' }
-          ]
+          id: 'ELCD', name: 'ELCD（European Life Cycle Database）', type: '生命周期数据库', publisher: '欧洲委员会联合研究中心(JRC)', region: '欧盟', version: '待接入原始数据', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-s-grid', color: '#9B59B6',
+          formatDesc: '库条目保留，因子暂清空。ELCD v3.2为最终版，需按官方原始数据集核验后导入。', extraColumns: [{ key: 'nameEn', label: '英文原名', width: 190 }], factors: []
         },
         {
           id: 'NATIONAL-GEF',
@@ -1081,13 +951,13 @@ export default {
           publisher: '生态环境部',
           region: '中国',
           version: '公告〔2025〕47号（2023年电力因子）',
-          factorCount: 9,
+          factorCount: 40,
           status: '启用',
           sourceTier: 1,
           icon: 'el-icon-lightning',
           color: '#E6A23C',
-          formatDesc: '生态环境部官方公告因子（真实数据） · 官方权威（发布即最高可信） · 电力因子含年均/年均（不包括非化石能源）/化石能源三种口径及区域因子 · 优先用于履约级核算',
-          extraColumns: [{ key: 'intensityType', label: '口径', width: 150, align: 'center' }],
+          formatDesc: '生态环境部2025年第47号公告附件逐项核验 · 全国、7个区域及31个省级电力平均因子 · 全国非市场化口径0.6096与化石能源电力0.8273 · 官方权威，优先用于履约级核算',
+          extraColumns: [{ key: 'intensityType', label: '口径', width: 150, align: 'center' }, { key: 'verification', label: '核验状态', width: 100, align: 'center' }],
           factors: [
             { factorId: 'NGEF-EN-001', activityId: 'electricity_grid-average_cn', name: '全国电力平均二氧化碳排放因子', category: '能源', activityUnit: 'kWh', value: '0.5306', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '全国', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '全国', '平均因子'] },
             { factorId: 'NGEF-EN-002', activityId: 'electricity_grid-average_excl-market_cn', name: '全国电力平均因子（不含市场化非化石电量）', category: '能源', activityUnit: 'kWh', value: '0.6096', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '全国', year: '2023', authoritative: true, intensityType: '年均（不包括非化石能源）', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '全国'], techInfo: '不包括市场化交易的非化石能源电量（如绿电交易电量），适用于绿电交易外的范围二核算' },
@@ -1097,10 +967,45 @@ export default {
             { factorId: 'NGEF-EN-006', activityId: 'electricity_grid-average_north-east-china', name: '东北区域电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5122', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '东北', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '东北'] },
             { factorId: 'NGEF-EN-007', activityId: 'electricity_grid-average_central-china', name: '华中区域电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5271', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '华中', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '华中'] },
             { factorId: 'NGEF-EN-008', activityId: 'electricity_grid-average_north-west-china', name: '西北区域电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5543', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '西北', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '西北'] },
-            { factorId: 'NGEF-EN-009', activityId: 'electricity_grid-average_south-china', name: '南方区域电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4042', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '南方', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '南方'] }
+            { factorId: 'NGEF-EN-009', activityId: 'electricity_grid-average_south-china', name: '南方区域电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4042', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '南方', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '南方'] },
+            { factorId: 'NGEF-EN-010', activityId: 'electricity_grid-average_south-west-china', name: '西南电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.2472', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '西南', regionCode: 'south-west-china', regionLevel: 'grid', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '西南'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-011', activityId: 'electricity_grid-average_beijing', name: '北京电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5554', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '北京', regionCode: 'beijing', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '北京'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-012', activityId: 'electricity_grid-average_tianjin', name: '天津电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.6796', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '天津', regionCode: 'tianjin', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '天津'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-013', activityId: 'electricity_grid-average_hebei', name: '河北电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.6516', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '河北', regionCode: 'hebei', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '河北'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-014', activityId: 'electricity_grid-average_shanxi', name: '山西电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.6634', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '山西', regionCode: 'shanxi', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '山西'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-015', activityId: 'electricity_grid-average_inner-mongolia', name: '内蒙古电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.6479', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '内蒙古', regionCode: 'inner-mongolia', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '内蒙古'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-016', activityId: 'electricity_grid-average_liaoning', name: '辽宁电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4878', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '辽宁', regionCode: 'liaoning', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '辽宁'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-017', activityId: 'electricity_grid-average_jilin', name: '吉林电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4671', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '吉林', regionCode: 'jilin', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '吉林'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-018', activityId: 'electricity_grid-average_heilongjiang', name: '黑龙江电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5229', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '黑龙江', regionCode: 'heilongjiang', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '黑龙江'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-019', activityId: 'electricity_grid-average_shanghai', name: '上海电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5737', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '上海', regionCode: 'shanghai', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '上海'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-020', activityId: 'electricity_grid-average_jiangsu', name: '江苏电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5827', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '江苏', regionCode: 'jiangsu', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '江苏'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-021', activityId: 'electricity_grid-average_zhejiang', name: '浙江电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4974', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '浙江', regionCode: 'zhejiang', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '浙江'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-022', activityId: 'electricity_grid-average_anhui', name: '安徽电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.6553', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '安徽', regionCode: 'anhui', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '安徽'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-023', activityId: 'electricity_grid-average_fujian', name: '福建电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4211', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '福建', regionCode: 'fujian', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '福建'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-024', activityId: 'electricity_grid-average_jiangxi', name: '江西电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5836', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '江西', regionCode: 'jiangxi', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '江西'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-025', activityId: 'electricity_grid-average_shandong', name: '山东电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.6191', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '山东', regionCode: 'shandong', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '山东'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-026', activityId: 'electricity_grid-average_henan', name: '河南电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5897', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '河南', regionCode: 'henan', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '河南'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-027', activityId: 'electricity_grid-average_hubei', name: '湖北电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4044', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '湖北', regionCode: 'hubei', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '湖北'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-028', activityId: 'electricity_grid-average_hunan', name: '湖南电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4976', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '湖南', regionCode: 'hunan', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '湖南'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-029', activityId: 'electricity_grid-average_guangdong', name: '广东电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4419', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '广东', regionCode: 'guangdong', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '广东'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-030', activityId: 'electricity_grid-average_guangxi', name: '广西电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4476', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '广西', regionCode: 'guangxi', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '广西'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-031', activityId: 'electricity_grid-average_hainan', name: '海南电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.3648', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '海南', regionCode: 'hainan', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '海南'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-032', activityId: 'electricity_grid-average_chongqing', name: '重庆电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5581', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '重庆', regionCode: 'chongqing', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '重庆'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-033', activityId: 'electricity_grid-average_sichuan', name: '四川电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.1564', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '四川', regionCode: 'sichuan', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '四川'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-034', activityId: 'electricity_grid-average_guizhou', name: '贵州电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.5683', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '贵州', regionCode: 'guizhou', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '贵州'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-035', activityId: 'electricity_grid-average_yunnan', name: '云南电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.1333', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '云南', regionCode: 'yunnan', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '云南'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-036', activityId: 'electricity_grid-average_shaanxi', name: '陕西电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.6335', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '陕西', regionCode: 'shaanxi', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '陕西'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-037', activityId: 'electricity_grid-average_gansu', name: '甘肃电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.4471', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '甘肃', regionCode: 'gansu', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '甘肃'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-038', activityId: 'electricity_grid-average_qinghai', name: '青海电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.1796', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '青海', regionCode: 'qinghai', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '青海'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-039', activityId: 'electricity_grid-average_ningxia', name: '宁夏电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.6187', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '宁夏', regionCode: 'ningxia', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '宁夏'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
+            { factorId: 'NGEF-EN-040', activityId: 'electricity_grid-average_xinjiang', name: '新疆电力平均因子', category: '能源', activityUnit: 'kWh', value: '0.6021', factorUnit: 'kgCO₂/kWh', gasType: 'CO₂', region: '新疆', regionCode: 'xinjiang', regionLevel: 'province', year: '2023', techRoute: '电网平均', authoritative: true, intensityType: '年均', source: { dataset: '2023年电力二氧化碳排放因子（公告〔2025〕47号）', publisher: '生态环境部、国家统计局', url: 'https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html' }, tags: ['电网', '电力', '外购电', '新疆'], verification: { status: 'verified', checkedAt: '2026-12-01', method: 'official-attachment' } },
           ]
         },
-        makeElecTsDb()
+        {
+          id: 'ELEC-TS', name: '分时分区电碳因子库', type: '时空因子库', publisher: '待接入电力交易中心/电网调度机构数据', region: '中国', version: '待接入真实数据', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-lightning', color: '#E6A23C',
+          isTimeSpace: true, temporalGranularity: 'hourly', spatialGranularity: 'province+city', coveragePeriod: '', regionCount: 0, dayCount: 0, unit: 'kgCO₂e/kWh',
+          formatDesc: '库条目保留，模拟记录已清空。仅通过CSV导入真实区域/日期/小时/碳强度数据后启用。', extraColumns: [{ key: 'regionLevel', label: '层级', width: 90, align: 'center' }, { key: 'date', label: '日期', width: 110, align: 'center' }, { key: 'hourLabel', label: '时段', width: 120, align: 'center' }], factors: [], records: []
+        }
       ]
     }
   },
@@ -1390,27 +1295,6 @@ export default {
       this.tsImportErrors = []
       this.tsImportReport = null
       if (this.$refs.tsImportFileInput) this.$refs.tsImportFileInput.value = ''
-    },
-    /** 演示：为当前库补充一个省份的模拟数据 */
-    genDemoForRegion(regionName) {
-      if (!this.currentDb) return
-      const recs = generateDemoRecords(regionName, '2025-12-01', '2025-12-07', 'estimated')
-      if (!recs.length) {
-        this.$message.warning('区域名称无法识别')
-        return
-      }
-      const existing = new Set(this.currentDb.records.map(r => `${r.regionCode}|${r.date}|${r.hour}`))
-      let added = 0
-      recs.forEach(r => {
-        const key = `${r.regionCode}|${r.date}|${r.hour}`
-        if (!existing.has(key)) {
-          this.currentDb.records.push(r)
-          existing.add(key)
-          added++
-        }
-      })
-      this.refreshTsDbMeta()
-      this.$message.success(`已生成 ${regionName} 一周模拟数据（${added} 条）`)
     },
     boundaryText(val) {
       const map = {
@@ -1719,24 +1603,25 @@ export default {
         const saved = localStorage.getItem('cfp_factor_databases_v5')
         if (saved) {
           const parsed = JSON.parse(saved)
-          if (parsed && parsed.length > 0) { this.databases = parsed; return }
-        }
-        this.persistDatabases()
-        // v4 → v5 迁移：GWP系数从IPCC库剥离为独立参数库（旧值27.9非AR6官方值，统一替换为标准库）
-        const old = localStorage.getItem('cfp_factor_databases_v4')
-        if (old) {
-          const parsed = JSON.parse(old)
           if (parsed && parsed.length > 0) {
-            const ipcc = parsed.find(d => d.id === 'IPCC')
-            if (ipcc && !parsed.find(d => d.id === 'GWP')) {
-              ipcc.factors = ipcc.factors.filter(f => f.category !== '转换系数' && !/^gwp_/.test(f.activityId || ''))
-              ipcc.factorCount = ipcc.factors.length
-              parsed.splice(parsed.indexOf(ipcc) + 1, 0, makeGwpDb())
-            }
-            this.databases = parsed
+            // 恢复标准库列表：内置库始终按种子顺序恢复；已知演示/待核验因子不再从缓存载入。
+            // 用户自建库不在 trustedIds 中，原样保留，避免误删企业扩展库。
+            const trustedIds = ['CPCD', 'IPCC', 'GWP', 'ECOINVENT', 'ELCD', 'NATIONAL-GEF', 'ELEC-TS']
+            const restoredKnown = trustedIds
+              .map(id => this.databases.find(d => d.id === id))
+              .filter(Boolean)
+              .map(d => JSON.parse(JSON.stringify(d)))
+            const customLibraries = parsed.filter(d => d && trustedIds.indexOf(d.id) === -1)
+            this.databases = restoredKnown.concat(customLibraries)
             this.persistDatabases()
             return
           }
+        }
+        this.persistDatabases()
+        const old = localStorage.getItem('cfp_factor_databases_v4')
+        if (old) {
+          // v4 中的CPCD/IPCC/Ecoinvent/ELCD与分时数据可能包含演示或待核验因子，不迁移。
+          this.persistDatabases()
         }
       } catch (e) { /* ignore */ }
     },

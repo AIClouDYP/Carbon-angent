@@ -18,9 +18,6 @@
       <div class="msg-form">
         <div class="form-title"><i class="el-icon-edit-outline"></i> 创建核算任务</div>
         <el-form :model="newTask" label-width="80px" size="small">
-          <el-form-item label="任务名称">
-            <el-input v-model="newTask.name" placeholder="如：动力电池碳足迹核算"></el-input>
-          </el-form-item>
           <el-form-item label="核算产品">
             <el-select v-model="newTask.productId" filterable placeholder="选择企业产品" style="width:100%;" @change="onProductSelect">
               <el-option v-for="p in enterpriseProducts" :key="p.id" :label="p.name" :value="p.id">
@@ -29,12 +26,8 @@
               </el-option>
             </el-select>
           </el-form-item>
-          <el-form-item label="核算标准">
-            <el-select v-model="newTask.standard" placeholder="选择标准" style="width:100%;">
-              <el-option label="ISO 14067" value="ISO 14067"></el-option>
-              <el-option label="GHG Protocol" value="GHG Protocol"></el-option>
-              <el-option label="PAS 2050" value="PAS 2050"></el-option>
-            </el-select>
+          <el-form-item v-if="selectedProduct" label="任务名称">
+            <span class="auto-task-name">{{ newTask.name }}</span>
           </el-form-item>
         </el-form>
         <div class="form-actions">
@@ -108,6 +101,8 @@ import CarbonRightPanel from './components/CarbonRightPanel.vue'
 import OnboardingGuide from '../components/OnboardingGuide.vue'
 import { listAccountingTasks, createAccountingTask, deleteAccountingTask } from '@/api/accounting'
 import { chatWithAi } from '@/api/ai'
+import { listEnterpriseProducts } from '@/api/resources'
+import { loadCfpProducts as loadCachedProducts } from '@/utils/productStore'
 
 export default {
   name: 'CarbonAccountingCenter',
@@ -137,7 +132,7 @@ export default {
         {
           icon: 'el-icon-chat-dot-round',
           title: '中间对话与创建任务',
-          text: '在中间对话区输入「新建任务」可调出内嵌创建任务表单，填写任务名称、选择企业产品与核算标准。创建后系统保存任务并跳转到任务详情页。',
+          text: '在中间对话区输入「新建任务」可调出内嵌创建任务表单，只需选择企业产品。任务名称由产品自动生成，核算标准从已生效标准库按产品类别自动匹配。',
           features: [
             { icon: 'el-icon-edit-outline', title: '内嵌表单', desc: '任务名称 / 产品 / 标准一次填写', color: '#0067FE' },
             { icon: 'el-icon-magic-stick', title: '对话驱动', desc: '也可直接输入需求或快捷指令', color: '#0067FE' },
@@ -195,7 +190,7 @@ export default {
           iconStyle: { color: 'var(--success)' }
         }
       ],
-      newTask: { name: '', productId: '', product: '', standard: 'ISO 14067', sopId: null },
+      newTask: { name: '', productId: '', product: '', sopId: null },
       messages: [],
       tasks: [],
       conversations: [
@@ -223,6 +218,9 @@ export default {
       if (t >= 10000) return (t / 10000).toFixed(1) + '万 tokens'
       if (t >= 1000) return (t / 1000).toFixed(1) + 'k tokens'
       return t + ' tokens'
+    },
+    selectedProduct() {
+      return this.enterpriseProducts.find(p => p.id === this.newTask.productId) || null
     }
   },
   beforeDestroy() {
@@ -230,11 +228,9 @@ export default {
     window.removeEventListener('cfp-tasks-changed', this._onTasksChanged)
   },
   async mounted() {
-    // 从企业产品库统一存取（cfp_products_v4，与 EnterpriseProductLibrary 同源）
+    // 企业产品以产品库后端接口为数据源，localStorage 仅作为离线缓存。
+    await this.loadProducts()
     try {
-      this.enterpriseProducts = loadCfpProducts()
-      // 兼容字段补齐：v4 产品无 sopIds（SOP 关联由 cfp_sops 反查），缺省为空
-      this.enterpriseProducts.forEach(p => { if (!p.sopIds) p.sopIds = [] })
       const savedSOPs = localStorage.getItem('cfp_sops')
       if (savedSOPs) {
         this.productSOPs = JSON.parse(savedSOPs)
@@ -243,8 +239,7 @@ export default {
 
     // 企业产品库增删改后实时刷新（自定义事件广播）
     this._onProductsChanged = () => {
-      this.enterpriseProducts = loadCfpProducts()
-      this.enterpriseProducts.forEach(p => { if (!p.sopIds) p.sopIds = [] })
+      this.loadProducts()
     }
     window.addEventListener('cfp-products-changed', this._onProductsChanged)
 
@@ -264,6 +259,18 @@ export default {
     this.pushWelcomeMessage()
   },
   methods: {
+    async loadProducts() {
+      let products = []
+      try {
+        const res = await listEnterpriseProducts()
+        products = Array.isArray(res.data) ? res.data : []
+        localStorage.setItem('cfp_products_v4', JSON.stringify(products))
+      } catch (e) {
+        products = loadCachedProducts()
+      }
+      products.forEach(p => { if (!p.sopIds) p.sopIds = [] })
+      this.enterpriseProducts = products
+    },
     // ===== 任务列表：优先读取后端，localStorage 仅作离线缓存 =====
     async loadCfpTasks() {
       let raw = []
@@ -380,7 +387,7 @@ export default {
       if (text.includes('新建') || text.includes('创建') || text.includes('开始核算') || text.includes('新建任务')) {
         this.messages.push({ role: 'agent', text: '正在为您创建核算任务，即将进入产品碳足迹任务详情页...', time: '刚刚', type: 'text' })
         setTimeout(() => {
-          this.startCreateTask()
+          this.startCreateTask(text)
         }, 800)
         return
       }
@@ -419,21 +426,32 @@ export default {
         this.messages.push({ role: 'agent', text: '已切换至企业产品库。绿色标记的产品已有核算模型SOP，可一键继承模型核算；灰色标记的产品需从零构建模型。', time: '刚刚', type: 'text' })
       }
     },
-    startCreateTask() {
-      this.messages.push({ role: 'agent', text: '请填写以下信息，创建新的碳足迹核算任务：', time: '刚刚', type: 'text' })
+    startCreateTask(input) {
+      const matched = this.findProductInInput(input)
+      this.newTask = { name: '', productId: '', product: '', sopId: null }
       this.messages.push({ role: 'agent', text: '', time: '刚刚', type: 'form' })
-      this.newTask = { name: '', productId: '', product: '', standard: 'ISO 14067', sopId: null }
+      if (matched) {
+        this.onProductSelect(matched.id)
+        this.messages.push({ role: 'agent', text: '已从您的输入识别产品「' + matched.name + '」，请确认后创建任务。', time: '刚刚', type: 'text' })
+      } else {
+        this.messages.push({ role: 'agent', text: '请填写以下信息，创建新的碳足迹核算任务：', time: '刚刚', type: 'text' })
+      }
     },
     async submitCreate() {
-      if (!this.newTask.name || !this.newTask.productId) {
-        this.$message.warning('请选择核算产品并填写任务名称')
+      if (!this.newTask.productId || !this.selectedProduct) {
+        this.$message.warning('请选择核算产品')
         return
       }
+      const product = this.selectedProduct
+      this.newTask.product = product.name
+      this.newTask.name = product.name + '碳足迹核算'
       var cfpTaskId = 'task-' + Date.now()
       const rawTask = {
         id: cfpTaskId,
         productName: this.newTask.name,
-        standard: this.newTask.standard,
+        productId: product.id,
+        productCategory: product.category,
+        productSpecs: product.specs,
         sopId: this.newTask.sopId || null,
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
@@ -454,7 +472,7 @@ export default {
       const task = {
         id: cfpTaskId,
         name: this.newTask.name,
-        product: this.newTask.standard,
+        product: product.name,
         status: '运行中',
         progress: 11,
         currentStage: '阶段1·目标定义',
@@ -471,17 +489,17 @@ export default {
       }
       if (this.newTask.sopId) {
         this.writeSopInheritance()
-        this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '，标准：' + this.newTask.standard + '（已关联SOP，将自动继承模型配置）。正在进入九阶段核算流程...', time: '刚刚', type: 'text' })
+        this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '（已关联SOP，将自动继承模型配置）。进入任务后将匹配核算标准，正在进入九阶段核算流程...', time: '刚刚', type: 'text' })
         this.rightPanel = 'tasks'
         var self = this
         setTimeout(function() {
           self.enterTaskWithCreate(task)
-          self.newTask = { name: '', productId: '', product: '', standard: 'ISO 14067', sopId: null }
+          self.newTask = { name: '', productId: '', product: '', sopId: null }
         }, 800)
       } else {
-        this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '，标准：' + this.newTask.standard + '。请在右侧点击进入九阶段核算流程。', time: '刚刚', type: 'text' })
+        this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '。进入任务后将根据产品自动匹配核算标准。', time: '刚刚', type: 'text' })
         this.rightPanel = 'tasks'
-        this.newTask = { name: '', productId: '', product: '', standard: 'ISO 14067', sopId: null }
+        this.newTask = { name: '', productId: '', product: '', sopId: null }
         this.$message.success('任务创建成功')
       }
     },
@@ -506,11 +524,13 @@ export default {
       if (this.newTask.product) {
         productFlag = '&productName=' + encodeURIComponent(this.newTask.product)
       } else if (task && task.product) {
-        productFlag = '&productName=' + encodeURIComponent(task.product)
+        productFlag = '&productName=' + encodeURIComponent(task.name || task.product)
       }
       if (task && task.taskId) {
         productFlag += (productFlag ? '' : '&') + 'taskId=' + encodeURIComponent(task.taskId)
       }
+      if (task && task.productCategory) productFlag += '&productCategory=' + encodeURIComponent(task.productCategory)
+      if (task && task.productSpecs) productFlag += '&productSpecs=' + encodeURIComponent(task.productSpecs)
       if (this.$router) this.$router.push('/footprint/accounting/agent?direct=true' + inheritFlag + productFlag)
     },
     enterTaskWithCreate(task) {
@@ -522,16 +542,16 @@ export default {
       }
       if (task && task.name) productFlag += (productFlag ? '' : '&') + 'productName=' + encodeURIComponent(task.name)
       if (task && task.taskId) productFlag = '&taskId=' + encodeURIComponent(task.taskId)
+      if (this.selectedProduct) productFlag += '&productCategory=' + encodeURIComponent(this.selectedProduct.category || '')
+      if (this.selectedProduct) productFlag += '&productSpecs=' + encodeURIComponent(this.selectedProduct.specs || '')
       if (this.$router) this.$router.push('/footprint/accounting/agent?direct=true&create=1' + inheritFlag + productFlag)
     },
     onProductSelect(productId) {
       var product = this.enterpriseProducts.find(function(p) { return p.id === productId })
       if (product) {
+        this.newTask.productId = product.id
         this.newTask.product = product.name
-        this.newTask.standard = product.standard
-        if (!this.newTask.name) {
-          this.newTask.name = product.name + '碳足迹核算'
-        }
+        this.newTask.name = product.name + '碳足迹核算'
         if (product.sopIds && product.sopIds.length > 0) {
           var sop = this.productSOPs.find(function(s) { return s.id === product.sopIds[0] })
           if (sop) {
@@ -541,6 +561,26 @@ export default {
           this.newTask.sopId = null
         }
       }
+    },
+    findProductInInput(input) {
+      const normalized = String(input || '').toLowerCase().replace(/\s+/g, '')
+      if (!normalized) return null
+      const candidates = (this.enterpriseProducts || []).map(product => {
+        const values = [product.name, product.category, product.specs].filter(Boolean)
+        let score = 0
+        let matchedField = ''
+        values.forEach(value => {
+          const token = String(value).toLowerCase().replace(/\s+/g, '')
+          if (token && normalized.indexOf(token) > -1) {
+            score += token.length * 10
+            if (!matchedField || token.length > matchedField.length) matchedField = token
+          }
+        })
+        return { product: product, score: score, matchedField: matchedField }
+      }).filter(item => item.score > 0).sort((a, b) => b.score - a.score)
+      if (!candidates.length) return null
+      if (candidates.length > 1 && candidates[0].score === candidates[1].score) return null
+      return candidates[0].product
     },
     writeSopInheritance() {
       if (!this.newTask.sopId) return
@@ -554,7 +594,7 @@ export default {
           sopName: sop.name,
           productId: this.newTask.productId,
           productName: this.newTask.product,
-          standard: this.newTask.standard,
+          standard: '',
           modelSnapshot: (sourceTask && sourceTask.stageSnapshot) ? sourceTask.stageSnapshot : null,
           createTime: new Date().toISOString()
         }))
@@ -569,7 +609,9 @@ export default {
       const rawTask = {
         id: cfpTaskId,
         productName: taskName,
-        standard: product.standard || 'ISO 14067',
+        productId: product.id,
+        productCategory: product.category,
+        productSpecs: product.specs,
         sopId: sopId,
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
@@ -596,7 +638,6 @@ export default {
             sopName: sop.name,
             productId: product.id,
             productName: taskName,
-            standard: product.standard || 'ISO 14067',
             modelSnapshot: (sourceTask && sourceTask.stageSnapshot) ? sourceTask.stageSnapshot : null,
             createTime: new Date().toISOString()
           }))
@@ -606,10 +647,10 @@ export default {
         this.messages.push({ role: 'agent', text: '正在创建核算任务"' + taskName + '"，即将进入九阶段核算流程...', time: '刚刚', type: 'text' })
       }
       this.loadCfpTasks()
-      var task = { taskId: cfpTaskId, name: taskName, product: product.standard || 'ISO 14067' }
+      var task = { taskId: cfpTaskId, name: taskName, product: product.name }
       var self = this
       setTimeout(function() {
-        if (self.$router) self.$router.push('/footprint/accounting/agent?direct=true&create=1&productName=' + encodeURIComponent(taskName) + '&taskId=' + encodeURIComponent(cfpTaskId) + (sop ? '&inheritSop=1' : ''))
+        if (self.$router) self.$router.push('/footprint/accounting/agent?direct=true&create=1&productName=' + encodeURIComponent(taskName) + '&productCategory=' + encodeURIComponent(product.category || '') + '&productSpecs=' + encodeURIComponent(product.specs || '') + '&taskId=' + encodeURIComponent(cfpTaskId) + (sop ? '&inheritSop=1' : ''))
       }, 800)
     },
     startOnboarding() {
@@ -735,6 +776,10 @@ export default {
 /* 内建创建表单在气泡里的额外局部样式 */
 .msg-form {
   max-width: 320px;
+}
+.auto-task-name {
+  color: #303133;
+  font-weight: 500;
 }
 .form-title {
   font-size: 14px;

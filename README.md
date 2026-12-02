@@ -38,10 +38,38 @@ agent/
 
 ## 快速开始
 
+在项目根目录执行一条命令，同时启动智能体后端（3001）和前端（8080）：
+
+```bash
+npm run dev
+```
+
+需要启动后立即返回终端、让服务在后台运行时：
+
+```bash
+npm run start:bg
+```
+
+停止后台服务：
+
+```bash
+npm run stop:bg
+```
+
+也可以在 `agent/` 目录执行同一入口：
+
+```bash
+cd agent
+npm run dev
+```
+
+需要分别调试前后端时，仍可使用以下命令；日常直接使用上面的 `npm run dev` 或 `npm run start:bg` 即可：
+
 ```bash
 cd agent
 npm install
 npm run serve      # 开发服务，默认 8080
+npm run server     # 仅启动智能体后端，默认 3001
 npm run build      # 生产构建，输出 dist/
 ```
 

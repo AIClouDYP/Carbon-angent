@@ -25,7 +25,7 @@ export const SCENARIO_ROUTING_MAP = {
     gasType: 'CO₂e',
     systemBoundary: 'cradle-to-gate',
     electricityFactorType: 'footprint_full_lifecycle', // 含上游与线损
-    preferredPools: ['CPCD 2026版', 'Ecoinvent v3.10', 'ELCD v3.2'],
+    preferredPools: ['国家温室气体排放因子库（公告〔2025〕47号）'],
     techPriorityHigh: true // T层工艺(电炉vs长流程、原生vs再生)具有决定权
   },
   // 02. 产品环境足迹
@@ -35,7 +35,7 @@ export const SCENARIO_ROUTING_MAP = {
     gasType: 'CO₂e / 16类环境影响指标',
     systemBoundary: 'cradle-to-gate',
     electricityFactorType: 'eu_ef_default',
-    preferredPools: ['ELCD v3.2', 'Ecoinvent v3.10'],
+    preferredPools: ['国家温室气体排放因子库（公告〔2025〕47号）'],
     techPriorityHigh: true
   },
   // 03. 组织碳核算
@@ -45,7 +45,7 @@ export const SCENARIO_ROUTING_MAP = {
     gasType: 'CO₂',
     systemBoundary: 'gate-to-gate / 范围一+范围二',
     electricityFactorType: 'consumption_grid_average', // 消费侧年均CO2
-    preferredPools: ['国家温室气体排放因子库（公告〔2025〕47号）', 'IPCC 2006指南'],
+    preferredPools: ['国家温室气体排放因子库（公告〔2025〕47号）'],
     techPriorityHigh: false
   },
   // 04. 北京碳市场
@@ -65,7 +65,7 @@ export const SCENARIO_ROUTING_MAP = {
     gasType: 'CO₂e',
     systemBoundary: 'park_spatial_boundary',
     electricityFactorType: 'regional_grid_and_green_power', // 区域电网+绿电抵消
-    preferredPools: ['国家温室气体排放因子库', 'CPCD 2026版'],
+    preferredPools: ['国家温室气体排放因子库（公告〔2025〕47号）'],
     techPriorityHigh: true
   },
   // 06. 绿色工厂
@@ -85,7 +85,7 @@ export const SCENARIO_ROUTING_MAP = {
     gasType: 'CO₂e',
     systemBoundary: 'factory_boundary_and_offsets',
     electricityFactorType: 'consumption_with_market_deduction', // 扣除市场化绿电
-    preferredPools: ['国家温室气体排放因子库', 'CPCD 2026版'],
+    preferredPools: ['国家温室气体排放因子库（公告〔2025〕47号）'],
     techPriorityHigh: true
   },
   // 08. 智慧报告（能碳报告报送）
@@ -124,88 +124,16 @@ const DEFAULT_MATCHING_RULES = [
     confidence: 0.98,
     regionValues: { '华北': '0.6361', '南方': '0.4042' },
     scenarioOverrides: {
-      'footprint': { factorId: 'CPCD-EN-001', factorName: '电网平均排放因子（含上游及线损）', factorValue: '0.581', factorUnit: 'kgCO₂e/kWh', dbName: 'CPCD 2026版', sourcePool: '生命周期数据库(池3)', tech: '电网全生命周期', geo: '按生产地区域', confidence: 0.96, regionValues: { '华北': '0.647', '南方': '0.527' } },
-      'pef': { factorId: 'CPCD-EN-001', factorName: '电网平均排放因子（含上游及线损）', factorValue: '0.581', factorUnit: 'kgCO₂e/kWh', dbName: 'CPCD 2026版', sourcePool: '生命周期数据库(池3)', tech: '电网全生命周期', geo: '按生产地区域', confidence: 0.96, regionValues: { '华北': '0.647', '南方': '0.527' } },
+      'footprint': { factorId: 'NGEF-EN-004', factorName: '华东区域电力平均因子', factorValue: '0.5500', factorUnit: 'kgCO₂/kWh', dbName: '国家温室气体排放因子库', sourcePool: '国家官方公告(池1)', tech: '电网综合平均', geo: '华东', confidence: 0.98 },
+      'pef': { factorId: 'NGEF-EN-004', factorName: '华东区域电力平均因子', factorValue: '0.5500', factorUnit: 'kgCO₂/kWh', dbName: '国家温室气体排放因子库', sourcePool: '国家官方公告(池1)', tech: '电网综合平均', geo: '华东', confidence: 0.98 },
       'beijing-carbon': { factorId: 'BJ-ETS-001', factorName: '北京电网碳排放核算因子（主管部门指定）', factorValue: '0.6040', factorUnit: 'kgCO₂/kWh', dbName: '北京市碳市场指定库', sourcePool: '国家官方/主管部门指定(池1)', tech: '履约指定口径', geo: '北京', confidence: 1.0 },
       'zero-carbon-factory': { factorId: 'NGEF-EN-002', factorName: '全国电力平均因子（不含市场化非化石电量）', factorValue: '0.6096', factorUnit: 'kgCO₂/kWh', dbName: '国家温室气体排放因子库', sourcePool: '国家官方公告(池1)', tech: '化石能源基准', geo: '全国', confidence: 0.95 }
     },
     excludedReason: '区域电力消费侧二氧化碳因子（口径为消费侧CO₂，未含发电上游与全生命周期）'
   },
-  {
-    id: 'aluminium',
-    name: '铝/铸铝',
-    pattern: '铝|铸铝',
-    priority: 2,
-    factorId: 'CPCD-MA-003',
-    factorName: '铸造铝合金（原生）',
-    factorValue: '8.52',
-    factorUnit: 'kgCO₂e/kg',
-    dbName: 'CPCD 2026版',
-    sourcePool: '生命周期数据库(池3)',
-    tech: '铸造/原生路线',
-    geo: '全国',
-    confidence: 0.93,
-    excludedReason: '原生铝（Aluminium, primary，地理代表性全球低于本土实测）'
-  },
-  {
-    id: 'steel',
-    name: '钢/铁',
-    pattern: '钢|铁',
-    priority: 3,
-    factorId: 'CPCD-MA-001',
-    factorName: '热轧钢棒（碳钢/合金钢）',
-    factorValue: '2.43',
-    factorUnit: 'kgCO₂e/kg',
-    dbName: 'CPCD 2026版',
-    sourcePool: '生命周期数据库(池3)',
-    tech: '热轧/原生',
-    geo: '中国江苏',
-    confidence: 0.94,
-    excludedReason: '转炉钢（Steel, converter，地理层级全球低于江苏实测）'
-  },
-  {
-    id: 'natural-gas',
-    name: '天然气/燃气',
-    pattern: '天然气|燃气',
-    priority: 4,
-    factorId: 'IPCC-EN-001',
-    factorName: '天然气燃烧（固定源）',
-    factorValue: '2.16172',
-    factorUnit: 'kgCO₂e/m³',
-    dbName: 'IPCC 2006指南',
-    sourcePool: '国际通用缺省(池1)',
-    tech: '固定源燃烧',
-    geo: '全球',
-    confidence: 0.90
-  },
-  {
-    id: 'diesel-gasoline',
-    name: '柴油/汽油',
-    pattern: '柴油|汽油',
-    priority: 5,
-    factorId: 'IPCC-EN-002',
-    factorName: '柴油燃烧（移动源内燃机）',
-    factorValue: '2.66085',
-    factorUnit: 'kgCO₂e/L',
-    dbName: 'IPCC 2006指南',
-    sourcePool: '国际通用缺省(池1)',
-    tech: '内燃机燃烧',
-    geo: '全球',
-    confidence: 0.90
-  }
 ]
 
-const DEFAULT_FALLBACK_RULE = {
-  factorId: 'CPCD-GEN-001',
-  factorName: '行业参考排放因子',
-  factorValue: '1.25',
-  factorUnit: 'kgCO₂e/kg',
-  dbName: 'CPCD 2026版',
-  sourcePool: '生命周期数据库(池3)',
-  tech: '通用工业',
-  geo: '全国',
-  confidence: 0.82
-}
+const DEFAULT_FALLBACK_RULE = null
 
 // ============================================================================
 // 3. 规则配置读写（运维维护入口，Skill 管理界面调用）
@@ -251,7 +179,7 @@ export function loadFallbackRule() {
       if (parsed && parsed.fallback) return parsed.fallback
     }
   } catch (e) { /* ignore */ }
-  return { ...DEFAULT_FALLBACK_RULE }
+  return DEFAULT_FALLBACK_RULE ? { ...DEFAULT_FALLBACK_RULE } : null
 }
 
 /**
@@ -269,7 +197,7 @@ export function getDefaultMatchingRules() {
 }
 
 export function getDefaultFallbackRule() {
-  return { ...DEFAULT_FALLBACK_RULE }
+  return DEFAULT_FALLBACK_RULE ? { ...DEFAULT_FALLBACK_RULE } : null
 }
 
 // ============================================================================
@@ -550,20 +478,20 @@ export function matchFactor(item, scenarioKey = 'footprint', taskContext = {}) {
       candidates.push({ factorId: '', name: rule.excludedReason, excluded: true, reason: '排除: ' + rule.excludedReason })
     }
   } else {
-    // 兜底：无规则命中
-    const fb = loadFallbackRule()
-    selected = {
-      factorId: fb.factorId,
-      factorName: fb.factorName + '（' + itemName + '）',
-      factorValue: fb.factorValue,
-      factorUnit: fb.factorUnit,
-      dbName: fb.dbName,
-      sourcePool: fb.sourcePool,
-      tech: fb.tech,
-      geo: fb.geo
+    // 无可核验因子时返回未命中，不填充行业参考/演示因子。
+    return {
+      traceId: 'trace-unmatched-' + Date.now(),
+      itemName,
+      itemUnit,
+      scenario: cfg.scenarioName,
+      standard: cfg.standard,
+      matched: false,
+      selected: null,
+      candidates: [],
+      antiManipulation: { status: 'PASS', warning: null },
+      decisionChain: '场景路由(' + cfg.scenarioName + ') → 未找到可核验因子 → 转人工确认',
+      timestamp: new Date().toLocaleString('zh-CN')
     }
-    confidence = fb.confidence || 0.82
-    candidates.push({ factorId: fb.factorId, name: fb.factorName, excluded: false, reason: '兜底: 行业基准与通用代表性' })
   }
 
   // Step 2: 量纲自适应归一

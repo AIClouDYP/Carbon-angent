@@ -6,6 +6,7 @@
 # ===== 忽略根目录下所有非 agent 内容 =====
 /*
 !/agent/
+!/package.json
 !/.gitignore
 !/README.md
 !/.github/

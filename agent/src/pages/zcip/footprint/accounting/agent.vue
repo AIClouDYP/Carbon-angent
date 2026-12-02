@@ -155,7 +155,7 @@
           </div>
         </div>
 
-        <!-- 阶段0：上部核算标准（下拉选择框） -->
+        <!-- 阶段0：标准自动匹配为默认值，仍允许手动调整 -->
         <div v-if="currentStepIndex === 0" class="sidebar-upper">
           <div class="content-header upper-header">
             <div class="content-header-row">
@@ -163,8 +163,12 @@
               <span class="content-header-title">政策标准</span>
             </div>
           </div>
+          <div class="auto-standard-hint" v-if="selectedStandard">
+            <i class="el-icon-magic-stick"></i>
+            已根据产品自动匹配默认标准，可在下方手动调整
+          </div>
           <el-select v-model="selectedStandard" size="small" class="std-select"
-            placeholder="请选择本次核算采用的依据标准">
+            placeholder="请选择核算标准" @change="selectStandard">
             <el-option v-for="std in standardsWithSelection" :key="std.code"
               :label="std.code" :value="std.code">
               <div class="std-option">
@@ -183,7 +187,7 @@
           <!-- 未选中标准时（仅阶段0） -->
           <div v-if="!selectedStandard && currentStepIndex === 0" class="lower-empty">
             <i class="el-icon-document"></i>
-            <p>请从上方选择一个标准<br>查看其解析内容</p>
+            <p>请选择核算标准<br>选择后可查看标准解析内容</p>
           </div>
 
           <!-- 阶段 0：标准知识（与政策标准库详情「标准知识」页签同源，逐组展示） -->
@@ -1333,7 +1337,7 @@
           <div v-else-if="currentStepIndex === 0 && selectedStandard && !selectedStandardConfig" class="lower-empty">
             <i class="el-icon-warning-outline"></i>
             <p>当前标准配置暂不可用</p>
-            <p class="model-empty-sub">标准已选中，但未读取到结构化解析内容。请检查标准库状态或重新选择标准。</p>
+            <p class="model-empty-sub">标准已自动匹配，但未读取到结构化解析内容。请检查标准库中的标准解析状态。</p>
           </div>
 
           <!-- 阶段 2+：展示工艺模型与因子绑定 -->
