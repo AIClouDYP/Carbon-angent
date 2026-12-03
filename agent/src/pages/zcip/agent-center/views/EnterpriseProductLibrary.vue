@@ -1,10 +1,9 @@
 <template>
-  <div class="product-library-page">
+  <div class="resource-library-page product-library-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-goods"></i> 企业产品库</h2>
-        <p class="page-desc">企业自产产品的统一登记底座，维护产品类别、型号、重量、产地与使用信息，支持一键发起产品碳足迹核算并继承已有产品模型</p>
       </div>
     </div>
 
@@ -20,7 +19,10 @@
     <div class="table-wrapper">
       <div class="table-title-bar">
         <span class="table-title-text">产品列表</span>
-        <el-button type="primary" size="small" icon="el-icon-plus" @click="openAddDialog">新增产品</el-button>
+        <span class="table-title-count">共 {{ filteredProducts.length }} 个</span>
+        <div class="table-title-actions">
+          <el-button type="primary" size="small" icon="el-icon-plus" style="margin-left: auto;" @click="openAddDialog">新增产品</el-button>
+        </div>
       </div>
       <div class="table-scroll">
       <el-table :data="pagedProducts" border size="small" stripe style="width: 100%;" :header-cell-style="headerCellStyle">
@@ -75,14 +77,9 @@
         </el-table-column>
       </el-table>
       <!-- 空状态 -->
-      <div v-if="filteredProducts.length === 0" class="empty-state">
-        <i class="el-icon-goods"></i>
-        <p>暂无产品数据</p>
-        <span>点击右上角「新增产品」开始登记</span>
-      </div>
       </div>
       <!-- 分页 -->
-      <div class="pagination-bar" v-if="filteredProducts.length > 0">
+      <div class="pagination-bar">
         <el-pagination
           background
           layout="total, sizes, prev, pager, next, jumper"
@@ -289,10 +286,13 @@ export default {
 /* 页头 */
 .page-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 0 0 16px;
-  border-bottom: 1px solid var(--border-light);
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
   flex-shrink: 0;
 }
 .page-title {
@@ -373,8 +373,11 @@ export default {
 .toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 8px 0 12px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0;
   flex-shrink: 0;
 }
 .toolbar-select { width: 160px; }
@@ -382,13 +385,14 @@ export default {
 /* 表格区 */
 .table-wrapper {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  box-shadow: var(--shadow-card);
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .table-title-bar {
   display: flex;

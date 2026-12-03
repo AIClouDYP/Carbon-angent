@@ -1,10 +1,9 @@
 <template>
-  <div class="standards-library-page">
+  <div class="resource-library-page standards-library-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-collection"></i> 政策标准库</h2>
-        <p class="page-desc">覆盖产品碳足迹、组织碳核算、产品环境足迹、园区碳核算、碳市场管控等全碳核算场景的标准法规库</p>
       </div>
     </div>
 
@@ -18,20 +17,18 @@
         <el-option label="规范/指南" value="规范/指南"></el-option>
         <el-option label="政策文件" value="政策文件"></el-option>
       </el-select>
-      <el-button size="small" icon="el-icon-refresh-left" style="margin-left: 8px;" :disabled="!searchText && !filterType" @click="resetFilters">重置</el-button>
+      <el-button size="small" icon="el-icon-refresh-left" :disabled="!searchText && !filterType" @click="resetFilters">重置</el-button>
     </div>
 
     <!-- 标准列表表格 -->
     <div class="table-wrapper">
       <div class="table-title-bar">
         <span class="table-title-text">标准列表</span>
-        <div style="display:flex;align-items:center;">
-          <span class="sync-source-hint" style="font-size: 13px;color:#8c8c8c;margin-right:12px;">
-            政策文件来源：政策采集与发布 · 上次同步 {{ lastSyncTime || '—' }}
-          </span>
+        <span class="table-title-count">共 {{ filteredStandards.length }} 项</span>
+        <div class="table-title-actions">
           <el-button size="small" icon="el-icon-refresh" :loading="syncing" @click="syncPolicies">同步政策</el-button>
           <el-button size="small" icon="el-icon-document" @click="showSyncRecords = true">同步记录</el-button>
-          <el-button type="primary" size="small" icon="el-icon-upload2" style="margin-left:8px;" @click="showUploadDialog = true">上传解析标准</el-button>
+          <el-button type="primary" size="small" icon="el-icon-upload2" @click="showUploadDialog = true">上传解析标准</el-button>
         </div>
       </div>
       <div class="table-scroll">
@@ -956,7 +953,17 @@ export default {
   flex-direction: column;
   overflow: hidden;
 }
-.page-header { margin-bottom: 20px; display: flex; align-items: flex-start; justify-content: space-between; flex-shrink: 0; }
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
+  flex-shrink: 0;
+}
 .page-title { font-size: 20px; color: #303133; margin: 0 0 6px 0; }
 .page-title i { color: #0067FE; }
 .page-desc { font-size: 13px; color: #909399; margin: 0; }
@@ -974,7 +981,16 @@ export default {
 .stat-content { flex: 1; min-width: 0; }
 .stat-num { font-size: 24px; font-weight: 700; color: #303133; line-height: 1.2; }
 .stat-label { font-size: 13px; color: #909399; margin-top: 2px; }
-.toolbar { display: flex; align-items: center; margin-bottom: 12px; flex-shrink: 0; }
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0;
+  flex-shrink: 0;
+}
 /* 分页 */
 .pagination-wrap { display: flex; justify-content: flex-end; margin-top: 16px; }
 /* 表格区 */
@@ -987,13 +1003,14 @@ export default {
 .library-detail-name { font-size: 16px; font-weight: 600; color: #303133; }
 .table-wrapper {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  box-shadow: var(--shadow-card);
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .table-title-bar {
   display: flex;

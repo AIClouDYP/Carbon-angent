@@ -19,6 +19,12 @@ export default {
   // qaChartWatchAdded
 
   methods: {
+    /** 任务时间统一使用可按字典序排序的格式，工作台按更新时间倒序展示。 */
+    formatTaskTime() {
+      const d = new Date()
+      const p = n => (n < 10 ? '0' + n : '' + n)
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds())
+    },
     /** 阶段6：整体数据质量评估摘要（左侧播报） */
     buildQualitySummary() {
       const q = this.qualityAssessment || {}
@@ -513,10 +519,7 @@ export default {
     /** 继续指定任务：恢复时间范围 / 标准 / 阶段 */
     continueTaskById(taskId) {
       const task = this.taskList.find(t => t.id === taskId)
-      if (!task) {
-        this.$message.warning('任务不存在或已被删除')
-        return false
-      }
+      if (!task) return false
       const step = Number(task.currentStepIndex) || 0
       this.pendingTaskId = null
       this.currentTaskId = task.id
@@ -586,36 +589,63 @@ export default {
       return true
     },
     persistTaskList() {
-      try { localStorage.setItem('org_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
-      this.syncTasksToBackend()
+      return this.syncTasksToBackend()
     },
-    async syncTasksToBackend() {
-      const list = Array.isArray(this.taskList) ? this.taskList : []
+    /**
+     * 任务保存必须串行。阶段切换、快照和返回工作台会连续触发保存，
+     * 并发写入会让较早的请求最后完成，从而覆盖较新的任务状态。
+     */
+    syncTasksToBackend() {
+      if (!this._orgSaveQueue) this._orgSaveQueue = Promise.resolve()
+      const run = () => this.flushTasksToBackend()
+      this._orgSaveQueue = this._orgSaveQueue.then(run, run)
+      return this._orgSaveQueue
+    },
+    async flushTasksToBackend() {
+      const list = Array.isArray(this.taskList) ? this.taskList.slice() : []
+      const failures = []
       for (const task of list) {
         if (!task || !task.id) continue
         const payload = { ...task, scenarioCode: 'ORG' }
         try {
           if (task.backendSynced) await updateAccountingTask(task.id, payload)
           else { await createAccountingTask(payload); task.backendSynced = true }
-        } catch (e) { /* 后端不可用时保留本地缓存 */ }
+        } catch (e) {
+          if (e && e.status === 409) {
+            try { await updateAccountingTask(task.id, payload); task.backendSynced = true } catch (e2) { failures.push(e2) }
+          } else {
+            console.error('[org-task] save failed', task.id, e && e.message)
+            failures.push(e)
+          }
+        }
       }
+      if (failures.length) throw failures[0]
+    },
+    async saveTaskToBackend(task) {
+      if (!task || !task.id) throw new Error('任务缺少 ID')
+      const payload = { ...task, scenarioCode: 'ORG' }
+      try {
+        await createAccountingTask(payload)
+      } catch (e) {
+        if (!e || e.status !== 409) throw e
+        await updateAccountingTask(task.id, payload)
+      }
+      task.backendSynced = true
+      return task
     },
     async loadTasksFromBackend() {
-      try {
-        const res = await listAccountingTasks({ scenarioCode: 'ORG' })
-        if (Array.isArray(res.data)) {
-          this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
-          try { localStorage.setItem('org_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
-        }
-      } catch (e) { /* 保留本地缓存 */ }
+      const res = await listAccountingTasks({ scenarioCode: 'ORG' })
+      if (!Array.isArray(res.data)) throw new Error('组织碳任务列表返回格式错误')
+      this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
+      return this.taskList
     },
     saveStageSnapshot() {
-      if (!this.currentTaskId) return
+      if (!this.currentTaskId) return Promise.resolve()
       const task = this.taskList.find(t => t.id === this.currentTaskId)
-      if (!task) return
+      if (!task) return Promise.resolve()
       // 打包所有阶段状态数据到快照
       task.currentStepIndex = this.currentStepIndex
-      task.updatedAt = new Date().toLocaleString('zh-CN')
+      task.updatedAt = this.formatTaskTime()
       // 仅归档后才标记已完成（进入阶段9 不算完成）
       task.status = this.isReportArchived ? 'completed' : 'in-progress'
       task.stageSnapshot = {
@@ -637,9 +667,10 @@ export default {
         modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
         emissionValueMap: JSON.parse(JSON.stringify(this.emissionValueMap || {})),
         standards: JSON.parse(JSON.stringify(this.standards || [])),
+        stageSkillRuns: JSON.parse(JSON.stringify(this.stageSkillRuns || {})),
         messages: JSON.parse(JSON.stringify(this.messages || []))
       }
-      this.persistTaskList()
+      return this.persistTaskList()
     },
     restoreStageSnapshot(snapshot) {
       if (!snapshot) return
@@ -666,6 +697,7 @@ export default {
       this.modelStages = snapshot.modelStages ? JSON.parse(JSON.stringify(snapshot.modelStages)) : this.modelStages
       this.emissionValueMap = snapshot.emissionValueMap ? JSON.parse(JSON.stringify(snapshot.emissionValueMap)) : this.emissionValueMap
       this.standards = snapshot.standards ? JSON.parse(JSON.stringify(snapshot.standards)) : this.standards
+      this.stageSkillRuns = snapshot.stageSkillRuns ? JSON.parse(JSON.stringify(snapshot.stageSkillRuns)) : this.stageSkillRuns
       this.messages = snapshot.messages ? JSON.parse(JSON.stringify(snapshot.messages)) : this.messages
       // 清洗历史消息中的旧偏好文案（跨场景标准串扰，如 EU PEF）→ 统一为当前标准
       const curStd = this.selectedStandard || this.defaultStandardCode() || 'GHG Protocol'
@@ -687,7 +719,7 @@ export default {
       this.startNewTask(text)
     },
     handleTlSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleTlSend()
     },
@@ -720,8 +752,8 @@ export default {
         standard: inheritData ? inheritData.standard : 'ISO 14064-1:2018',
         sopId: inheritData ? inheritData.sopId : null,
         currentStepIndex: 0,
-        createdAt: new Date().toLocaleString('zh-CN'),
-        updatedAt: new Date().toLocaleString('zh-CN'),
+        createdAt: this.formatTaskTime(),
+        updatedAt: this.formatTaskTime(),
         status: 'in-progress'
       }
       attachDependencySnapshot(task, 'ORG', { productName: task.productName, standardCode: task.standard, enterprise: this.currentEnterprise })
@@ -786,8 +818,8 @@ export default {
         productName: (this.currentEnterprise || this.newTaskProductName.trim()) + ' 组织碳排放核算',
         standard: this.newTaskStandard || 'GHG Protocol',
         currentStepIndex: 0,
-        createdAt: new Date().toLocaleString('zh-CN'),
-        updatedAt: new Date().toLocaleString('zh-CN'),
+        createdAt: this.formatTaskTime(),
+        updatedAt: this.formatTaskTime(),
         status: 'in-progress'
       }
       attachDependencySnapshot(task, 'ORG', { productName: task.productName, standardCode: task.standard, enterprise: this.currentEnterprise })
@@ -842,14 +874,37 @@ export default {
         this.$router.replace('/agent-center/apps/org-accounting')
       }
     },
-    goBackToTaskList() {
-      // 保存当前任务完整快照后返回工作台
-      this.saveStageSnapshot()
-      this.$router.replace('/agent-center/apps/org-accounting')
+    async goBackToTaskList() {
+      await this.leaveTaskForWorkbench()
     },
-    goBackToUpper() {
-      this.saveStageSnapshot()
-      this.$router.push('/agent-center/apps/org-accounting').catch(() => {})
+    async goBackToUpper() {
+      await this.leaveTaskForWorkbench()
+    },
+    async leaveTaskForWorkbench() {
+      // 从工作台新建后，阶段1初始化可能仍在等待任务列表/落库。
+      // 返回动作必须先等该初始化结束，否则会跳过创建直接回工作台。
+      if (!this.currentTaskId && this.$route && this.$route.query && this.$route.query.task) {
+        try { await this.loadTasksFromBackend(); this.currentTaskId = this.$route.query.task } catch (e) { /* 下方统一提示 */ }
+      }
+      if (this._orgTaskInitPromise) {
+        try {
+          await this._orgTaskInitPromise
+        } catch (e) {
+          this.$message.error('任务初始化失败，暂不返回工作台：' + (e.message || '请检查后端服务'))
+          return
+        }
+      }
+      if (!this.currentTaskId) {
+        this.$message.warning('当前任务尚未创建，暂不返回工作台')
+        return
+      }
+      try {
+        await this.saveStageSnapshot()
+      } catch (e) {
+        this.$message.error('任务保存失败，暂不返回工作台：' + (e.message || '请检查后端服务'))
+        return
+      }
+      await this.$router.replace({ path: '/agent-center/apps/org-accounting', query: { refresh: '1' } }).catch(() => {})
     },
     showCmdHint() {
       this.messages.push({
@@ -909,7 +964,7 @@ export default {
         if (task) {
           task.stageSnapshot = null
           task.currentStepIndex = 0
-          task.updatedAt = new Date().toLocaleString('zh-CN')
+          task.updatedAt = this.formatTaskTime()
           task.status = 'in-progress'
           this.persistTaskList()
         }
@@ -925,7 +980,7 @@ export default {
       this.saveCurrentConversation()
     },
     handleSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleSend()
     },
@@ -1084,10 +1139,10 @@ export default {
       this.inputText = ''
       this.scrollToBottom()
       this.isTyping = true
-      this.resolveChatResponse(text).then(response => {
+      this.resolveChatResponse(text).then(async response => {
         this.isTyping = false
         if (!response) {
-          this.saveStageSnapshot()
+          await this.saveStageSnapshot()
           return
         }
         const aiMsg = {
@@ -1101,7 +1156,7 @@ export default {
         this.scrollToBottom()
         if (response.followUpContent) {
           this.isTyping = true
-          setTimeout(() => {
+          setTimeout(async () => {
             this.isTyping = false
             this.messages.push({
               id: `MSG-${Date.now()}`,
@@ -1113,21 +1168,21 @@ export default {
             if (response.nextStepIndex !== undefined) {
               const _prevStep = this.currentStepIndex
               this.currentStepIndex = response.nextStepIndex
-              this.onStepChanged(_prevStep, this.currentStepIndex)
+              await this.onStepChanged(_prevStep, this.currentStepIndex)
             }
             if (response.validationStep !== undefined) this.validationStep = response.validationStep
             this.scrollToBottom()
-            this.saveStageSnapshot()
+            await this.saveStageSnapshot()
           }, 1200)
         } else {
           if (response.nextStepIndex !== undefined) {
             const _prevStep2 = this.currentStepIndex
             this.currentStepIndex = response.nextStepIndex
-            this.onStepChanged(_prevStep2, this.currentStepIndex)
+            await this.onStepChanged(_prevStep2, this.currentStepIndex)
           }
           if (response.validationStep !== undefined) this.validationStep = response.validationStep
           this.scrollToBottom()
-          this.saveStageSnapshot()
+          await this.saveStageSnapshot()
         }
       }).catch(() => {
         this.isTyping = false
@@ -1210,12 +1265,12 @@ export default {
           const unitCount = this.getEmissionSourceList().length
           if (ok) {
             return {
-              content: `**【台账重新匹配】已完成**\n\n已重新读取资源台账（org_resources_v3），清单已刷新：\n* **排放单元**：${unitCount} 个\n* **排放源**：${(this.modelStages || []).reduce((a, s) => a + (s.processes || []).length, 0)} 个\n* **大类**：${(this.modelStages || []).length} 个\n\n如有遗漏，可**上传材料识别**或**手动补充**；确认无误后启动数据收集。`,
+              content: `**【台账重新匹配】已完成**\n\n已根据当前场景补充信息刷新清单：\n* **排放单元**：${unitCount} 个\n* **排放源**：${(this.modelStages || []).reduce((a, s) => a + (s.processes || []).length, 0)} 个\n* **大类**：${(this.modelStages || []).length} 个\n\n如有遗漏，可**上传材料识别**或**手动补充**；确认无误后启动数据收集。`,
               suggestions: ['上传材料识别', '确认清单，启动数据收集']
             }
           }
           return {
-            content: '**【台账重新匹配】** 资源台账中未找到排放源设备。\n\n请先在「资源台账」中维护设备设施（标注排放源属性），或**上传材料识别**。',
+            content: '**【台账重新匹配】** 当前场景尚未补充排放源设备。\n\n请通过**上传材料识别**或在场景内补充排放源。',
             suggestions: ['上传材料识别']
           }
         }
@@ -2145,17 +2200,14 @@ export default {
       this._onWinResize = () => this.handleChartResize()
       window.addEventListener('resize', this._onWinResize)
     }
-    // 后端为主数据源，localStorage 仅作兼容缓存
-    this.loadTasksFromBackend()
-    try {
-      const saved = localStorage.getItem('org_task_list')
-      if (saved) {
-        const arr = JSON.parse(saved)
-        // 过滤历史遗留的无时间范围任务（不符合"创建任务必须明确时间范围"规则）
-        this.taskList = Array.isArray(arr) ? arr.filter(t => t && t.periodText) : []
-        if (this.taskList.length !== (arr || []).length) this.persistTaskList()
-      }
-    } catch (e) { /* ignore */ }
+    // 任务唯一数据源为后端；不再用 localStorage 决定任务是否存在。
+    // 新建入口需要先完成建任务，不能由页面初始化列表抢先覆盖。
+    if (!(this.$route && this.$route.query && this.$route.query.new)) {
+      this.loadTasksFromBackend().catch(e => {
+        console.error('[org-task] load failed', e && e.message)
+        this.taskList = []
+      })
+    }
   },
   beforeDestroy() {
     if (typeof window !== 'undefined' && this._onWinResize) {

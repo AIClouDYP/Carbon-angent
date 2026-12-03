@@ -151,103 +151,28 @@
           </div>
         </div>
 
-        <!-- 阶段0：上部核算标准（当前标准 + 切换） -->
-        <div v-if="currentStepIndex === 0" class="sidebar-upper">
-          <div class="upper-header">
-            <div class="upper-title-row">
-              <i class="el-icon-reading"></i>
-              <span class="upper-title">政策标准</span>
-              <el-button v-if="standardsWithSelection.length > 1" type="text" size="mini" class="std-switch-btn"
-                @click="standardPickerOpen = !standardPickerOpen">
-                {{ standardPickerOpen ? '收起' : '切换标准' }}
-                <i :class="standardPickerOpen ? 'el-icon-arrow-up' : 'el-icon-arrow-down'"></i>
-              </el-button>
-            </div>
-          </div>
+        <!-- 阶段1：政策标准（公共组件） -->
+        <stage-one-panel v-if="currentStepIndex === 0" v-model="selectedStandard" :standards="standardsWithSelection" :selected-standard-config="selectedStandardConfig" @change="selectStandard"></stage-one-panel>
 
-          <div v-if="!standardPickerOpen && selectedStandardConfig" class="std-current">
-            <i class="el-icon-document-checked std-current-icon"></i>
-            <div class="std-current-main">
-              <span class="std-current-code">{{ selectedStandardConfig.code }}</span>
-              <span class="std-current-name">{{ selectedStandardConfig.name }}</span>
-            </div>
-            <span class="std-current-tag">已选中</span>
-          </div>
-
-          <div v-else class="standards-list">
-            <div v-for="std in standardsWithSelection" :key="std.code"
-              :class="['standard-item', { 'standard-selected': std.code === selectedStandard }]"
-              @click="selectStandard(std.code)">
-              <div :class="['std-icon', { 'std-icon-selected': std.code === selectedStandard }]">
-                <i :class="std.code === selectedStandard ? 'el-icon-folder-opened' : 'el-icon-folder'"></i>
-              </div>
-              <div class="std-info">
-                <div class="std-code">{{ std.code }}</div>
-                <div class="std-name">{{ std.name }}</div>
-              </div>
-              <el-tag v-if="std.code === selectedStandard" size="mini" type="success" effect="dark">已选中</el-tag>
-            </div>
-          </div>
-        </div>
-
-
-        <!-- 阶段0分割线 -->
-        <div v-if="currentStepIndex === 0" class="sidebar-divider"></div>
-
-        <!-- 下部：阶段0时在sidebar-lower内展示解析内容，阶段1+时占满右侧 -->
-        <div :class="[currentStepIndex === 0 ? 'sidebar-lower' : 'sidebar-lower sidebar-lower-full']">
-          <!-- 未选中标准时（仅阶段0） -->
-          <div v-if="!selectedStandard && currentStepIndex === 0" class="lower-empty">
-            <i class="el-icon-document"></i>
-            <p>请从上方选择一个标准<br>查看其解析内容</p>
-          </div>
-
-          <!-- 阶段 0：标准解析结果（随选中标准动态渲染） -->
-          <div v-if="currentStepIndex === 0 && selectedStandardConfig" class="parsing-section stage-scroll s1-section">
-            <div class="content-header">
-              <div class="content-header-row">
-                <i class="el-icon-document"></i>
-                <span class="content-header-title">标准内容解析</span>
-              </div>
-            </div>
-
-            <div class="parsing-cards">
-              <div class="parsing-card" v-for="blk in orgParsingBlocks" :key="blk.key">
-                <div class="parsing-card-header">
-                  <span :class="['parsing-card-icon', blk.icon]"></span>
-                  <span class="parsing-card-title">{{ blk.title }}</span>
-                </div>
-                <div class="parsing-card-body" v-html="blk.html"></div>
-              </div>
-              <div v-if="!orgParsingBlocks.length" class="parsing-card">
-                <div class="parsing-card-body">
-                  <p>该标准暂无结构化解析内容，可在任务中按标准要求逐步确认。</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 阶段 1：核算边界配置（5个子步骤） -->
+        <!-- 阶段2及以后：解析内容区；阶段1由 StageOnePanel 统一渲染 -->
+        <div v-if="currentStepIndex !== 0" class="sidebar-lower sidebar-lower-full">
+          <!-- 条件链锚点：保证后续 v-else-if 分支有合法起点 -->
+          <template v-if="false"></template>
+          <!-- 阶段 1：核算边界配置 -->
           <div v-else-if="currentStepIndex === 1" class="parsing-section stage-scroll s2-section">
-            <div class="content-header">
-              <div class="content-header-row">
-                <i class="el-icon-set-up"></i>
-                <span class="content-header-title">核算边界配置</span>
-                <span class="content-header-sub">组织碳核算 · 5 项配置</span>
-              </div>
-            </div>
-
-            <!-- 子步骤进度 -->
-            <div class="sub-step-progress">
-              <div v-for="(label, idx) in boundarySubStepLabels" :key="idx"
-                :class="['sub-step-item', { 'sub-step-done': idx < boundaryActiveIdx, 'sub-step-active': idx === boundaryActiveIdx }]">
-                <div class="sub-step-dot">{{ idx + 1 }}</div>
-                <span>{{ label }}</span>
-              </div>
-            </div>
-
-            <!-- 可编辑配置列表 -->
-            <div class="boundary-edit-list">
+            <boundary-stage-panel
+              :source-label="(boundarySourceMeta ? boundarySourceMeta.skillName + '预填 · ' : '') + (selectedStandardConfig ? selectedStandardConfig.code : '工作台兜底')"
+              :date-range.sync="boundaryDateRange"
+              :picker-options="periodPickerOptions"
+              :factor-libs.sync="selectedFactorLibs"
+              :factor-options="availableFactorLibs()"
+              :standard-code="selectedStandard"
+              :elec-factor-mode="elecFactorMode"
+              :timespace-available="hasTimespaceFactorForRegion"
+              @date-change="onBoundaryPeriodChange"
+              @select-all="selectAllFactorLibs"
+              @elec-mode-change="onElecFactorModeChange"
+            >
               <!-- ① 组织边界 -->
               <div class="boundary-edit-row">
                 <span class="boundary-edit-label">组织边界</span>
@@ -284,30 +209,17 @@
                   :picker-options="periodPickerOptions"
                   @change="onBoundaryPeriodChange"></el-date-picker>
               </div>
-              <!-- ⑤ 排放因子库 -->
-              <div class="boundary-edit-row boundary-factor-row">
-                <span class="boundary-edit-label">排放因子库</span>
-                <div class="flc-wrap">
-                  <el-select v-model="selectedFactorLibs" multiple filterable
-                    class="flc-select" placeholder="选择排放因子库（可多选）" size="mini">
-                    <el-option v-for="lib in availableFactorLibs()" :key="lib.id"
-                      :label="lib.shortName || lib.name" :value="lib.id" :disabled="lib.required">
-                      <div class="flc-opt">
-                        <span class="flc-opt-name">{{ lib.shortName || lib.name }}</span>
-                        <span class="flc-opt-meta">{{ lib.version }} · {{ lib.releaseDate }}</span>
-                        <el-tag v-if="lib.required" size="mini" type="warning" effect="plain">标准要求</el-tag>
-                      </div>
-                    </el-option>
-                  </el-select>
-                  <div class="flc-foot">
-                    已启用 <b>{{ selectedFactorLibs.length }}</b> 个库
-                    <el-button type="text" size="mini" @click="selectAllFactorLibs(true)">全选</el-button>
-                    <el-button type="text" size="mini" @click="selectAllFactorLibs(false)">仅保留必选</el-button>
-                  </div>
+              <!-- ⑤ 重要性阈值（按标准自动确定，可调整时保留用户值） -->
+              <div class="boundary-edit-row">
+                <span class="boundary-edit-label">重要性阈值</span>
+                <div class="boundary-edit-group">
+                  <span class="boundary-edit-prefix">单项 &lt;</span>
+                  <el-input v-model="boundaryConfig.cutoffItemThreshold" size="mini" class="boundary-edit-cutoff" @input="onBoundaryEdit('cutoffItemThreshold')"></el-input>
+                  <span class="boundary-edit-prefix">累计 ≤</span>
+                  <el-input v-model="boundaryConfig.cutoffTotalThreshold" size="mini" class="boundary-edit-cutoff" @input="onBoundaryEdit('cutoffTotalThreshold')"></el-input>
                 </div>
               </div>
-            </div>
-
+            </boundary-stage-panel>
           </div>
 
           <!-- 阶段四/五/六数据质检（数据清单） -->
@@ -1655,6 +1567,7 @@
                       <el-tag size="mini" type="info">{{ cat.processes.length }} 个排放源</el-tag>
                     </div>
 
+                    <div class="activity-stage-body">
                     <!-- ③ 排放源 -->
                     <div v-for="proc in cat.processes" :key="proc.name" class="activity-proc-card">
                       <div class="activity-proc-title">
@@ -1890,6 +1803,7 @@
 
                       </div>
                     </div>
+                    </div>
                   </div>
                 </div>
               </template>
@@ -1903,8 +1817,8 @@
           </div>
         </div>
         <!-- sidebar-lower闭合 -->
+          <!-- 统一悬浮确认栏（阶段1~7） -->
 
-    <!-- 参数详情抽屉 -->
     <el-drawer :visible.sync="traceDrawer" direction="rtl" size="520px" append-to-body custom-class="trace-drawer" :with-header="false">
       <div class="trace-custom-header">
         <div class="trace-custom-title">
@@ -2126,7 +2040,6 @@
     </div><!-- task-active-mode 闭合 -->
 
     <!-- 因子库选择对话框 -->
-
     <!-- 新手引导浮层 -->
     <onboarding-guide
       :visible="showOnboarding"
@@ -2143,6 +2056,10 @@
 <script>
 /* recompile-trigger */
 import AgentIcon from '@/pages/zcip/common/AgentIcon.vue'
+import StandardKnowledge from '@/pages/zcip/common/StandardKnowledge.vue'
+import StageOnePanel from '@/pages/zcip/common/StageOnePanel.vue'
+import BoundaryStagePanel from '@/pages/zcip/common/BoundaryStagePanel.vue'
+import FactorLibraryField from '@/pages/zcip/common/FactorLibraryField.vue'
 import OnboardingGuide from '../../agent-center/components/OnboardingGuide.vue'
 import * as echarts from 'echarts'
 
@@ -2155,7 +2072,7 @@ import agentChatMixin from './agentChatMixin'
 
 export default {
   name: 'CarbonFootprintAgent',
-  components: { AgentIcon, OnboardingGuide },
+  components: { AgentIcon, OnboardingGuide, StandardKnowledge, StageOnePanel, BoundaryStagePanel, FactorLibraryField },
   mixins: [agentCoreMixin, agentChatMixin],
   watch: {
     currentStepIndex(val) {

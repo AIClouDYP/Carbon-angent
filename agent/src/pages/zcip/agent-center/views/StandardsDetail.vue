@@ -991,7 +991,7 @@ export default {
   flex-direction: column;
   overflow: hidden;
 }
-.page-header { margin-bottom: 16px; display: flex; align-items: flex-start; justify-content: space-between; flex-shrink: 0; }
+.page-header { margin-bottom: 0; display: flex; align-items: flex-start; justify-content: space-between; flex-shrink: 0; }
 .header-left { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .back-btn { margin-right: 4px; }
 .page-title { font-size: 20px; color: #303133; margin: 0; }
@@ -1136,7 +1136,7 @@ export default {
 
 /* ===== 公式参数子页签 ===== */
 .sub-tabs { margin-top: 4px; }
-.sub-tabs ::v-deep .el-tabs__header { margin-bottom: 12px; }
+.sub-tabs ::v-deep .el-tabs__header { margin-bottom: 0; }
 .sub-tabs ::v-deep .el-tabs__item { font-size: 13px; height: 34px; line-height: 34px; }
 .sub-tab-body { padding: 2px 0; }
 .sub-tab-hint { font-size: 13px; color: #a8abb2; margin-top: 8px; line-height: 1.6; }

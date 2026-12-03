@@ -104,6 +104,8 @@ import AgentAppLayout from './components/AgentAppLayout.vue'
 import OrgRightPanel from './components/OrgRightPanel.vue'
 import OnboardingGuide from '../components/OnboardingGuide.vue'
 import { chatWithAi } from '@/api/ai'
+import { listEnterpriseEntities } from '@/api/resources'
+import { listAccountingTasks, deleteAccountingTask } from '@/api/accounting'
 
 export default {
   name: 'OrgAccountingCenter',
@@ -133,7 +135,7 @@ export default {
       },
       messages: [],
       // 核算任务（演示保留 1 条）
-      tasks: [], // 由 loadTasks() 从 org_task_list 填充
+      tasks: [], // 由 loadTasks() 从后端填充
       conversations: [
         { id: 'C-001', name: '2025年度排放核算咨询', messageCount: 12, updateTime: '2026-09-11 10:30' }
       ]
@@ -213,8 +215,13 @@ export default {
       }
     } catch (e) { /* ignore */ }
 
-    // 后端为主数据源，localStorage 仅作兼容缓存
+    // 企业信息与任务均以后端为准
+    this.loadEnterprise()
     this.loadTasks()
+    // 任务页返回工作台时使用 replace，组件可能被复用；路由变化后强制刷新后端列表。
+    this._orgTaskRefreshOff = this.$router.afterEach((to, from) => {
+      if (to.path === '/agent-center/apps/org-accounting' && (from.path !== to.path || to.query.refresh)) this.loadTasks()
+    })
 
     // 首次访问自动弹出新手引导
     try {
@@ -225,6 +232,9 @@ export default {
 
     this.pushWelcomeMessage()
   },
+  beforeDestroy() {
+    if (this._orgTaskRefreshOff) this._orgTaskRefreshOff()
+  },
   methods: {
     // 进入核算详情界面
     enterTask(task) {
@@ -232,17 +242,35 @@ export default {
       // 用 replace 避免平台页签栏新增一个页签
       this.$router.replace({ path: '/org-accounting/accounting/agent', query: { task: task.id } })
     },
-    /** 任务列表：后端优先，localStorage 仅作离线缓存；空库保持空状态 */
+    async loadEnterprise() {
+      try {
+        const res = await listEnterpriseEntities()
+        const row = (res.data || [])[0]
+        if (row) {
+          this.enterprise = {
+            id: row.id,
+            skey: row.skey,
+            name: row.name,
+            industry: row.industry,
+            location: row.location,
+            mainProduct: row.mainProduct,
+            scenarioData: row.scenarioData || {}
+          }
+        }
+      } catch (e) {
+        console.error('[enterprise] load failed', e && e.message)
+      }
+    },
+    /** 任务列表：后端是唯一数据源 */
     async loadTasks() {
-      let raw = []
       try {
         const res = await listAccountingTasks({ scenarioCode: 'ORG' })
-        raw = res.data || []
-        localStorage.setItem('org_task_list', JSON.stringify(raw))
+        const raw = Array.isArray(res.data) ? res.data : []
+        this.tasks = raw.map(this.mapTask)
       } catch (e) {
-        try { raw = JSON.parse(localStorage.getItem('org_task_list') || '[]') } catch (e2) { raw = [] }
+        console.error('[org-task] workbench load failed', e && e.message)
+        this.tasks = []
       }
-      this.tasks = (Array.isArray(raw) ? raw : []).map(this.mapTask)
     },
     /** 任务数据 → 卡片结构 */
     mapTask(t) {
@@ -271,26 +299,8 @@ export default {
       }).then(async () => {
         try { await deleteAccountingTask(task.id) } catch (e) { /* ignore */ }
         this.tasks = this.tasks.filter(t => t.id !== task.id)
-        this.saveTasks()
         this.$message.success('已删除任务')
       }).catch(() => {})
-    },
-    /** 卡片结构 → 任务数据（写回统一数据源） */
-    saveTasks() {
-      try {
-        const backMap = { '运行中': 'in-progress', '已完成': 'completed', '异常': 'error' }
-        const raw = this.tasks.map(t => ({
-          id: t.id,
-          productName: t.name,
-          periodText: t.periodText,
-          standard: t.standard,
-          currentStepIndex: t.currentStepIndex || 0,
-          status: backMap[t.status] || t.status,
-          createdAt: t.updateTime,
-          updatedAt: t.updateTime
-        }))
-        localStorage.setItem('org_task_list', JSON.stringify(raw))
-      } catch (e) { /* ignore */ }
     },
     // 新建核算：时间范围已解析 → 带参进入任务界面（阶段1 预填时间范围，标准在任务内确认）
     goCreateTask(period) {

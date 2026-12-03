@@ -3912,107 +3912,6 @@
 
 
 /* ===== 标准区：当前标准一行 + 切换 ===== */
-.std-switch-btn { margin-left: auto; padding: 0 !important; font-size: 13px; color: #0067fe; }
-.std-switch-btn i { margin-left: 2px; font-size: 13px; }
-.std-current { display: flex; align-items: center; gap: 8px; padding: 9px 10px; margin: 2px 8px 8px; border: 1px solid #d6e7ff; border-radius: 8px; background: linear-gradient(135deg, rgba(0,103,254,0.05), rgba(0,103,254,0.02)); }
-.std-current-icon { color: #0067fe; font-size: 15px; flex: none; }
-.std-current-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.std-current-code { font-size: 13px; font-weight: 700; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.std-current-name { font-size: 13px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.std-current-tag { flex: none; padding: 1px 7px; border-radius: 9px; background: #e6f7ec; color: #0f9d58; font-size: 13px; border: 1px solid #cdebd7; }
-
-/* ===== 排放因子库（阶段2 核算边界内） ===== */
-.boundary-factor-row { align-items: flex-start !important; }
-.flc-wrap { flex: 1; min-width: 0; }
-.flc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
-.flc-item { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; background: #fff; border: 1px solid #e2eaf5; border-radius: 7px; cursor: pointer; transition: all .15s; min-width: 0; }
-.flc-item:hover { border-color: #0067FE; box-shadow: 0 1px 4px rgba(0, 103, 254, .08); }
-.flc-item.is-checked { border-color: #0067FE; background: #f5faff; }
-.flc-item.is-locked { cursor: default; }
-.flc-item .el-checkbox { margin-right: 0; flex: none; }
-.flc-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
-.flc-title-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.flc-name { font-size: 13px; font-weight: 600; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flc-tag { flex: none; transform: scale(.9); transform-origin: left center; }
-.flc-meta { font-size: 13px; color: #94a3b8; white-space: nowrap; }
-.flc-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #e6eefb; font-size: 13px; color: #94a3b8; flex-wrap: wrap; }
-.flc-foot b { color: #0067FE; }
-.flc-foot .el-button { padding: 0 2px; }
-
-/* 因子库下拉：撑满整行 */
-.boundary-factor-row { align-items: stretch !important; }
-.boundary-factor-row .flc-wrap { flex: 1; min-width: 0; width: 100%; }
-.flc-select { width: 100% !important; display: block; }
-.flc-select .el-input { width: 100%; }
-.flc-select .el-input__inner { min-height: 32px; }
-.flc-select .el-select__tags { flex-wrap: wrap; gap: 4px; }
-.flc-select .el-select__tags-text { max-width: none; }
-.flc-select .el-tag { background: #eef6ff; border-color: #b3d8ff; color: #0067FE; }
-.flc-select .el-tag .el-tag__close { color: #0067FE; }
-.flc-opt { display: flex; align-items: center; gap: 8px; }
-.flc-opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flc-opt-meta { font-size: 13px; color: #94a3b8; flex: none; }
-
-/* 数据清单行：可点击联动对话 */
-.aet-row.is-clickable { cursor: pointer; transition: background .15s; }
-.aet-row.is-clickable:hover { background: #f0f7ff; }
-.aet-row.is-clickable:active { background: #e6f2ff; }
-
-/* 数据清单：已核对标记 */
-.aet-verified-icon { color: #67C23A; margin-right: 4px; font-size: 13px; }
-
-/* 数据清单：前三列固定（横向滚动时保持可见） */
-.aet-col-name { flex: 0 0 200px; position: sticky; left: 0; z-index: 3; background: #fff; }
-.aet-col-val  { flex: 0 0 96px;  position: sticky; left: 200px; z-index: 3; background: #fff; }
-.aet-col-unit { flex: 0 0 50px;  position: sticky; left: 296px; z-index: 3; background: #fff; }
-.aet-header .aet-col-name,
-.aet-header .aet-col-val,
-.aet-header .aet-col-unit { background: #fafafa; z-index: 4; }
-.aet-row:hover .aet-col-name,
-.aet-row:hover .aet-col-val,
-.aet-row:hover .aet-col-unit { background: #f0f7ff; }
-/* 固定列右侧分隔阴影 */
-.aet-col-unit::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 1px; background: #ebeef5; }
-.aet-row .aet-col-unit { position: sticky; }
-
-/* ===== 数据清单表格：统一样式 ===== */
-.aet-table { border: 1px solid #ebeef5; border-radius: 6px; }
-/* 固定列：用 inset 阴影模拟底边线，避免白底盖住行分隔 */
-.aet-row .aet-col-name,
-.aet-row .aet-col-val,
-.aet-row .aet-col-unit { box-shadow: inset 0 -1px 0 #f0f0f0; }
-/* 表头：加深背景 + 底边线 */
-.aet-header { background: #f5f7fa !important; border-bottom: 1px solid #ebeef5; }
-.aet-header .aet-col-name,
-.aet-header .aet-col-val,
-.aet-header .aet-col-unit { background: #f5f7fa !important; box-shadow: none; }
-/* 对齐统一：活动数据与因子列都右对齐，单位居中 */
-.aet-col-val { text-align: right; padding-right: 8px; }
-.aet-col-cat { text-align: right; padding-right: 6px; font-variant-numeric: tabular-nums; }
-/* 固定列右边界线（贯穿表头与数据行） */
-.aet-col-unit::after { content: ''; position: absolute; right: -1px; top: 0; bottom: 0; width: 1px; background: #ebeef5; }
-
-/* 表头固定列：背景继承表头，避免白块 */
-.aet-header > .aet-col-name,
-.aet-header > .aet-col-val,
-.aet-header > .aet-col-unit { background: inherit !important; box-shadow: none; }
-/* 数据行固定列：白底 + 底边线 */
-.aet-row > .aet-col-name,
-.aet-row > .aet-col-val,
-.aet-row > .aet-col-unit { background: #fff; box-shadow: inset 0 -1px 0 #f0f0f0; }
-.aet-row.is-clickable:hover > .aet-col-name,
-.aet-row.is-clickable:hover > .aet-col-val,
-.aet-row.is-clickable:hover > .aet-col-unit { background: #f0f7ff; }
-
-
-
-
-
-
-/* ===== 阶段3 核算清单（树形层级） ===== */
-.src-scope {
-  margin-bottom: 18px;
-}
 .src-scope-header {
   display: flex;
   align-items: center;
@@ -7712,4 +7611,101 @@ src-formula-icon {
 .bubble-text {
   font-size: 14.5px !important;
   line-height: 1.75 !important;
+}
+
+/* Unified stage-1 standard selector */
+.std-select { width: 100%; }
+.std-select .el-input__inner { font-size: 13px; }
+.std-option { display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
+.std-option-code { font-size: 13px; color: #303133; font-weight: 600; flex-shrink: 0; }
+.std-option-name { font-size: 13px; color: #909399; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 阶段2：边界来源提示 */
+.boundary-source-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-left: auto;
+  padding: 2px 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.boundary-source-bar i { color: #0067FE; font-size: 13px; }
+
+/* ===== 固定底栏：内容滚动，底栏固定在右侧面板底部 ===== */
+.sidebar-lower {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+.sidebar-lower > .stage-confirm-bar {
+  position: static !important;
+  flex: 0 0 auto !important;
+  width: 100%;
+  margin: 0 !important;
+  border-radius: 0 0 16px 16px !important;
+  box-shadow: 0 -2px 8px rgba(0, 103, 254, 0.06) !important;
+}
+.sidebar-lower > :not(.stage-confirm-bar) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.sidebar-lower > .parsing-section {
+  overflow-y: auto !important;
+}
+
+/* ===== 固定底栏：兼容底栏位于 aside 或 sidebar-lower 内 ===== */
+.agent-resources-sidebar {
+  overflow: hidden !important;
+}
+.agent-resources-sidebar > .sidebar-lower {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+.agent-resources-sidebar > .stage-confirm-bar {
+  position: static !important;
+  flex: 0 0 auto !important;
+  width: 100%;
+  margin: 0 !important;
+  border-radius: 0 0 16px 16px !important;
+  box-shadow: 0 -2px 8px rgba(0, 103, 254, 0.06) !important;
+}
+.sidebar-lower > .parsing-section {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+}
+
+/* ===== 分组内：标题固定 + 内容区内部滚动 ===== */
+.activity-scope-group,
+.activity-stage-group,
+.src-scope,
+.src-group {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+}
+.activity-scope-header,
+.activity-stage-header,
+.src-scope-header,
+.src-group-header {
+  flex-shrink: 0 !important;
+}
+.activity-stage-body,
+.src-scope-body,
+.src-group-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
 }

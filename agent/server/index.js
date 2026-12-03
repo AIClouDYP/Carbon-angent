@@ -39,14 +39,23 @@ app.get('/api/health', (req, res) => {
   })
 })
 
+const { seedKnowledge } = require('./knowledgeSeeds')
+const knowledgeSeedResult = seedKnowledge(db)
+if (knowledgeSeedResult.templateCount || knowledgeSeedResult.processCount || knowledgeSeedResult.factorLibraryCount) {
+  console.log('[server] 知识库补种:', knowledgeSeedResult)
+}
+
 app.use('/api/agents', require('./routes/agents')(db))
 app.use('/api/tasks', require('./routes/tasks')(db))
 app.use('/api/notifications', require('./routes/notifications')(db))
 app.use('/api/chat', require('./routes/chat')(db))
 app.use('/api/resources', require('./routes/resources')(db))
+app.use('/api/enterprise-entities', require('./routes/enterpriseEntities')(db))
+
 app.use('/api/accounting', require('./routes/accounting')(db))
 app.use('/api/assets', require('./routes/assets')(db))
 app.use('/api/standards', require('./routes/standards')(db))
+app.use('/api/knowledge', require('./routes/knowledge')(db))
 app.use('/api/smart-reports', require('./routes/smartReports')(db))
 app.use('/api/ai', require('./routes/ai')())
 

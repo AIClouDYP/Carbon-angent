@@ -228,7 +228,7 @@
 </template>
 
 <script>
-import { listEnterpriseProducts, listOrgResources } from '@/api/resources'
+import { listEnterpriseProducts, listEnterpriseEntities } from '@/api/resources'
 import { loadCfpProducts } from '@/utils/productStore'
 
 export default {
@@ -335,10 +335,9 @@ export default {
         this.$message.error('企业产品加载失败：' + (e.message || '请检查后端服务'))
       }
       try {
-        const resources = await listOrgResources()
-        const rows = resources.data || []
-        const orgs = rows.filter(function(item) { return item.category === '组织区域' })
-        this.orgTreeOptions = orgs.map(function(item) { return { id: item.id, name: item.name, children: [] } })
+        const entities = await listEnterpriseEntities()
+        const rows = entities.data || []
+        this.orgTreeOptions = rows.map(function(item) { return { id: item.id, name: item.name, children: [] } })
       } catch (e) {
         this.orgTreeOptions = []
       }

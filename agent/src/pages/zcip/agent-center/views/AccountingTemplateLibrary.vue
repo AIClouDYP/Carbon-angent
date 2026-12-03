@@ -1,10 +1,9 @@
 <template>
-  <div class="template-library-page">
+  <div class="resource-library-page template-library-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-document-copy"></i> 组织模板库</h2>
-        <p class="page-desc">当前组织完成核算后沉淀的核算模型模板，再次发起同类核算时可优先复用，无需重新创建</p>
       </div>
     </div>
 
@@ -25,6 +24,7 @@
     <div class="table-wrapper">
       <div class="table-title-bar">
         <span class="table-title-text">模板列表</span>
+        <span class="table-title-count">共 {{ filteredTemplates.length }} 个</span>
       </div>
       <div class="table-scroll">
         <el-table :data="pagedTemplates" border stripe size="small" style="width: 100%;" :header-cell-style="headerCellStyle" @row-click="viewDetail">
@@ -58,13 +58,8 @@
             </template>
           </el-table-column>
         </el-table>
-        <div v-if="filteredTemplates.length === 0" class="empty-state">
-          <i class="el-icon-document-copy"></i>
-          <p>暂无组织模板</p>
-          <span>完成组织碳核算后，系统会自动将核算配置沉淀为模板</span>
-        </div>
       </div>
-      <div class="pagination-bar" v-if="filteredTemplates.length > 0">
+      <div class="pagination-bar">
         <el-pagination background layout="total, sizes, prev, pager, next, jumper" :total="filteredTemplates.length" :page-sizes="[10, 20, 50]" :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange" @current-change="handlePageChange"></el-pagination>
       </div>
     </div>
@@ -192,10 +187,13 @@ export default {
 }
 .page-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 0 0 16px;
-  border-bottom: 1px solid var(--border-light);
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
   flex-shrink: 0;
 }
 .page-title {
@@ -216,21 +214,25 @@ export default {
 .toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 8px 0 12px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0;
   flex-shrink: 0;
 }
 .btn-danger { color: var(--danger) !important; }
 /* 表格区 */
 .table-wrapper {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  box-shadow: var(--shadow-card);
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .table-title-bar {
   display: flex;

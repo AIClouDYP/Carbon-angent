@@ -142,12 +142,11 @@ export default {
           label: '资源台账',
           icon: 'el-icon-folder-opened',
           children: [
-            { key: 'carbon-footprint-report', label: '报告与档案中心', icon: 'el-icon-document-checked', route: '/agent-center/apps/carbon-footprint-report', pageTitle: '报告与档案中心' },
-            { key: 'accounting-template-library', label: '组织模板库', icon: 'el-icon-document-copy', route: '/agent-center/apps/accounting-template-library', pageTitle: '组织模板库' },
+            { key: 'carbon-footprint-report', label: '报告与方案库', icon: 'el-icon-document-checked', route: '/agent-center/apps/carbon-footprint-report', pageTitle: '报告与方案库' },
             { key: 'declaration-material-library', label: '佐证材料库', icon: 'el-icon-folder-opened', route: '/agent-center/apps/declaration-material-library', pageTitle: '佐证材料库' },
-            { key: 'enterprise-factor-library', label: '企业因子库', icon: 'el-icon-odometer', route: '/agent-center/apps/enterprise-factor-library', pageTitle: '企业因子库' },
-            { key: 'organization-resource-library', label: '组织资源库', icon: 'el-icon-office-building', route: '/agent-center/apps/organization-resource-library', pageTitle: '组织资源库' },
             { key: 'enterprise-product-library', label: '企业产品库', icon: 'el-icon-goods', route: '/agent-center/apps/enterprise-product-library', pageTitle: '企业产品库' },
+            { key: 'enterprise-factor-library', label: '企业因子库', icon: 'el-icon-odometer', route: '/agent-center/apps/enterprise-factor-library', pageTitle: '企业因子库' },
+            { key: 'accounting-template-library', label: '组织模板库', icon: 'el-icon-document-copy', route: '/agent-center/apps/accounting-template-library', pageTitle: '组织模板库' },
             { key: 'product-sop-library', label: '产品SOP库', icon: 'el-icon-reading', route: '/agent-center/apps/product-sop-library', pageTitle: '产品SOP库' }
           ]
         },
@@ -202,8 +201,6 @@ export default {
           this.activeMenu = 'product-sop-library';
         } else if (to.path.includes('process-library')) {
           this.activeMenu = 'process-library';
-        } else if (to.path.includes('organization-resource-library')) {
-          this.activeMenu = 'organization-resource-library';
         } else if (to.path.includes('standards-library')) {
           this.activeMenu = 'standards-library';
         } else if (to.path.includes('emission-factor-library')) {
@@ -814,5 +811,5 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
 }
 
 /* 第三层：内容显示区 */
-.content-area { flex: 1; overflow: hidden; background: #e8f2ff; position: relative; margin: 0; padding: 16px 24px; }
+.content-area { flex: 1; overflow: hidden; background: #e8f2ff; position: relative; margin: 0; padding: 12px 20px; }
 </style>

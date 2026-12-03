@@ -1,10 +1,9 @@
 <template>
-  <div class="process-library-page">
+  <div class="resource-library-page process-library-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-cpu"></i> 单元过程库</h2>
-        <p class="page-desc">可复用的标准单元过程模板库，涵盖各生命周期阶段的典型工艺，支持快速拼装核算模型</p>
       </div>
     </div>
 
@@ -17,13 +16,16 @@
       <el-select v-model="filterIndustry" placeholder="适用行业" size="small" clearable style="width: 120px; margin-left: 8px;">
         <el-option v-for="ind in industries" :key="ind" :label="ind" :value="ind"></el-option>
       </el-select>
-      <el-button type="primary" size="small" icon="el-icon-plus" style="margin-left: auto;" @click="openAdd">新增单元过程</el-button>
     </div>
 
     <!-- 单元过程表格 -->
     <div class="table-wrapper">
       <div class="table-title-bar">
         <span class="table-title-text">单元过程列表</span>
+        <span class="table-title-count">共 {{ filteredProcesses.length }} 个</span>
+        <div class="table-title-actions">
+          <el-button type="primary" size="small" icon="el-icon-plus" style="margin-left: auto;" @click="openAdd">新增单元过程</el-button>
+        </div>
       </div>
       <div class="table-scroll">
     <el-table :data="pagedProcesses" border stripe size="small" style="width: 100%;" :header-cell-style="headerCellStyle" @row-click="viewDetail">
@@ -68,7 +70,7 @@
       </el-table-column>
     </el-table>
       </div>
-      <div class="pagination-bar" v-if="filteredProcesses.length > 0">
+      <div class="pagination-bar">
         <el-pagination background layout="total, sizes, prev, pager, next, jumper" :total="filteredProcesses.length" :page-sizes="[10, 20, 50]" :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange" @current-change="handlePageChange"></el-pagination>
       </div>
     </div>
@@ -189,6 +191,7 @@
 </template>
 
 <script>
+import { listKnowledgeItems, bulkUpsertKnowledgeItems, createKnowledgeItem, updateKnowledgeItem, deleteKnowledgeItem } from '@/api/knowledge'
 const TYPE_OPTIONS = [
   { value: 'raw_material', label: '原材料', color: '#409EFF' },
   { value: 'packaging', label: '包装材料', color: '#13C2C2' },
@@ -385,21 +388,29 @@ export default {
   methods: {
     handleSizeChange(val) { this.pageSize = val; this.currentPage = 1 },
     handlePageChange(val) { this.currentPage = val },
-    loadProcesses() {
+    async loadProcesses() {
       try {
-        const saved = localStorage.getItem('cfp_processes')
-        if (saved) {
-          const parsed = JSON.parse(saved)
-          if (parsed && parsed.length > 0) {
-            this.processes = parsed
-            return
-          }
+        const res = await listKnowledgeItems('processes')
+        if (res.data.length) {
+          this.processes = res.data
+          return
         }
-      } catch (e) { /* ignore */ }
-      this.persist()
+        await bulkUpsertKnowledgeItems('processes', this.processes)
+      } catch (e) {
+        console.warn('[process-library] load failed', e && e.message)
+      }
     },
-    persist() {
-      try { localStorage.setItem('cfp_processes', JSON.stringify(this.processes)) } catch (e) { /* ignore */ }
+    async persistProcess(process, isNew) {
+      try {
+        if (isNew) await createKnowledgeItem('processes', process)
+        else await updateKnowledgeItem('processes', process.id, process)
+      } catch (e) {
+        this.$message.error('单元过程保存失败：' + (e.message || '请检查后端服务'))
+        throw e
+      }
+    },
+    async persist() {
+      try { await bulkUpsertKnowledgeItems('processes', this.processes) } catch (e) { /* 单项保存由 persistProcess 处理 */ }
     },
     genProcessId() {
       const max = this.processes.reduce((m, p) => {
@@ -442,13 +453,13 @@ export default {
       copy.name = row.name + '（副本）'
       copy.verified = false
       this.processes.push(copy)
-      this.persist()
+      this.persistProcess(copy, true)
       this.$message.success('已复制单元过程：' + copy.name)
     },
     deleteProcess(row, index) {
       this.$confirm('确认删除单元过程「' + row.name + '」？', '提示', { type: 'warning' }).then(() => {
         this.processes.splice(index, 1)
-        this.persist()
+        deleteKnowledgeItem('processes', row.id).catch(e => this.$message.error('删除失败：' + (e.message || '请检查后端服务')))
         this.$message.success('已删除')
       }).catch(() => {})
     },
@@ -456,19 +467,21 @@ export default {
       this.editForm[type].push({ name: '', value: '', unit: '', factor: '', factorUnit: '', flowType: 'elementary', listType: type === 'inputs' ? 'raw_material' : 'waste_gas' })
     },
     removeEditIO(type, index) { this.editForm[type].splice(index, 1) },
-    saveProcess() {
+    async saveProcess() {
       if (!this.editForm.name.trim()) { this.$message.warning('请填写过程名称'); return }
       if (!this.editForm.stage) { this.$message.warning('请选择生命周期阶段'); return }
       if (this.editMode === 'add') {
         const newProcess = JSON.parse(JSON.stringify(this.editForm))
         newProcess.id = this.genProcessId()
         this.processes.push(newProcess)
+        try { await this.persistProcess(newProcess, true) } catch (e) { return }
         this.$message.success('已新增单元过程')
       } else {
-        this.$set(this.processes, this.editIndex, JSON.parse(JSON.stringify(this.editForm)))
+        const updated = JSON.parse(JSON.stringify(this.editForm))
+        this.$set(this.processes, this.editIndex, updated)
+        try { await this.persistProcess(updated, false) } catch (e) { return }
         this.$message.success('已保存修改')
       }
-      this.persist()
       this.editVisible = false
     }
   }
@@ -482,7 +495,17 @@ export default {
   flex-direction: column;
   overflow: hidden;
 }
-.page-header { margin-bottom: 20px; flex-shrink: 0; }
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
+  flex-shrink: 0;
+}
 .page-title { font-size: 20px; color: #303133; margin: 0 0 6px 0; }
 .page-title i { color: #0067FE; }
 .page-desc { font-size: 13px; color: #909399; margin: 0; }
@@ -493,7 +516,16 @@ export default {
 .stat-green .stat-num { color: #67C23A; }
 .stat-blue .stat-num { color: #409EFF; }
 .stat-orange .stat-num { color: #E6A23C; }
-.toolbar { display: flex; align-items: center; margin-bottom: 12px; flex-shrink: 0; }
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0;
+  flex-shrink: 0;
+}
 
 /* 详情弹窗 */
 .io-section { display: flex; gap: 0; align-items: stretch; }
@@ -519,13 +551,14 @@ export default {
 /* 表格区 */
 .table-wrapper {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  box-shadow: var(--shadow-card);
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .table-title-bar {
   display: flex;

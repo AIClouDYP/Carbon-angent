@@ -413,17 +413,6 @@
   border-bottom: none;
   flex-shrink: 0;
 }
-.auto-standard-hint {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-  padding: 6px 9px;
-  border-radius: 6px;
-  color: #529b2e;
-  background: rgba(103,194,58,0.07);
-  font-size: 12px;
-}
 .std-select { width: 100%; }
 .std-select .el-input__inner { font-size: 13px; }
 .std-option {
@@ -1601,7 +1590,35 @@
   font-size: 13px;
   color: #303133;
   font-weight: 600;
-}.boundary-time-row {
+}
+.boundary-cutoff-list {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.boundary-cutoff-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.boundary-cutoff-name {
+  color: #606266;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.boundary-cutoff-separator {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: #e4e7ed;
+}
+.boundary-cutoff-row .boundary-locked-tag {
+  margin-left: 2px;
+}
+.boundary-time-row {
   align-items: flex-start;
   padding-top: 10px;
   padding-bottom: 10px;
@@ -1828,21 +1845,19 @@
 .aet-input:focus { border-color: #0067FE; background: #fff; }
 .aet-factor-input { width: 50px; color: #e6a23c; font-weight: 600; }
 
-/* 统一悬浮确认栏 */
+/* 固定底栏：与内容滚动区彻底分离 */
 .stage-confirm-bar {
-  position: sticky;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  margin-top: auto;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
   padding: 10px 16px;
   background: linear-gradient(135deg, #f0f7ff, #e8f4ff);
   border-top: 1px solid #b3d8ff;
-  border-radius: 6px 6px 0 0;
-  box-shadow: 0 -2px 8px rgba(0, 103, 254, 0.08);
+  border-radius: 0 0 16px 16px;
+  box-shadow: 0 -2px 8px rgba(0, 103, 254, 0.06);
   z-index: 10;
 }
 .stage-confirm-hint {

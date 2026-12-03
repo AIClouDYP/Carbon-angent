@@ -1,0 +1,275 @@
+{
+  "code": "DB11/T 1787-2020",
+  "name": "二氧化碳核算和报告要求 其他行业",
+  "type": "地方标准",
+  "issuer": "北京市市场监督管理局",
+  "year": "2020",
+  "yearNum": 2020,
+  "version": "2020",
+  "scenarios": ["BJ"],
+  "scope": "适用于除热力生产和供应、电力生产、水泥生产、石油化工生产、交通运输、服务业等之外的其他行业，核算和报告报告主体生产系统固定设施和移动设施产生的二氧化碳排放。",
+  "scopeExcluded": "不适用于热力生产和供应、电力生产、水泥生产、石油化工生产、交通运输、服务业等行业；报告主体向居民转供电对应的二氧化碳排放不纳入核算和报告范围。",
+  "status": "现行",
+  "parseStatus": "effective",
+  "desc": "北京市地方标准，规定其他行业报告主体二氧化碳排放的核算和报告范围、核算步骤与方法、数据质量管理及报告要求，覆盖化石燃料燃烧、外购电力和外购热力三类排放。",
+  "sourceFile": "DB11T_1787_2020.pdf",
+  "sourcePath": "99输出材料/10政策标准库/标准文件/DB11T_1787_2020.pdf",
+  "structured": {
+    "kind": "accounting",
+    "scenarioKind": "BJ",
+    "parseMeta": {
+      "source": "standard-parsing",
+      "skillId": "standard-parsing",
+      "skillName": "标准解析",
+      "fileName": "DB11T_1787_2020.pdf",
+      "sourceFiles": [{"name": "DB11T_1787_2020.pdf", "role": "main"}],
+      "parsedAt": "2026-12-02T00:00:00.000Z",
+      "extraction": "PDF 文本层提取，按章节核对。"
+    },
+    "params": [
+      {
+        "key": "scopeRule",
+        "value": {
+          "boundary": "报告主体应核算和报告其生产系统的固定设施和移动设施产生的二氧化碳排放。生产系统包括主要生产系统、辅助生产系统和附属生产系统。",
+          "scope": "核算范围包括化石燃料燃烧排放、消耗外购电力产生的排放和消耗外购热力产生的排放。报告主体向居民转供电对应的排放不纳入核算和报告范围。"
+        },
+        "clauseRefs": ["第4.1条 概述", "第4.2条 核算边界"]
+      },
+      {
+        "key": "indicatorMapping",
+        "value": {
+          "mode": "source-category",
+          "note": "按化石燃料燃烧、外购电力、外购热力三类排放源分别核算并汇总。化石燃料燃烧排放包括天然气、燃油等化石燃料在固定和移动燃烧设备中氧化燃烧产生的二氧化碳；外购电力排放对应报告主体消耗外购电力的二氧化碳排放；外购热力排放对应报告主体消耗外购蒸汽和热水的二氧化碳排放。"
+        },
+        "clauseRefs": ["第4.2.1条", "第4.2.2条", "第4.2.3条"]
+      },
+      {
+        "key": "calcRule",
+        "value": {
+          "method": "化石燃料燃烧排放按燃料活动数据乘排放因子计算；外购电力排放按外购电量乘电网排放因子计算；外购热力排放按外购热量乘热力排放因子计算。",
+          "formula": "E = E_燃烧 + E_外购电 + E_外购热；E_燃烧 = Σ(AD_i × EF_i)；AD_i = FC_i × NCV_i；EF_i = CC_i × OF_i × 44/12；E_外购电 = AD_外购电 × EF_电；E_外购热 = AD_外购热 × EF_热",
+          "aggregation": "报告主体二氧化碳排放总量等于核算边界内化石燃料燃烧、消耗外购电力和消耗外购热力产生的排放量之和。"
+        },
+        "clauseRefs": ["第5.2.1条 公式（1）", "第5.2.2条 公式（2）至（4）", "第5.2.3条 公式（5）", "第5.2.4条 公式（6）至（9）"]
+      },
+      {
+        "key": "granularity",
+        "value": {
+          "time": "按核算和报告年度核算。",
+          "space": "按报告主体生产系统及排放设施核算；重点排放设施的燃料消耗量应单独测量和记录。"
+        },
+        "clauseRefs": ["第5.1条 核算步骤", "第5.2.2.2.2条", "第3.2条 重点排放设施"]
+      },
+      {
+        "key": "dataQuality",
+        "value": {
+          "requireVoucher": true,
+          "traceLevel": "台账、计量记录或结算凭证",
+          "uncertainty": false,
+          "rules": [
+            "化石燃料消耗量根据能源消费台账或统计报表确定，测量器具配置应符合 GB 17167。",
+            "外购电力活动数据以电表读数或供应商电费发票、结算单为准。",
+            "外购热力活动数据以热量表读数或供应商热力费发票、结算单为准。",
+            "应建立数据记录管理体系，记录数据来源、获取时间和责任人，并建立内部审核与交叉校验制度。"
+          ]
+        },
+        "clauseRefs": ["第5.2.2.2.2条", "第5.2.3.2条", "第5.2.4.2条", "第6章 数据质量管理"]
+      },
+      {
+        "key": "factorPriority",
+        "value": ["实测值", "供应商提供的符合标准的数据", "主管部门最新发布数据", "附录A推荐值"],
+        "clauseRefs": ["第5.2.2.2.3条", "第5.2.2.3.2条", "第5.2.2.3.3条", "第5.2.3.3条", "第5.2.4.3条"]
+      },
+      {
+        "key": "materialityThreshold",
+        "value": {
+          "facilityEmissionTonnes": 5000,
+          "facilitySharePercent": 20,
+          "rule": "年度二氧化碳排放量大于5000吨（含）或占报告主体年度排放量大于20%（含）的排放设施为重点排放设施。"
+        },
+        "clauseRefs": ["第3.2条 重点排放设施"]
+      },
+      {
+        "key": "reportTemplate",
+        "value": "DB11-T-1787-REPORT"
+      }
+    ],
+    "mappings": [
+      {
+        "indicator": "化石燃料燃烧二氧化碳排放",
+        "dataSource": "各燃料品种消耗量、平均低位发热量、单位热值含碳量、碳氧化率",
+        "factorCategory": "化石燃料燃烧排放因子",
+        "formula": "E_燃烧 = Σ(FC_i × NCV_i × CC_i × OF_i × 44/12)"
+      },
+      {
+        "indicator": "外购电力二氧化碳排放",
+        "dataSource": "报告年度外购电量（MWh）",
+        "factorCategory": "电网年均供电二氧化碳排放因子",
+        "formula": "E_外购电 = AD_外购电 × EF_电"
+      },
+      {
+        "indicator": "外购热力二氧化碳排放",
+        "dataSource": "报告年度外购热量（GJ）",
+        "factorCategory": "热力供应二氧化碳排放因子",
+        "formula": "E_外购热 = AD_外购热 × EF_热"
+      }
+    ],
+    "dimensions": [
+      {
+        "key": "scope",
+        "name": "适用范围与核算边界",
+        "type": "list",
+        "points": [
+          {"text": "适用于除热力生产和供应、电力生产、水泥生产、石油化工生产、交通运输、服务业等之外的其他行业二氧化碳排放量的核算和报告。", "clauseRefs": ["第1章 范围"]},
+          {"text": "报告主体应核算和报告生产系统固定设施和移动设施产生的二氧化碳排放；生产系统包括主要生产系统、辅助生产系统和附属生产系统。", "clauseRefs": ["第4.1条 概述"]},
+          {"text": "化石燃料燃烧排放包括天然气、燃油等化石燃料在各类固定和移动燃烧设备中氧化燃烧产生的二氧化碳排放。", "clauseRefs": ["第4.2.1条"]},
+          {"text": "核算外购电力对应的二氧化碳排放；报告主体向居民转供电对应的排放不纳入核算和报告范围。", "clauseRefs": ["第4.2.2条"]},
+          {"text": "核算外购热力对应的二氧化碳排放，外购热力包括外购蒸汽和热水。", "clauseRefs": ["第4.2.3条", "第5.2.4.1条"]}
+        ]
+      },
+      {
+        "key": "data",
+        "name": "活动数据与排放因子要求",
+        "type": "list",
+        "points": [
+          {"text": "化石燃料消耗量根据能源消费台账或统计报表确定，测量器具配置应符合 GB 17167；重点排放设施燃料消耗量应单独测量和记录。", "clauseRefs": ["第5.2.2.2.2条"]},
+          {"text": "低位发热量具备实测条件时按 GB/T 384、GB/T 11062、GB/T 213 等标准实测；不具备时可采用供应商符合标准的实测数据，否则采用附录A表A.1推荐值。", "clauseRefs": ["第5.2.2.2.3条"]},
+          {"text": "单位热值含碳量和碳氧化率采用附录A表A.1推荐值；化石燃料排放因子按单位热值含碳量×碳氧化率×44/12计算。", "clauseRefs": ["第5.2.2.3.2条", "第5.2.2.3.3条", "第5.2.2.3.1条"]},
+          {"text": "外购电力活动数据以电表读数或供应商电费发票、结算单为准；电网排放因子采用主管部门最新发布数据或附录A表A.2推荐值。", "clauseRefs": ["第5.2.3.2条", "第5.2.3.3条"]},
+          {"text": "外购热力活动数据以热量表读数或供应商热力费发票、结算单为准；热力排放因子采用主管部门最新发布数据或附录A表A.2推荐值。", "clauseRefs": ["第5.2.4.2条", "第5.2.4.3条"]}
+        ]
+      },
+      {
+        "key": "quality",
+        "name": "数据质量管理",
+        "type": "list",
+        "points": [
+          {"text": "建立二氧化碳排放核算和报告规章制度，明确负责机构和人员、工作流程、工作周期和时间节点，并指定专职人员。", "clauseRefs": ["第6章 a）"]},
+          {"text": "建立二氧化碳排放源一览表，明确活动数据获取要求。", "clauseRefs": ["第6章 b）"]},
+          {"text": "按附录B制定并执行监测计划，定期维护计量器具、检测设备和监测仪表并记录存档。", "clauseRefs": ["第6章 c）", "附录B"]},
+          {"text": "建立数据记录管理体系，记录数据来源、获取时间和责任人；建立报告内部审核制度，定期交叉校验并识别数据误差风险。", "clauseRefs": ["第6章 d）", "第6章 e）"]}
+        ]
+      },
+      {
+        "key": "report",
+        "name": "报告要求",
+        "type": "list",
+        "points": [
+          {"text": "报告基本信息包括报告主体名称、单位性质、报告年度、所属行业、统一社会信用代码、法定代表人、填报负责人和联系人信息。", "clauseRefs": ["第7.1条", "附录C 表C.1"]},
+          {"text": "按附录C表C.2报告年度二氧化碳排放总量，并按表C.3至表C.5分别报告化石燃料燃烧、外购电力和外购热力产生的排放量。", "clauseRefs": ["第7.2条"]},
+          {"text": "按附录C表C.3至表C.8报告活动数据及来源，包括化石燃料消耗量、低位发热量、外购电量和外购热量等。", "clauseRefs": ["第7.3条"]},
+          {"text": "按附录C表C.3至表C.5报告排放因子及来源，包括单位热值含碳量、碳氧化率、电力和热力排放因子。", "clauseRefs": ["第7.4条"]},
+          {"text": "按附录C表C.9至表C.14填报生产服务及经营补充数据，并按表C.15作真实性书面声明。", "clauseRefs": ["第7.5条", "第7.6条"]}
+        ]
+      },
+      {
+        "key": "monitoring",
+        "name": "监测计划",
+        "type": "list",
+        "points": [
+          {"text": "监测计划应包含版本及修订记录、报告主体描述、核算边界和主要排放设施描述。", "clauseRefs": ["附录B A", "附录B B", "附录B C"]},
+          {"text": "主要排放设施应按化石燃料燃烧固定设施、移动设施、主要耗电设施和主要耗热设施分类记录名称、安装位置及是否为重点排放设施。", "clauseRefs": ["附录B C 5.1至5.3"]},
+          {"text": "活动数据和排放因子应明确数据获取方式、测量设备、记录频次、缺失处理方式、责任部门、监测频次、精度和校准频次。", "clauseRefs": ["附录B D"]},
+          {"text": "内部质量控制和质量保证应覆盖规章制度、专职人员、活动数据与因子获取要求、计量设备维护、数据记录管理和内部审核制度。", "clauseRefs": ["附录B F"]}
+        ]
+      },
+      {
+        "key": "parameters",
+        "name": "附录A相关参数推荐值",
+        "type": "table",
+        "columnsText": "名称,参数,推荐值,单位",
+        "rows": [
+          ["无烟煤", "平均低位发热量", "20.304", "GJ/t"],
+          ["无烟煤", "单位热值含碳量", "27.49×10⁻³", "tC/GJ"],
+          ["无烟煤", "碳氧化率", "85", "%"],
+          ["一般烟煤", "平均低位发热量", "19.570", "GJ/t"],
+          ["一般烟煤", "单位热值含碳量", "26.18×10⁻³", "tC/GJ"],
+          ["一般烟煤", "碳氧化率", "85", "%"],
+          ["燃料油", "平均低位发热量", "40.190", "GJ/t"],
+          ["燃料油", "单位热值含碳量", "21.10×10⁻³", "tC/GJ"],
+          ["燃料油", "碳氧化率", "98", "%"],
+          ["汽油", "平均低位发热量", "44.800", "GJ/t"],
+          ["汽油", "单位热值含碳量", "18.90×10⁻³", "tC/GJ"],
+          ["汽油", "碳氧化率", "98", "%"],
+          ["柴油", "平均低位发热量", "43.330", "GJ/t"],
+          ["柴油", "单位热值含碳量", "20.20×10⁻³", "tC/GJ"],
+          ["柴油", "碳氧化率", "98", "%"],
+          ["一般煤油", "平均低位发热量", "44.750", "GJ/t"],
+          ["一般煤油", "单位热值含碳量", "19.60×10⁻³", "tC/GJ"],
+          ["一般煤油", "碳氧化率", "98", "%"],
+          ["液化石油气", "平均低位发热量", "47.310", "GJ/t"],
+          ["液化石油气", "单位热值含碳量", "17.20×10⁻³", "tC/GJ"],
+          ["液化石油气", "碳氧化率", "98", "%"],
+          ["天然气", "平均低位发热量", "389.31", "GJ/10⁴Nm³"],
+          ["天然气", "单位热值含碳量", "15.30×10⁻³", "tC/GJ"],
+          ["天然气", "碳氧化率", "99", "%"],
+          ["其它煤气", "平均低位发热量", "52.270", "GJ/10⁴Nm³"],
+          ["其它煤气", "单位热值含碳量", "12.20×10⁻³", "tC/GJ"],
+          ["其它煤气", "碳氧化率", "99", "%"],
+          ["电力", "排放因子", "0.604", "tCO₂/MWh"],
+          ["热力", "排放因子", "0.11", "tCO₂/GJ"]
+        ]
+      }
+    ],
+    "formulas": [
+      {"code": "DB11-1787-01", "name": "二氧化碳排放总量", "expression": "E = E_燃烧 + E_外购电 + E_外购热", "resultIndicator": "二氧化碳排放总量", "resultUnit": "tCO₂", "paramRefs": ["E_燃烧", "E_外购电", "E_外购热"], "paramRefsText": "E_燃烧, E_外购电, E_外购热", "clauseRef": "第5.2.1条 公式（1）", "verified": true},
+      {"code": "DB11-1787-02", "name": "化石燃料燃烧排放", "expression": "E_燃烧 = Σ(AD_i × EF_i)", "resultIndicator": "化石燃料燃烧二氧化碳排放量", "resultUnit": "tCO₂", "paramRefs": ["AD_i", "EF_i"], "paramRefsText": "AD_i, EF_i", "clauseRef": "第5.2.2.1条 公式（2）", "verified": true},
+      {"code": "DB11-1787-03", "name": "化石燃料活动数据", "expression": "AD_i = FC_i × NCV_i", "resultIndicator": "第i种化石燃料活动数据", "resultUnit": "GJ", "paramRefs": ["FC_i", "NCV_i"], "paramRefsText": "FC_i, NCV_i", "clauseRef": "第5.2.2.2.1条 公式（3）", "verified": true},
+      {"code": "DB11-1787-04", "name": "化石燃料排放因子", "expression": "EF_i = CC_i × OF_i × 44/12", "resultIndicator": "化石燃料二氧化碳排放因子", "resultUnit": "tCO₂/GJ", "paramRefs": ["CC_i", "OF_i"], "paramRefsText": "CC_i, OF_i", "clauseRef": "第5.2.2.3.1条 公式（4）", "verified": true},
+      {"code": "DB11-1787-05", "name": "外购电力排放", "expression": "E_外购电 = AD_外购电 × EF_电", "resultIndicator": "外购电力二氧化碳排放量", "resultUnit": "tCO₂", "paramRefs": ["AD_外购电", "EF_电"], "paramRefsText": "AD_外购电, EF_电", "clauseRef": "第5.2.3.1条 公式（5）", "verified": true},
+      {"code": "DB11-1787-06", "name": "外购热力排放", "expression": "E_外购热 = AD_外购热 × EF_热", "resultIndicator": "外购热力二氧化碳排放量", "resultUnit": "tCO₂", "paramRefs": ["AD_外购热", "EF_热"], "paramRefsText": "AD_外购热, EF_热", "clauseRef": "第5.2.4.1条 公式（6）", "verified": true}
+    ],
+    "parameters": [
+      {"key": "FC_i", "name": "化石燃料消耗量", "definition": "核算和报告年度内第i种化石燃料的消耗量；固体或液体燃料单位为吨，气体燃料单位为万标准立方米。", "unit": "t 或 10⁴Nm³", "source": "能源消费台账或统计报表", "value": "", "clauseRef": "第5.2.2.2.2条", "verified": true},
+      {"key": "NCV_i", "name": "平均低位发热量", "definition": "核算和报告年度内第i种化石燃料的平均低位发热量。", "unit": "GJ/t 或 GJ/10⁴Nm³", "source": "实测、供应商符合标准的实测数据或附录A表A.1推荐值", "value": "", "clauseRef": "第5.2.2.2.3条", "verified": true},
+      {"key": "CC_i", "name": "单位热值含碳量", "definition": "第i种化石燃料的单位热值含碳量。", "unit": "tC/GJ", "source": "附录A表A.1推荐值", "value": "", "clauseRef": "第5.2.2.3.2条", "verified": true},
+      {"key": "OF_i", "name": "碳氧化率", "definition": "第i种化石燃料的碳氧化率。", "unit": "%", "source": "附录A表A.1推荐值", "value": "", "clauseRef": "第5.2.2.3.3条", "verified": true},
+      {"key": "AD_外购电", "name": "外购电量", "definition": "核算和报告年度内消耗外购电力的电量。", "unit": "MWh", "source": "电表读数或供应商电费发票、结算单", "value": "", "clauseRef": "第5.2.3.2条", "verified": true},
+      {"key": "EF_电", "name": "电力排放因子", "definition": "电网年均供电的二氧化碳排放因子。", "unit": "tCO₂/MWh", "source": "主管部门最新发布数据或附录A表A.2推荐值", "value": "0.604", "clauseRef": "第5.2.3.3条 表A.2", "verified": true},
+      {"key": "AD_外购热", "name": "外购热量", "definition": "核算和报告年度内消耗外购蒸汽和热水的热量。", "unit": "GJ", "source": "热量表读数或供应商热力费发票、结算单", "value": "", "clauseRef": "第5.2.4.2条", "verified": true},
+      {"key": "EF_热", "name": "热力排放因子", "definition": "热力供应的二氧化碳排放因子。", "unit": "tCO₂/GJ", "source": "主管部门最新发布数据或附录A表A.2推荐值", "value": "0.11", "clauseRef": "第5.2.4.3条 表A.2", "verified": true}
+    ],
+    "calcRules": [
+      {"type": "边界规则", "content": "核算化石燃料燃烧、外购电力和外购热力三类排放；向居民转供电不纳入核算。", "target": "核算边界", "clauseRef": "第4.2条", "verified": true},
+      {"type": "参数规则", "content": "单位热值含碳量和碳氧化率采用附录A表A.1推荐值；电力和热力排放因子优先采用主管部门最新发布数据。", "target": "排放因子", "clauseRef": "第5.2.2.3条、第5.2.3.3条、第5.2.4.3条", "verified": true},
+      {"type": "数据规则", "content": "活动数据应来自计量记录、能源台账或供应商结算凭证；重点排放设施燃料消耗量应单独测量和记录。", "target": "活动数据", "clauseRef": "第5.2.2.2.2条、第5.2.3.2条、第5.2.4.2条", "verified": true}
+    ],
+    "reportTemplate": {
+      "file": {"name": "DB11T_1787_2020.pdf（附录C）", "pages": "9"},
+      "sections": [
+        {"name": "一、企业（单位）基本情况", "type": "form", "verified": true, "fields": [
+          {"name": "企业名称", "type": "text", "unit": "", "required": true},
+          {"name": "所属行业及行业代码", "type": "text", "unit": "", "required": true},
+          {"name": "统一社会信用代码", "type": "text", "unit": "", "required": true},
+          {"name": "法定代表人及联系方式", "type": "text", "unit": "", "required": true},
+          {"name": "碳排放管理机构及联系人", "type": "text", "unit": "", "required": true},
+          {"name": "核算和报告边界及变化情况", "type": "text", "unit": "", "required": true}
+        ]},
+        {"name": "二、二氧化碳排放", "type": "table", "verified": true, "fields": [
+          {"name": "化石燃料燃烧排放量", "type": "number", "unit": "tCO₂", "required": true},
+          {"name": "消耗外购电力对应的排放量", "type": "number", "unit": "tCO₂", "required": true},
+          {"name": "消耗外购热力对应的排放量", "type": "number", "unit": "tCO₂", "required": true},
+          {"name": "二氧化碳排放总量", "type": "number", "unit": "tCO₂", "required": true}
+        ]},
+        {"name": "三、活动水平数据及来源说明", "type": "table", "verified": true, "fields": [
+          {"name": "燃料品种及消耗量", "type": "text", "unit": "t 或 10⁴Nm³", "required": true},
+          {"name": "低位发热量", "type": "number", "unit": "GJ/t 或 GJ/10⁴Nm³", "required": true},
+          {"name": "外购电量", "type": "number", "unit": "MWh", "required": true},
+          {"name": "外购热量", "type": "number", "unit": "GJ", "required": true},
+          {"name": "数据来源及说明", "type": "text", "unit": "", "required": true}
+        ]},
+        {"name": "四、排放因子数据及来源说明", "type": "table", "verified": true, "fields": [
+          {"name": "单位热值含碳量", "type": "number", "unit": "tC/GJ", "required": true},
+          {"name": "碳氧化率", "type": "number", "unit": "%", "required": true},
+          {"name": "电力排放因子", "type": "number", "unit": "tCO₂/MWh", "required": true},
+          {"name": "热力排放因子", "type": "number", "unit": "tCO₂/GJ", "required": true},
+          {"name": "排放因子来源", "type": "text", "unit": "", "required": true}
+        ]},
+        {"name": "五、真实性声明", "type": "form", "verified": true, "fields": [
+          {"name": "真实性声明", "type": "text", "unit": "", "required": true},
+          {"name": "法人代表签字及日期", "type": "text", "unit": "", "required": true}
+        ]}
+      ]
+    }
+  }
+}

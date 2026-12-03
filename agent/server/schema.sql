@@ -139,6 +139,23 @@ CREATE TABLE IF NOT EXISTS org_resource (
 );
 CREATE INDEX IF NOT EXISTS idx_org_resource_category ON org_resource(category);
 
+-- ---------- 企业信息：所有业务场景共用的演示企业资料 ----------
+CREATE TABLE IF NOT EXISTS enterprise_info (
+  id              TEXT PRIMARY KEY,
+  skey            TEXT NOT NULL UNIQUE,
+  name            TEXT NOT NULL,
+  industry        TEXT,
+  location        TEXT,
+  main_product    TEXT,
+  union_code      TEXT,
+  org_key         TEXT,
+  scenario_data   TEXT,
+  enabled         INTEGER NOT NULL DEFAULT 1,
+  created_at      TEXT,
+  updated_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_enterprise_info_skey ON enterprise_info(skey);
+CREATE INDEX IF NOT EXISTS idx_enterprise_info_name ON enterprise_info(name);
 -- ---------- 资源台账：企业产品 ----------
 CREATE TABLE IF NOT EXISTS enterprise_product (
   id                  TEXT PRIMARY KEY,
@@ -283,6 +300,23 @@ CREATE TABLE IF NOT EXISTS policy_standard (
   PRIMARY KEY (code, version)
 );
 CREATE INDEX IF NOT EXISTS idx_policy_standard_scope ON policy_standard(scope);
+
+-- ---------- 统一知识库条目：平台模板 / 单元过程 / 排放因子 ----------
+CREATE TABLE IF NOT EXISTS knowledge_item (
+  id           TEXT PRIMARY KEY,
+  library_key  TEXT NOT NULL,
+  item_type    TEXT NOT NULL,
+  name         TEXT NOT NULL,
+  category     TEXT,
+  version      TEXT,
+  status       TEXT,
+  source       TEXT,
+  payload      TEXT,
+  created_at   TEXT,
+  updated_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_knowledge_item_library ON knowledge_item(library_key, updated_at);
+CREATE INDEX IF NOT EXISTS idx_knowledge_item_name ON knowledge_item(name);
 -- ---------- 智慧报告工作台 ----------
 CREATE TABLE IF NOT EXISTS smart_report (
   id           TEXT PRIMARY KEY,

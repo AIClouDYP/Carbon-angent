@@ -1,10 +1,9 @@
 <template>
-  <div class="sop-library-page">
+  <div class="resource-library-page sop-library-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-reading"></i> 产品SOP库</h2>
-        <p class="page-desc">已验证核算模型的沉淀库，可复用SOP快速发起同类产品的碳足迹核算</p>
       </div>
     </div>
 
@@ -20,6 +19,7 @@
     <div class="table-wrapper">
       <div class="table-title-bar">
         <span class="table-title-text">SOP列表</span>
+        <span class="table-title-count">共 {{ filteredSOPs.length }} 个</span>
       </div>
       <div class="table-scroll">
         <el-table :data="pagedSOPs" border stripe size="small" style="width: 100%;" :header-cell-style="headerCellStyle" @row-click="viewDetail">
@@ -60,13 +60,8 @@
             </template>
           </el-table-column>
         </el-table>
-        <div v-if="filteredSOPs.length === 0" class="empty-state">
-          <i class="el-icon-reading"></i>
-          <p>暂无SOP</p>
-          <span>在产品碳足迹智能体中完成核算后，可发布为SOP</span>
-        </div>
       </div>
-      <div class="pagination-bar" v-if="filteredSOPs.length > 0">
+      <div class="pagination-bar">
         <el-pagination background layout="total, sizes, prev, pager, next, jumper" :total="filteredSOPs.length" :page-sizes="[10, 20, 50]" :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange" @current-change="handlePageChange"></el-pagination>
       </div>
     </div>
@@ -111,6 +106,7 @@
 <script>
 import { loadCfpProducts } from '@/utils/productStore'
 import { listSOPs, deleteSOP as deleteSOPApi } from '@/api/assets'
+import { listAccountingTasks } from '@/api/accounting'
 
 export default {
   name: 'ProductSOPLibrary',
@@ -181,9 +177,10 @@ export default {
     hasModelSnapshot(sop) {
       return sop && sop.modelSnapshot && typeof sop.modelSnapshot === 'object' && sop.modelSnapshot.selectedStandard
     },
-    viewDetail(sop) {
+    async viewDetail(sop) {
       try {
-        const tasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
+        const res = await listAccountingTasks({ scenarioCode: 'PCF' })
+        const tasks = Array.isArray(res.data) ? res.data : []
         const task = tasks.find(t => t.id === sop.sourceTaskId)
         if (task && task.stageSnapshot) {
           this.currentSOP = { ...sop, modelSnapshot: task.stageSnapshot }
@@ -195,14 +192,15 @@ export default {
       }
       this.detailVisible = true
     },
-    useSOP(sop) {
+    async useSOP(sop) {
       const product = this.products.find(p => p.id === sop.productId)
       if (!product) {
         this.$message.warning('关联产品不存在')
         return
       }
       try {
-        const tasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
+        const res = await listAccountingTasks({ scenarioCode: 'PCF' })
+        const tasks = Array.isArray(res.data) ? res.data : []
         const sourceTask = tasks.find(t => t.id === sop.sourceTaskId)
         localStorage.setItem('cfp_inherit_sop', JSON.stringify({
           sopId: sop.id, sopName: sop.name,
@@ -236,10 +234,13 @@ export default {
 }
 .page-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 0 0 16px;
-  border-bottom: 1px solid var(--border-light);
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
   flex-shrink: 0;
 }
 .page-title {
@@ -260,21 +261,25 @@ export default {
 .toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 8px 0 12px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0;
   flex-shrink: 0;
 }
 .btn-danger { color: var(--danger) !important; }
 /* 表格区 */
 .table-wrapper {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  box-shadow: var(--shadow-card);
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .table-title-bar {
   display: flex;

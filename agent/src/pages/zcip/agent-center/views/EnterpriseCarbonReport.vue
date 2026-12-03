@@ -1,13 +1,9 @@
 <template>
-  <div class="carbon-report-page">
+  <div class="resource-library-page carbon-report-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
-        <h2 class="page-title"><i class="el-icon-document-checked"></i> 报告与档案中心</h2>
-        <p class="page-desc">全场景成果档案的归集与存证中心：汇聚各智能体产出的报告与方案（组织碳排放、产品碳足迹、园区核算、零碳工厂、碳市场报送、碳标签、ESG 等），签字归档件带 SHA-256 内容指纹存证包，提报回执官方编号统一回写可查</p>
-      </div>
-      <div class="header-right">
-        <el-button size="small" icon="el-icon-download" @click="batchExport">批量导出</el-button>
+        <h2 class="page-title"><i class="el-icon-document-checked"></i> 报告与方案库</h2>
       </div>
     </div>
 
@@ -32,13 +28,17 @@
       <el-select v-model="filterYear" placeholder="核算年度" size="small" clearable style="width: 130px; margin-left: 8px;">
         <el-option v-for="y in yearOptions" :key="y" :label="y + '年'" :value="y"></el-option>
       </el-select>
-      <el-button size="small" icon="el-icon-refresh" style="margin-left: 8px;" @click="loadReports">刷新</el-button>
+      <el-button size="small" icon="el-icon-refresh" @click="loadReports">刷新</el-button>
     </div>
 
     <!-- 报告表格 -->
     <div class="table-wrapper">
       <div class="table-title-bar">
         <span class="table-title-text">报告列表</span>
+        <span class="table-title-count">共 {{ filteredReports.length }} 份</span>
+        <div class="table-title-actions">
+          <el-button size="small" icon="el-icon-download" style="margin-left: auto;" @click="batchExport">批量导出</el-button>
+        </div>
       </div>
       <div class="table-scroll">
       <el-table
@@ -103,14 +103,8 @@
           </template>
         </el-table-column>
       </el-table>
-
-      <div v-if="!loading && filteredReports.length === 0" class="empty-state">
-        <i class="el-icon-folder-opened"></i>
-        <p>暂无碳相关报告</p>
-        <span class="empty-hint">报告由各智能体核算完成后自动汇入此处</span>
       </div>
-      </div>
-      <div class="pagination-bar" v-if="filteredReports.length > 0">
+      <div class="pagination-bar">
         <el-pagination background layout="total, sizes, prev, pager, next, jumper" :total="filteredReports.length" :page-sizes="[10, 20, 50]" :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange" @current-change="handlePageChange"></el-pagination>
       </div>
     </div>
@@ -157,6 +151,7 @@
 // 报告导出 / 打印复用统一导出服务（CSV 数据表 + PDF 打印视图），
 // 避免"演示版未实际生成文件""功能开发中"这类占位提示出现在界面上
 import { exportReport } from '@/utils/exportService'
+import { listReportArchives, createReportArchive, deleteReportArchive } from '@/api/accounting'
 
 export default {
   name: 'EnterpriseCarbonReport',
@@ -413,8 +408,15 @@ export default {
 
 /* ===== 页头 ===== */
 .page-header {
-  display: flex; justify-content: space-between; align-items: flex-start;
-  padding-bottom: 16px; flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
+  flex-shrink: 0;
 }
 .header-left { flex: 1; }
 .page-title {
@@ -447,15 +449,27 @@ export default {
 
 /* ===== 工具栏 ===== */
 .toolbar {
-  display: flex; align-items: center; padding: 12px 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0;
   flex-shrink: 0;
 }
 
 /* ===== 表格 ===== */
 .table-wrapper {
-  flex: 1; overflow: auto; background: #fff; border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .report-no-cell {
   font-family: "Consolas", "Monaco", monospace; color: #0067FE; font-weight: 500;

@@ -79,6 +79,7 @@
 </template>
 
 <script>
+import { getKnowledgeStats } from '@/api/knowledge'
 
 export default {
   name: 'AgentCenter',
@@ -94,10 +95,10 @@ export default {
         { name: '报告生成', color: '#0067fe' }
       ],
       knowledgeBases: [
-        { name: '政策标准库', shortName: '标准', icon: 'el-icon-document', color: '#0067fe', count: 36, keywords: ['标准','政策','ISO','GB','指南','核算方法'], desc: '核算方法论、评价标准与申报政策' },
-        { name: '平台模板库', shortName: '模板', icon: 'el-icon-files', color: '#0067fe', count: 52, keywords: ['模板','报告','自评表','申报'], desc: '核算模板与申报模板' },
-        { name: '单元过程库', shortName: '过程', icon: 'el-icon-s-grid', color: '#0067fe', count: 168, keywords: ['单元过程','工艺','工序','LCA'], desc: '工艺工序过程数据集' },
-        { name: '排放因子库', shortName: '因子', icon: 'el-icon-data-line', color: '#0067fe', count: 1280, keywords: ['因子','排放系数','EF','活动数据'], desc: '温室气体排放因子数据' }
+        { key: 'standards', name: '政策标准库', shortName: '标准', icon: 'el-icon-document', color: '#0067fe', count: 0, keywords: ['标准','政策','ISO','GB','指南','核算方法'], desc: '核算方法论、评价标准与申报政策', route: '/agent-center/apps/standards-library' },
+        { key: 'templates', name: '平台模板库', shortName: '模板', icon: 'el-icon-files', color: '#0067fe', count: 0, keywords: ['模板','报告','自评表','申报'], desc: '核算模板与申报模板', route: '/agent-center/apps/platform-template-library' },
+        { key: 'processes', name: '单元过程库', shortName: '过程', icon: 'el-icon-s-grid', color: '#0067fe', count: 0, keywords: ['单元过程','工艺','工序','LCA'], desc: '工艺工序过程数据集', route: '/agent-center/apps/process-library' },
+        { key: 'factors', name: '排放因子库', shortName: '因子', icon: 'el-icon-data-line', color: '#0067fe', count: 0, keywords: ['因子','排放系数','EF','活动数据'], desc: '温室气体排放因子数据', route: '/agent-center/apps/emission-factor-library' }
       ],
       scenarios: [
         {
@@ -168,6 +169,16 @@ export default {
     }
   },
   methods: {
+    async loadKnowledgeStats() {
+      try {
+        const stats = await getKnowledgeStats()
+        this.knowledgeBases.forEach(kb => {
+          if (stats[kb.key]) kb.count = Number(stats[kb.key].count) || 0
+        })
+      } catch (e) {
+        console.warn('[knowledge] stats load failed', e && e.message)
+      }
+    },
     enterScenario(sc) {
       if (sc.status === '可用' && sc.route) {
         if (this.$route.fullPath === sc.route) return
@@ -177,8 +188,12 @@ export default {
       }
     },
     searchKnowledge(kb) {
-      this.$message.success('正在检索「' + kb.name + '」，共 ' + kb.count + ' 条数据')
+      if (!kb.route) return
+      this.$router.push(kb.route).catch(() => {})
     }
+  },
+  async mounted() {
+    await this.loadKnowledgeStats()
   }
 }
 </script>

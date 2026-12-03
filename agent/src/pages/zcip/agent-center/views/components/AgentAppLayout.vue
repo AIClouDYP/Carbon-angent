@@ -144,7 +144,7 @@ export default {
       if (this.$router) this.$router.go(-1)
     },
     handleEnterSend(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.submitSend()
     },

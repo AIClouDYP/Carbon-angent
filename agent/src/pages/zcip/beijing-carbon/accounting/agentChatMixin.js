@@ -591,8 +591,19 @@ export default {
       return true
     },
     persistTaskList() {
-      try { localStorage.setItem('org_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
       this.syncTasksToBackend()
+    },
+    async saveTaskToBackend(task) {
+      if (!task || !task.id) throw new Error('任务缺少 ID')
+      const payload = { ...task, scenarioCode: 'BJ' }
+      try {
+        await createAccountingTask(payload)
+      } catch (e) {
+        if (!e || e.status !== 409) throw e
+        await updateAccountingTask(task.id, payload)
+      }
+      task.backendSynced = true
+      return task
     },
     async syncTasksToBackend() {
       const list = Array.isArray(this.taskList) ? this.taskList : []
@@ -602,17 +613,13 @@ export default {
         try {
           if (task.backendSynced) await updateAccountingTask(task.id, payload)
           else { await createAccountingTask(payload); task.backendSynced = true }
-        } catch (e) { /* 后端不可用时保留本地缓存 */ }
+        } catch (e) { console.error('[bj-task] save failed', task.id, e && e.message) }
       }
     },
     async loadTasksFromBackend() {
-      try {
-        const res = await listAccountingTasks({ scenarioCode: 'BJ' })
-        if (Array.isArray(res.data)) {
-          this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
-          try { localStorage.setItem('org_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
-        }
-      } catch (e) { /* 保留本地缓存 */ }
+      const res = await listAccountingTasks({ scenarioCode: 'BJ' })
+      if (!Array.isArray(res.data)) throw new Error('北京碳任务列表返回格式错误')
+      this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
     },
     saveStageSnapshot() {
       if (!this.currentTaskId) return
@@ -642,6 +649,7 @@ export default {
         modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
         emissionValueMap: JSON.parse(JSON.stringify(this.emissionValueMap || {})),
         standards: JSON.parse(JSON.stringify(this.standards || [])),
+        stageSkillRuns: JSON.parse(JSON.stringify(this.stageSkillRuns || {})),
         messages: JSON.parse(JSON.stringify(this.messages || []))
       }
       this.persistTaskList()
@@ -667,6 +675,7 @@ export default {
       this.modelStages = snapshot.modelStages ? JSON.parse(JSON.stringify(snapshot.modelStages)) : this.modelStages
       this.emissionValueMap = snapshot.emissionValueMap ? JSON.parse(JSON.stringify(snapshot.emissionValueMap)) : this.emissionValueMap
       this.standards = snapshot.standards ? JSON.parse(JSON.stringify(snapshot.standards)) : this.standards
+      this.stageSkillRuns = snapshot.stageSkillRuns ? JSON.parse(JSON.stringify(snapshot.stageSkillRuns)) : this.stageSkillRuns
       this.messages = snapshot.messages ? JSON.parse(JSON.stringify(snapshot.messages)) : this.messages
       // 清洗历史消息中的旧偏好文案（跨场景标准串扰，如 EU PEF）→ 统一为当前标准
       const curStd = this.selectedStandard || this.defaultStandardCode() || 'GHG Protocol'
@@ -694,7 +703,7 @@ export default {
       this.startNewTask(text)
     },
     handleTlSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleTlSend()
     },
@@ -931,7 +940,7 @@ export default {
       this.saveCurrentConversation()
     },
     handleSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleSend()
     },
@@ -1226,12 +1235,12 @@ export default {
           const unitCount = this.getEmissionSourceList().length
           if (ok) {
             return {
-              content: `**【台账重新匹配】已完成**\n\n已重新读取资源台账（org_resources_v3），清单已刷新：\n* **排放单元**：${unitCount} 个\n* **排放源**：${(this.modelStages || []).reduce((a, s) => a + (s.processes || []).length, 0)} 个\n* **大类**：${(this.modelStages || []).length} 个\n\n如有遗漏，可**上传材料识别**或**手动补充**；确认无误后启动数据收集。`,
+              content: `**【台账重新匹配】已完成**\n\n已根据当前场景补充信息刷新清单：\n* **排放单元**：${unitCount} 个\n* **排放源**：${(this.modelStages || []).reduce((a, s) => a + (s.processes || []).length, 0)} 个\n* **大类**：${(this.modelStages || []).length} 个\n\n如有遗漏，可**上传材料识别**或**手动补充**；确认无误后启动数据收集。`,
               suggestions: ['上传材料识别', '确认清单，启动数据收集']
             }
           }
           return {
-            content: '**【台账重新匹配】** 资源台账中未找到排放源设备。\n\n请先在「资源台账」中维护设备设施（标注排放源属性），或**上传材料识别**。',
+            content: '**【台账重新匹配】** 当前场景尚未补充排放源设备。\n\n请通过**上传材料识别**或在场景内补充排放源。',
             suggestions: ['上传材料识别']
           }
         }
@@ -2161,17 +2170,11 @@ export default {
       this._onWinResize = () => this.handleChartResize()
       window.addEventListener('resize', this._onWinResize)
     }
-    // 后端为主数据源，localStorage 仅作兼容缓存
-    this.loadTasksFromBackend()
-    try {
-      const saved = localStorage.getItem('org_task_list')
-      if (saved) {
-        const arr = JSON.parse(saved)
-        // 过滤历史遗留的无时间范围任务（不符合"创建任务必须明确时间范围"规则）
-        this.taskList = Array.isArray(arr) ? arr.filter(t => t && t.periodText) : []
-        if (this.taskList.length !== (arr || []).length) this.persistTaskList()
-      }
-    } catch (e) { /* ignore */ }
+    // 任务唯一数据源为后端
+    this.loadTasksFromBackend().catch(e => {
+      console.error('[bj-task] load failed', e && e.message)
+      this.taskList = []
+    })
   },
   beforeDestroy() {
     if (typeof window !== 'undefined' && this._onWinResize) {

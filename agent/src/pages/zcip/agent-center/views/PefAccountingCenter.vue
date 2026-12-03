@@ -292,7 +292,7 @@ export default {
         this.rightPanel = 'tasks'
         var self = this
         setTimeout(function() {
-          self.enterTask()
+          self.enterTask(task)
           self.newTask = { name: '', productId: '', product: '', standard: 'ISO 14067', sopId: null }
         }, 800)
       } else {
@@ -317,7 +317,8 @@ export default {
       } else if (task && task.product) {
         productFlag = '&productName=' + encodeURIComponent(task.product)
       }
-      if (this.$router) this.$router.push('/pef-accounting/accounting/agent?direct=true' + inheritFlag + productFlag)
+      var taskFlag = task && task.taskId ? ('&taskId=' + encodeURIComponent(task.taskId)) : ''
+      if (this.$router) this.$router.push('/pef-accounting/accounting/agent?direct=true' + inheritFlag + productFlag + taskFlag)
     },
     onProductSelect(productId) {
       var product = this.enterpriseProducts.find(function(p) { return p.id === productId })
@@ -337,12 +338,13 @@ export default {
         }
       }
     },
-    writeSopInheritance() {
+    async writeSopInheritance() {
       if (!this.newTask.sopId) return
       var sop = this.productSOPs.find(function(s) { return s.id === this.newTask.sopId }, this)
       if (!sop) return
       try {
-        var savedTasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
+        var res = await listAccountingTasks({ scenarioCode: 'PCF' })
+        var savedTasks = Array.isArray(res.data) ? res.data : []
         var sourceTask = savedTasks.find(function(t) { return t.id === sop.sourceTaskId })
         localStorage.setItem('cfp_inherit_sop', JSON.stringify({
           sopId: sop.id,
@@ -355,7 +357,7 @@ export default {
         }))
       } catch (e) { /* ignore */ }
     },
-    quickCalcWithSOP(product) {
+    async quickCalcWithSOP(product) {
       var sopId = product.sopIds && product.sopIds.length > 0 ? product.sopIds[0] : null
       var sop = sopId ? this.productSOPs.find(function(s) { return s.id === sopId }) : null
       if (!sop) {
@@ -363,7 +365,8 @@ export default {
         return
       }
       try {
-        var savedTasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
+        var res = await listAccountingTasks({ scenarioCode: 'PCF' })
+        var savedTasks = Array.isArray(res.data) ? res.data : []
         var sourceTask = savedTasks.find(function(t) { return t.id === sop.sourceTaskId })
         localStorage.setItem('cfp_inherit_sop', JSON.stringify({
           sopId: sop.id,

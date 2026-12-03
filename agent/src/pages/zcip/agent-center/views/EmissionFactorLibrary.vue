@@ -1,10 +1,9 @@
 <template>
-  <div class="ef-library-page">
+  <div class="resource-library-page ef-library-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-coin"></i> 排放因子库</h2>
-        <p class="page-desc">覆盖全品类排放因子，支撑碳足迹精准核算</p>
       </div>
     </div>
 
@@ -16,14 +15,17 @@
         <el-select v-model="filterType" placeholder="库类型" size="small" clearable style="width: 140px; margin-left: 8px;">
           <el-option v-for="t in dbTypes" :key="t" :label="t" :value="t"></el-option>
         </el-select>
-        <el-button size="small" icon="el-icon-connection" style="margin-left: auto;" @click="openRuleConfig">匹配规则</el-button>
-        <el-button type="primary" size="small" icon="el-icon-plus" style="margin-left: 8px;" @click="openDbAdd">新增因子库</el-button>
       </div>
 
       <!-- 因子库表格 -->
       <div class="table-wrapper">
         <div class="table-title-bar">
           <span class="table-title-text">因子库列表</span>
+          <span class="table-title-count">共 {{ filteredDatabases.length }} 个</span>
+          <div class="table-title-actions">
+            <el-button size="small" icon="el-icon-connection" style="margin-left: auto;" @click="openRuleConfig">匹配规则</el-button>
+            <el-button type="primary" size="small" icon="el-icon-plus" style="margin-left: 8px;" @click="openDbAdd">新增因子库</el-button>
+          </div>
         </div>
         <div class="table-scroll">
       <el-table :data="pagedDatabases" border stripe size="small" style="width: 100%;" :header-cell-style="headerCellStyle" @row-click="enterDatabase">
@@ -58,7 +60,7 @@
         </el-table-column>
       </el-table>
         </div>
-        <div class="pagination-bar" v-if="filteredDatabases.length > 0">
+        <div class="pagination-bar">
           <el-pagination background layout="total, sizes, prev, pager, next, jumper" :total="filteredDatabases.length" :page-sizes="[10, 20, 50]" :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange" @current-change="handlePageChange"></el-pagination>
         </div>
       </div>
@@ -235,7 +237,7 @@
             <el-table-column label="数据来源" prop="source" min-width="200" show-overflow-tooltip></el-table-column>
           </el-table>
         </div>
-        <div class="pagination-bar" v-if="tsFilteredRecords.length > 0">
+        <div class="pagination-bar">
           <el-pagination
             background
             layout="total, sizes, prev, pager, next, jumper"
@@ -792,6 +794,7 @@
 </template>
 
 <script>
+import { listKnowledgeItems, bulkUpsertKnowledgeItems } from '@/api/knowledge'
 import {
   parseImportText,
   buildCoverageReport,
@@ -1594,36 +1597,39 @@ export default {
         if (au) this.factorForm.activityUnit = au
       }
     },
-    // ===== 持久化 =====
+    // ===== 持久化（统一知识库 API） =====
     persistDatabases() {
-      try { localStorage.setItem('cfp_factor_databases_v5', JSON.stringify(this.databases)) } catch (e) { /* ignore */ }
+      const items = this.databases.map(db => ({
+        ...db,
+        id: db.id,
+        name: db.name,
+        itemType: 'factor-library',
+        category: db.type || '',
+        version: db.version || '',
+        status: db.status || '启用',
+        source: db.publisher || '',
+        factorCount: (db.factors || []).length
+      }))
+      return bulkUpsertKnowledgeItems('factors', items).catch(e => {
+        console.warn('[factor-library] persist failed', e && e.message)
+      })
     },
-    loadDatabases() {
+    async loadDatabases() {
       try {
-        const saved = localStorage.getItem('cfp_factor_databases_v5')
-        if (saved) {
-          const parsed = JSON.parse(saved)
-          if (parsed && parsed.length > 0) {
-            // 恢复标准库列表：内置库始终按种子顺序恢复；已知演示/待核验因子不再从缓存载入。
-            // 用户自建库不在 trustedIds 中，原样保留，避免误删企业扩展库。
-            const trustedIds = ['CPCD', 'IPCC', 'GWP', 'ECOINVENT', 'ELCD', 'NATIONAL-GEF', 'ELEC-TS']
-            const restoredKnown = trustedIds
-              .map(id => this.databases.find(d => d.id === id))
-              .filter(Boolean)
-              .map(d => JSON.parse(JSON.stringify(d)))
-            const customLibraries = parsed.filter(d => d && trustedIds.indexOf(d.id) === -1)
-            this.databases = restoredKnown.concat(customLibraries)
-            this.persistDatabases()
-            return
-          }
+        const res = await listKnowledgeItems('factors')
+        if (res.data.length) {
+          const trustedIds = ['CPCD', 'IPCC', 'GWP', 'ECOINVENT', 'ELCD', 'NATIONAL-GEF', 'ELEC-TS']
+          const builtIns = this.databases.filter(db => trustedIds.indexOf(db.id) > -1)
+          const remoteById = {}
+          res.data.forEach(db => { remoteById[db.id] = db })
+          this.databases = builtIns.map(db => remoteById[db.id] || db)
+            .concat(res.data.filter(db => trustedIds.indexOf(db.id) === -1))
+          return
         }
-        this.persistDatabases()
-        const old = localStorage.getItem('cfp_factor_databases_v4')
-        if (old) {
-          // v4 中的CPCD/IPCC/Ecoinvent/ELCD与分时数据可能包含演示或待核验因子，不迁移。
-          this.persistDatabases()
-        }
-      } catch (e) { /* ignore */ }
+        await this.persistDatabases()
+      } catch (e) {
+        console.warn('[factor-library] load failed', e && e.message)
+      }
     },
     // ===== 因子库管理 =====
     openDbAdd() {
@@ -1640,7 +1646,7 @@ export default {
       }
       this.showDbDialog = true
     },
-    saveDb() {
+    async saveDb() {
       if (!this.dbForm.name || !this.dbForm.type) {
         this.$message.warning('库名称和库类型为必填项')
         return
@@ -1669,17 +1675,17 @@ export default {
         })
         this.$message.success('因子库已创建，进入后可新增因子')
       }
-      this.persistDatabases()
+      await this.persistDatabases()
       this.showDbDialog = false
     },
-    deleteDb(row) {
-      this.$confirm('确定删除因子库「' + row.name + '」及其全部 ' + row.factors.length + ' 条因子？删除后不可恢复。', '删除确认', { type: 'warning' }).then(() => {
+    async deleteDb(row) {
+      this.$confirm('确定删除因子库「' + row.name + '」及其全部 ' + row.factors.length + ' 条因子？删除后不可恢复。', '删除确认', { type: 'warning' }).then(async () => {
         this.databases = this.databases.filter(d => d.id !== row.id)
         if (this.currentDb && this.currentDb.id === row.id) {
           this.currentView = 'list'
           this.currentDb = null
         }
-        this.persistDatabases()
+        await this.persistDatabases()
         this.$message.success('已删除')
       }).catch(() => {})
     },
@@ -1723,7 +1729,7 @@ export default {
       }
       this.showFactorDialog = true
     },
-    saveFactor() {
+    async saveFactor() {
       const f = this.factorForm
       if (!f.name || !f.value || !f.factorUnit || !f.activityUnit) {
         this.$message.warning('因子名称、因子值、因子单位、活动数据单位为必填项')
@@ -1759,16 +1765,16 @@ export default {
         this.currentDb.factors.push(factor)
       }
       this.currentDb.factorCount = this.currentDb.factors.length
-      this.persistDatabases()
+      await this.persistDatabases()
       this.showFactorDialog = false
       this.$message.success(this.factorEditMode ? '因子已更新' : '因子已新增：' + factor.factorId)
     },
-    deleteFactor(row) {
-      this.$confirm('确定删除因子「' + row.name + '」？', '删除确认', { type: 'warning' }).then(() => {
+    async deleteFactor(row) {
+      this.$confirm('确定删除因子「' + row.name + '」？', '删除确认', { type: 'warning' }).then(async () => {
         const idx = this.currentDb.factors.indexOf(row)
         if (idx > -1) this.currentDb.factors.splice(idx, 1)
         this.currentDb.factorCount = this.currentDb.factors.length
-        this.persistDatabases()
+        await this.persistDatabases()
         this.$message.success('已删除')
       }).catch(() => {})
     },
@@ -1972,7 +1978,7 @@ export default {
       }
       reader.readAsText(file, 'UTF-8')
     },
-    doImport() {
+    async doImport() {
       const batchId = 'batch-' + Date.now()
       const normalizedRows = this.importRows.map(f => {
         if (!f.factorId) f.factorId = this.genFactorId(this.currentDb, f.category)
@@ -1987,7 +1993,7 @@ export default {
       })
       normalizedRows.forEach(f => this.currentDb.factors.push(f))
       this.currentDb.factorCount = this.currentDb.factors.length
-      this.persistDatabases()
+      await this.persistDatabases()
       recordImportBatch({
         batchId,
         fileName: this.importFileName,
@@ -2022,13 +2028,23 @@ export default {
   flex-direction: column;
   overflow: hidden;
 }
-.page-header { margin-bottom: 20px; flex-shrink: 0; }
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
+  flex-shrink: 0;
+}
 .page-title { font-size: 20px; color: #303133; margin: 0 0 6px 0; }
 .page-title i { color: #0067FE; }
 .page-desc { font-size: 13px; color: #909399; margin: 0; }
 
 /* 因子匹配规则配置 */
-.rule-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.rule-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
 .rule-tip { margin-left: auto; font-size: 13px; color: #909399; }
 .rule-table-scroll { max-height: 60vh; overflow-y: auto; }
 .rule-table-scroll .el-input__inner { padding: 0 6px; font-size: 13px; }
@@ -2042,7 +2058,16 @@ export default {
 .stat-green .stat-num { color: #67C23A; }
 .stat-blue .stat-num { color: #409EFF; }
 .stat-orange .stat-num { color: #E6A23C; }
-.toolbar { display: flex; align-items: center; margin-bottom: 12px; flex-shrink: 0; }
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0;
+  flex-shrink: 0;
+}
 .btn-danger { color: #f56c6c; }
 .btn-danger:hover { color: #f78989; }
 .ef-value { font-weight: 600; color: #0067FE; }
@@ -2128,13 +2153,14 @@ export default {
 /* 表格区 */
 .table-wrapper {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  box-shadow: var(--shadow-card);
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .table-title-bar {
   display: flex;

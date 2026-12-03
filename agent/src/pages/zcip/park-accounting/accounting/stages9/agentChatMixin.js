@@ -265,8 +265,19 @@ export default {
     },
     // ===== 任务管理方法 =====
     persistTaskList() {
-      try { localStorage.setItem('park_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
       this.syncTasksToBackend()
+    },
+    async saveTaskToBackend(task) {
+      if (!task || !task.id) throw new Error('任务缺少 ID')
+      const payload = { ...task, scenarioCode: 'PARK' }
+      try {
+        await createAccountingTask(payload)
+      } catch (e) {
+        if (!e || e.status !== 409) throw e
+        await updateAccountingTask(task.id, payload)
+      }
+      task.backendSynced = true
+      return task
     },
     async syncTasksToBackend() {
       const list = Array.isArray(this.taskList) ? this.taskList : []
@@ -276,17 +287,13 @@ export default {
         try {
           if (task.backendSynced) await updateAccountingTask(task.id, payload)
           else { await createAccountingTask(payload); task.backendSynced = true }
-        } catch (e) { /* 后端不可用时保留本地缓存 */ }
+        } catch (e) { console.error('[park-task] save failed', task.id, e && e.message) }
       }
     },
     async loadTasksFromBackend() {
-      try {
-        const res = await listAccountingTasks({ scenarioCode: 'PARK' })
-        if (Array.isArray(res.data)) {
-          this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
-          try { localStorage.setItem('park_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
-        }
-      } catch (e) { /* 保留本地缓存 */ }
+      const res = await listAccountingTasks({ scenarioCode: 'PARK' })
+      if (!Array.isArray(res.data)) throw new Error('园区碳任务列表返回格式错误')
+      this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
     },
     saveStageSnapshot() {
       if (!this.currentTaskId) return
@@ -315,6 +322,7 @@ export default {
         modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
         emissionValueMap: JSON.parse(JSON.stringify(this.emissionValueMap || {})),
         standards: JSON.parse(JSON.stringify(this.standards || [])),
+        stageSkillRuns: JSON.parse(JSON.stringify(this.stageSkillRuns || {})),
         messages: JSON.parse(JSON.stringify(this.messages || []))
       }
       this.persistTaskList()
@@ -340,6 +348,7 @@ export default {
       this.modelStages = snapshot.modelStages ? JSON.parse(JSON.stringify(snapshot.modelStages)) : this.modelStages
       this.emissionValueMap = snapshot.emissionValueMap ? JSON.parse(JSON.stringify(snapshot.emissionValueMap)) : this.emissionValueMap
       this.standards = snapshot.standards ? JSON.parse(JSON.stringify(snapshot.standards)) : this.standards
+      this.stageSkillRuns = snapshot.stageSkillRuns ? JSON.parse(JSON.stringify(snapshot.stageSkillRuns)) : this.stageSkillRuns
       this.messages = snapshot.messages ? JSON.parse(JSON.stringify(snapshot.messages)) : this.messages
     },
     handleTlSend(e) {
@@ -357,7 +366,7 @@ export default {
       this.startNewTask(text)
     },
     handleTlSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleTlSend()
     },
@@ -369,7 +378,7 @@ export default {
       }
     },
     // 从第二层直接跳转进入九阶段（跳过初始化对话）
-    startDirectNineStage() {
+    async startDirectNineStage() {
       // 防重入：已在创建中则跳过
       if (this._creatingTask) return
       this._creatingTask = true
@@ -401,7 +410,11 @@ export default {
       }
       attachDependencySnapshot(task, 'PARK', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
-      this.persistTaskList()
+      try { await this.saveTaskToBackend(task) } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       this.currentTaskId = id
       this.tlDialogStep = 'welcome'
       this.resetSession()
@@ -439,7 +452,7 @@ export default {
         this.scrollToBottom()
       })
     },
-    startNewTask(productName) {
+    async startNewTask(productName) {
       // 直接创建新任务并进入九阶段，园区名称和标准在九阶段内部收集
       const id = 'task-' + Date.now()
       const isWind = productName && (productName.indexOf('风机') > -1 || productName.indexOf('风电机组') > -1)
@@ -454,7 +467,11 @@ export default {
       }
       attachDependencySnapshot(task, 'PARK', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
-      this.persistTaskList()
+      try { await this.saveTaskToBackend(task) } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       this.currentTaskId = id
       this.tlDialogStep = 'welcome'
       // 记录最近产品
@@ -466,7 +483,7 @@ export default {
       this.pageMode = 'task-active'
       this.initChatFlow()
     },
-    createNewTask() {
+    async createNewTask() {
       if (!this.newTaskProductName.trim()) {
         this.$message.warning('请输入园区名称')
         return
@@ -483,7 +500,11 @@ export default {
       }
       attachDependencySnapshot(task, 'PARK', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
-      this.persistTaskList()
+      try { await this.saveTaskToBackend(task) } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       this.currentTaskId = id
       this.newTaskProductName = ''
       this.newTaskStandard = ''
@@ -607,7 +628,7 @@ export default {
       this.saveCurrentConversation()
     },
     handleSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleSend()
     },
@@ -800,7 +821,7 @@ export default {
       this.inputText = ''
       this.scrollToBottom()
       this.isTyping = true
-      this.resolveChatResponse(text).then(response => {
+      this.resolveChatResponse(text).then(async response => {
         this.isTyping = false
         if (!response) {
           this.saveStageSnapshot()
@@ -817,7 +838,7 @@ export default {
         this.scrollToBottom()
         if (response.followUpContent) {
           this.isTyping = true
-          setTimeout(() => {
+          setTimeout(async () => {
             this.isTyping = false
             this.messages.push({
               id: `MSG-${Date.now()}`,
@@ -829,7 +850,7 @@ export default {
             if (response.nextStepIndex !== undefined) {
               const _prevStep = this.currentStepIndex
               this.currentStepIndex = response.nextStepIndex
-              if (this.onStepChanged) this.onStepChanged(_prevStep, this.currentStepIndex)
+              if (this.onStepChanged) await this.onStepChanged(_prevStep, this.currentStepIndex)
             }
             if (response.validationStep !== undefined) this.validationStep = response.validationStep
             this.scrollToBottom()
@@ -839,7 +860,7 @@ export default {
           if (response.nextStepIndex !== undefined) {
             const _prevStep2 = this.currentStepIndex
             this.currentStepIndex = response.nextStepIndex
-            if (this.onStepChanged) this.onStepChanged(_prevStep2, this.currentStepIndex)
+            if (this.onStepChanged) await this.onStepChanged(_prevStep2, this.currentStepIndex)
           }
           if (response.validationStep !== undefined) this.validationStep = response.validationStep
           this.scrollToBottom()
@@ -1705,12 +1726,11 @@ export default {
       this._onWinResize = () => this.handleChartResize()
       window.addEventListener('resize', this._onWinResize)
     }
-    // 后端为主数据源，localStorage 仅作兼容缓存
-    this.loadTasksFromBackend()
-    try {
-      const saved = localStorage.getItem('park_task_list')
-      if (saved) this.taskList = JSON.parse(saved)
-    } catch (e) { /* ignore */ }
+    // 任务唯一数据源为后端
+    this.loadTasksFromBackend().catch(e => {
+      console.error('[park-task] load failed', e && e.message)
+      this.taskList = []
+    })
   },
   beforeDestroy() {
     if (typeof window !== 'undefined' && this._onWinResize) {

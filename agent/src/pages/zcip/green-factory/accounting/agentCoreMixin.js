@@ -1,7 +1,7 @@
 /**
  * 绿色工厂自评价智能体 - 核心 Mixin
  *
- * 负责：5阶段数据、任务管理、localStorage持久化、阶段切换
+ * 负责：5阶段数据、任务管理、后端持久化、阶段切换
  */
 
 import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
@@ -299,7 +299,7 @@ export default {
         { key: 'STANDARD_ADAPT', name: '标准规则适配', icon: 'el-icon-reading', desc: '加载标准·信息带出·资格核验·材料匹配', libraries: ['政策标准库', '组织资源库', '佐证材料库'] },
         { key: 'DATA_COLLECTION', name: '数据收集与校验', icon: 'el-icon-s-data', desc: '活动数据收集·因子匹配·质量校验', libraries: ['统一数据底座', '排放因子库', '佐证材料库'] },
         { key: 'EVALUATION', name: '指标核算与评价', icon: 'el-icon-cpu', desc: '核算·核心指标评价', libraries: ['政策标准库', '核算公式库'] },
-        { key: 'MATERIAL_REPORT', name: '数据溯源与材料归档', icon: 'el-icon-document', desc: '证据链·材料目录·归档下载', libraries: ['佐证材料库', '报告与档案中心'] }
+        { key: 'MATERIAL_REPORT', name: '数据溯源与材料归档', icon: 'el-icon-document', desc: '证据链·材料目录·归档下载', libraries: ['佐证材料库', '报告与方案库'] }
       ],
 
       // ===== 当前任务 =====
@@ -392,7 +392,7 @@ export default {
         { name: '核算公式库', stages: [3], icon: 'el-icon-cpu', desc: '参数管理·公式管理' },
         { name: '评价模板库', stages: [5], icon: 'el-icon-document', desc: '绿色工厂评价指标自评表模板·证明材料目录模板' },
         { name: '佐证材料库', stages: [0, 2, 5], icon: 'el-icon-folder-opened', desc: '原始支撑材料·资格证明/凭证/检测报告/证书' },
-        { name: '报告与档案中心', stages: [5], icon: 'el-icon-tickets', desc: '评价报告定稿归档（评价报告+证明材料目录），供查阅/导出/专家评审' }
+        { name: '报告与方案库', stages: [5], icon: 'el-icon-tickets', desc: '评价报告定稿归档（评价报告+证明材料目录），供查阅/导出/专家评审' }
       ],
 
       // ===== 评价场景模式（改善中 / 已达标巩固提升，方案附件2填写说明三 + ZCF8） =====
@@ -851,7 +851,7 @@ export default {
         },
         5: {
           evidence: { total: 118, autoCollected: 92, manualProvided: 26 },
-          archived: '报告与档案中心 · 绿算智算中心-绿色工厂评价指标自评表及证明材料包',
+          archived: '报告与方案库 · 绿算智算中心-绿色工厂评价指标自评表及证明材料包',
           hash: '9B3E7F21AC45D890E4F6A2B1C8D3E5F7',
           evidenceChain: [
             {
@@ -1479,7 +1479,7 @@ export default {
         },
         3: {
           evidence: { total: 132, autoCollected: 96, manualProvided: 36 },
-          archived: '报告与档案中心 · 小米汽车工厂-绿色工厂评价指标自评表及证明材料包',
+          archived: '报告与方案库 · 小米汽车工厂-绿色工厂评价指标自评表及证明材料包',
           hash: '7C4A8D09CA3762AF61E59520943DC264',
           // 四级证据链（指标结果 → 计算过程 → 输入参数 → 数据来源，3项核心指标全链可追溯）
           evidenceChain: [
@@ -2452,7 +2452,7 @@ export default {
     },
 
     // ===== 任务管理 =====
-    createTask(factoryName, scenario, caseType, plan) {
+    async createTask(factoryName, scenario, caseType, plan) {
       const task = {
         id: 'zcf-' + Date.now(),
         factoryName: factoryName,
@@ -2469,7 +2469,12 @@ export default {
       }
       attachDependencySnapshot(task, 'GF', { productName: task.factoryName, standardCode: task.planLabel, enterprise: task.factoryName })
       this.taskList.unshift(task)
-      this.saveTasks()
+      try {
+        await this.saveTaskToBackend(task)
+      } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        throw e
+      }
       return task
     },
 
@@ -3124,7 +3129,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
         '<div style="padding:8px 12px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;margin:6px 0;line-height:1.9;">' +
         '全部 <b>' + totalParams + '</b> 项参数已确认并留痕，证据链覆盖「指标结果 → 计算过程 → 输入参数 → 数据来源」四级。<br/>' +
         '证明材料已归档，支持 SHA-256 签名防篡改。</div>' +
-        '→ 点击「打开评价报告（整篇）」通读定稿；完成后可归档至报告与档案中心、导出 PDF / Word、提交专家复核'
+        '→ 点击「打开评价报告（整篇）」通读定稿；完成后可归档至报告与方案库、导出 PDF / Word、提交专家复核'
     },
     // 参数总数（动态统计）
     paramTotalCount() {
@@ -3389,7 +3394,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
       // 计划生成即完成阶段4全部动作，直接推进阶段4（不再单设纯导航确认）
       this.nextPhase()
     },
-    // 阶段4：报告存档（归档至报告与档案中心，同时标记任务完成）——关键确认④材料审核
+    // 阶段4：报告存档（归档至报告与方案库，同时标记任务完成）——关键确认④材料审核
     handleArchiveReport() {
       this.isReportArchived = true
       const task = this.taskList.find(t => t.id === this.currentTaskId)
@@ -3397,8 +3402,8 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
         task.status = 'completed'
         this.saveTasks()
       }
-      this.recordConfirm('confirm4', '材料审核', '确认建设方案七章内容与证明材料无误，归档至报告与档案中心')
-      this.$message.success('建设方案已成功归档至报告与档案中心（证据链签名防篡改）！')
+      this.recordConfirm('confirm4', '材料审核', '确认建设方案七章内容与证明材料无误，归档至报告与方案库')
+      this.$message.success('建设方案已成功归档至报告与方案库（证据链签名防篡改）！')
     },
     // 关键确认留痕：记录谁/何时/确认了什么（方案 saveConfirmRecord Tool）
     recordConfirm(key, name, what) {
@@ -3456,7 +3461,7 @@ h2{font-size:15px;margin:20px 0 10px;} h3{font-size:14px;margin:18px 0 8px;} .tb
 <div class="meta">
 <p>企业名称：${name}</p>
 <p>参数总数：${ev.total} 项（自动采集 ${ev.autoCollected} 项 · 统一数据底座；手动提供 ${ev.manualProvided} 项 · 来源凭证已归档）</p>
-<p>归档位置：报告与档案中心（随评价指标自评表及证明材料一并归档）</p>
+<p>归档位置：报告与方案库（随评价指标自评表及证明材料一并归档）</p>
 </div>
 <h2>一、核算输入参数溯源明细（${rows.length} 项）</h2>
 <table class="tbl"><tr><th>所属指标</th><th>构成子模块</th><th>输入参数</th><th>活动数据</th><th>数据来源</th><th>因子（来源）</th></tr>
@@ -3728,7 +3733,7 @@ ${chainRows}
       })
     },
     // 确认新建任务（评价依据/主体类型/评价年度由用户确定，企业名称自动带出）
-    confirmNewTask() {
+    async confirmNewTask() {
       const name = this.autoFactoryName
       const plan = this.newTaskPlan
       const baseYear = String(this.newTaskForm.baselineYear || plan.baselineYear)
@@ -3747,7 +3752,13 @@ ${chainRows}
       }
       // 适用场景分组下仅评价主体类型一个维度，单选；一任务一场景，多场景需分别创建任务
       const caseType = this.newTaskForm.scene || 'manufacturing'
-      const task = this.createTask(name, 'GF', caseType, plan)
+      let task
+      try {
+        task = await this.createTask(name, 'GF', caseType, plan)
+      } catch (e) {
+        this.$message.error('自评项目创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       // 评价年度以用户最终确认值为准（支持试算调整，不强制等于政策要求年）
       task.baselineYear = baseYear
       this.showNewTaskDialog = false
@@ -3936,12 +3947,19 @@ ${chainRows}
 
     // ===== 持久化 =====
     saveTasks() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.taskList))
-      } catch (e) {
-        console.warn('保存任务失败', e)
-      }
       this.syncTasksToBackend()
+    },
+    async saveTaskToBackend(task) {
+      if (!task || !task.id) throw new Error('任务缺少 ID')
+      const payload = { ...task, scenarioCode: 'GF', name: task.factoryName || task.name || '', productName: task.factoryName || task.productName || '', standard: task.planLabel || task.standard || '' }
+      try {
+        await createAccountingTask(payload)
+      } catch (e) {
+        if (!e || e.status !== 409) throw e
+        await updateAccountingTask(task.id, payload)
+      }
+      task.backendSynced = true
+      return task
     },
     async syncTasksToBackend() {
       const list = Array.isArray(this.taskList) ? this.taskList : []
@@ -3951,26 +3969,19 @@ ${chainRows}
         try {
           if (task.backendSynced) await updateAccountingTask(task.id, payload)
           else { await createAccountingTask(payload); task.backendSynced = true }
-        } catch (e) { /* 后端不可用时保留本地缓存 */ }
+        } catch (e) { console.error('[gf-task] save failed', task.id, e && e.message) }
       }
     },
     async loadTasksFromBackend() {
-      try {
-        const res = await listAccountingTasks({ scenarioCode: 'GF' })
-        if (Array.isArray(res.data)) {
-          this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
-        }
-      } catch (e) { /* 保留本地缓存 */ }
+      const res = await listAccountingTasks({ scenarioCode: 'GF' })
+      if (!Array.isArray(res.data)) throw new Error('绿色工厂任务列表返回格式错误')
+      this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
     },
 
-    loadTasks() {
-      this.loadTasksFromBackend()
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY)
-        if (raw) this.taskList = JSON.parse(raw)
-      } catch (e) {
-        console.warn('加载任务失败', e)
+    async loadTasks() {
+      try { await this.loadTasksFromBackend() } catch (e) {
+        console.error('[gf-task] load failed', e && e.message)
+        this.taskList = []
       }
     },
 
@@ -4109,7 +4120,7 @@ ${chainRows}
     this.syncTargetParagraph()
   },
 
-  mounted() {
+  async mounted() {
     // 数据版本控制：结构/文案变更时清空旧缓存，避免显示旧数据
     try {
       const VER = 'gf-2026-10-23-v4stage-14ind'
@@ -4118,8 +4129,7 @@ ${chainRows}
         localStorage.setItem('gf_state_version', VER)
       }
     } catch (e) { /* ignore */ }
-    this.loadTasks()
-    this.loadTasks()
+    await this.loadTasks()
     // 空任务列表保持真实空状态，不注入演示案例。
     try {
       if (!localStorage.getItem('zcf_onboarding_done')) {

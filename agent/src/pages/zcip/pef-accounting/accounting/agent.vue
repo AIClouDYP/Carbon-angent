@@ -313,156 +313,32 @@
           </div>
         </div>
 
-        <!-- 阶段0：上部核算标准（当前标准 + 切换） -->
-        <div v-if="currentStepIndex === 0" class="sidebar-upper">
-          <div class="upper-header">
-            <div class="upper-title-row">
-              <i class="el-icon-reading"></i>
-              <span class="upper-title">政策标准</span>
-              <el-button v-if="standardsWithSelection.length > 1" type="text" size="mini" class="std-switch-btn"
-                @click="standardPickerOpen = !standardPickerOpen">
-                {{ standardPickerOpen ? '收起' : '切换标准' }}
-                <i :class="standardPickerOpen ? 'el-icon-arrow-up' : 'el-icon-arrow-down'"></i>
-              </el-button>
-            </div>
-          </div>
+        <!-- 阶段1：政策标准（公共组件） -->
+        <stage-one-panel v-if="currentStepIndex === 0" v-model="selectedStandard" :standards="standardsWithSelection" :selected-standard-config="selectedStandardConfig" @change="selectStandard"></stage-one-panel>
 
-          <!-- 当前标准（默认一行展示） -->
-          <div v-if="!standardPickerOpen && selectedStandardConfig" class="std-current">
-            <i class="el-icon-document-checked std-current-icon"></i>
-            <div class="std-current-main">
-              <span class="std-current-code">{{ selectedStandardConfig.code }}</span>
-              <span class="std-current-name">{{ selectedStandardConfig.name }}</span>
-            </div>
-            <span class="std-current-tag">已选中</span>
-          </div>
-
-          <!-- 切换列表（展开时） -->
-          <div v-else class="standards-list">
-            <div v-for="std in standardsWithSelection" :key="std.code"
-              :class="['standard-item', { 'standard-selected': std.code === selectedStandard }]"
-              @click="selectStandard(std.code)">
-              <div :class="['std-icon', { 'std-icon-selected': std.code === selectedStandard }]">
-                <i :class="std.code === selectedStandard ? 'el-icon-folder-opened' : 'el-icon-folder'"></i>
-              </div>
-              <div class="std-info">
-                <div class="std-code">{{ std.code }}</div>
-                <div class="std-name">{{ std.name }}</div>
-              </div>
-              <el-tag v-if="std.code === selectedStandard" size="mini" type="success" effect="dark">已选中</el-tag>
-            </div>
-          </div>
-        </div>
-
-        <!-- 阶段0分割线 -->
-        <div v-if="currentStepIndex === 0" class="sidebar-divider"></div>
-
-        <!-- 下部：阶段0时在sidebar-lower内展示解析内容，阶段1+时占满右侧 -->
-        <div :class="[currentStepIndex === 0 ? 'sidebar-lower' : 'sidebar-lower sidebar-lower-full']">
-          <!-- 未选中标准时（仅阶段0） -->
-          <div v-if="!selectedStandard && currentStepIndex === 0" class="lower-empty">
-            <i class="el-icon-document"></i>
-            <p>请从上方选择一个标准<br>查看其解析内容</p>
-          </div>
-
-          <!-- 阶段 0：标准解析结果（随选中标准动态渲染） -->
-          <div v-if="currentStepIndex === 0 && selectedStandardConfig" class="parsing-section">
-            <div class="content-header">
-              <div class="content-header-row">
-                <i class="el-icon-document"></i>
-                <span class="content-header-title">标准内容解析</span>
-                <span class="content-header-sub">{{ selectedStandardConfig.code }} · {{ selectedStandardConfig.name }}</span>
-              </div>
-            </div>
-
-            <div class="parsing-cards">
-              <div class="parsing-card">
-                <div class="parsing-card-header">
-                  <span class="parsing-card-icon scope-icon"></span>
-                  <span class="parsing-card-title">适用范围</span>
-                </div>
-                <div class="parsing-card-body">
-                  <p>{{ selectedStandardConfig.name }}，核算对象为产品全生命周期环境影响，量化口径为<b>{{ lifecycleScopeLabel }}</b>。</p>
-                </div>
-              </div>
-
-              <div class="parsing-card">
-                <div class="parsing-card-header">
-                  <span class="parsing-card-icon boundary-icon"></span>
-                  <span class="parsing-card-title">生命周期阶段</span>
-                </div>
-                <div class="parsing-card-body">
-                  <p>应覆盖以下 {{ stageList.length }} 个生命周期阶段（PEFCR 可对特定产品类目作调整或豁免说明）：</p>
-                  <div class="parsing-stage-list">
-                    <div v-for="(st, si) in stageList" :key="si" class="parsing-stage-item">
-                      <span :class="['stage-dot', si === 0 ? 'sd-raw' : si === 1 ? 'sd-manu' : si === 2 ? 'sd-trans' : si === 3 ? 'sd-use' : 'sd-recycle']"></span>
-                      <span>{{ st }}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="parsing-card">
-                <div class="parsing-card-header">
-                  <span class="parsing-card-icon boundary-icon"></span>
-                  <span class="parsing-card-title">边界量化规则</span>
-                </div>
-                <div class="parsing-card-body">
-                  <p>量化单位：应采用 <b>功能单位</b> 或 <b>声明单位</b>（依 PEFCR 与产品特性确定），并在报告中明确定义其内容与量化基准。</p>
-                  <p>分配规则：<b>优先避免分配</b>（细分单元过程）；无法避免时按<b>物理关系</b>（质量 / 能量 / 体积）分配，缺乏物理关系时按<b>经济价值</b>分配；回收阶段采用<b>循环足迹公式（CFF）</b>。</p>
-                  <p>取舍准则：单项贡献 &lt; {{ stdBoundary.cutoffItemThreshold || '1%' }} 且累计 ≤ {{ stdBoundary.cutoffTotalThreshold || '5%' }} 时可舍弃，须说明舍弃项影响。</p>
-                  <p>时间边界要求：{{ stdBoundary.timeBoundary || '覆盖产品实际生产周期（通常为最近一个完整年度），并满足数据时间代表性要求' }}</p>
-                </div>
-              </div>
-
-              <div class="parsing-card">
-                <div class="parsing-card-header">
-                  <span class="parsing-card-icon scope-icon"></span>
-                  <span class="parsing-card-title">数据与因子要求</span>
-                </div>
-                <div class="parsing-card-body">
-                  <p>数据必填：{{ dataFieldsText }}</p>
-                  <p>DQR 评估维度：{{ dqrDimsText }}</p>
-                  <p>因子优先序：{{ factorPriorityText }}</p>
-                </div>
-              </div>
-
-              <div class="parsing-card">
-                <div class="parsing-card-header">
-                  <span class="parsing-card-icon scope-icon"></span>
-                  <span class="parsing-card-title">校验与报告要求</span>
-                </div>
-                <div class="parsing-card-body">
-                  <p>数据完整性阈值：<b>{{ completenessThreshold }}%</b>；DQR 评分须 ≤ <b>{{ dqrScoreThreshold }}</b></p>
-                  <p>报告模板：{{ reportTemplateLabel }}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 阶段 1：核算边界配置（5个子步骤） -->
+        <!-- 阶段2及以后：解析内容区；阶段1由 StageOnePanel 统一渲染 -->
+        <div v-if="currentStepIndex !== 0" class="sidebar-lower sidebar-lower-full">
+          <!-- 条件链锚点：保证后续 v-else-if 分支有合法起点 -->
+          <template v-if="false"></template>
+          <!-- 阶段 1：核算边界配置 -->
           <div v-else-if="currentStepIndex === 1" class="parsing-section">
-            <div class="content-header">
-              <div class="content-header-row">
-                <i class="el-icon-set-up"></i>
-                <span class="content-header-title">核算边界配置</span>
-                <span class="content-header-sub">步骤 {{ boundaryDisplayStep }}/5</span>
-              </div>
-            </div>
-
-            <!-- 子步骤进度 -->
-            <div class="sub-step-progress">
-              <div v-for="(label, idx) in boundarySubStepLabels" :key="idx"
-                :class="['sub-step-item', { 'sub-step-done': idx < boundaryActiveIdx, 'sub-step-active': idx === boundaryActiveIdx }]">
-                <div class="sub-step-dot">{{ idx + 1 }}</div>
-                <span>{{ label }}</span>
-              </div>
-            </div>
-
-            <!-- 可编辑配置列表 -->
-            <div class="boundary-edit-list">
+            <boundary-stage-panel
+              :source-label="(boundarySourceMeta ? boundarySourceMeta.skillName + '预填 · ' : '') + (selectedStandardConfig ? selectedStandardConfig.code : '工作台兜底')"
+              :date-range.sync="boundaryDateRange"
+              :time-recommendation="accountingBoundaryTimeRecommendation"
+              :show-mc-sample="true"
+              :mc-sample-size.sync="boundaryConfig.mcSampleSize"
+              :factor-libs.sync="selectedFactorLibs"
+              :factor-options="availableFactorLibs()"
+              :standard-code="selectedStandard"
+              :elec-factor-mode="elecFactorMode"
+              :timespace-available="hasTimespaceFactorForRegion"
+              @date-change="onDateRangeChange"
+              @select-all="selectAllFactorLibs"
+              @elec-mode-change="onElecFactorModeChange"
+            >
               <!-- 1. 生命周期范围 -->
-              <div class="boundary-edit-row" :class="{ 'row-disabled': boundaryActiveIdx < 0 }">
+              <div class="boundary-edit-row">
                 <span class="boundary-edit-label">生命周期范围</span>
                 <el-select v-model="boundaryConfig.lifecycleScope" size="mini" class="boundary-edit-control" @change="onBoundaryEdit('lifecycleScope')">
                   <el-option label="摇篮到坟墓" value="cradle-to-grave"></el-option>
@@ -471,7 +347,7 @@
                 </el-select>
               </div>
               <!-- 2. 量化单位 -->
-              <div class="boundary-edit-row" :class="{ 'row-disabled': boundaryActiveIdx < 1 }">
+              <div class="boundary-edit-row">
                 <span class="boundary-edit-label">量化单位</span>
                 <div class="boundary-edit-group">
                   <el-select v-model="boundaryConfig.unitType" size="mini" class="boundary-edit-type" @change="onBoundaryEdit('unitType')">
@@ -482,7 +358,7 @@
                 </div>
               </div>
               <!-- 3. 分配规则 -->
-              <div class="boundary-edit-row" :class="{ 'row-disabled': boundarySubStep < 2 }">
+              <div class="boundary-edit-row">
                 <span class="boundary-edit-label">分配规则</span>
                 <el-select v-model="boundaryConfig.allocationRule" size="mini" class="boundary-edit-control" @change="onBoundaryEdit('allocationRule')">
                   <el-option label="质量分配" value="mass"></el-option>
@@ -491,20 +367,31 @@
                 </el-select>
               </div>
               <!-- 4. 取舍规则 -->
-              <div class="boundary-edit-row" :class="{ 'row-disabled': boundaryActiveIdx < 3 }">
-                <span class="boundary-edit-label">取舍规则</span>
-                <div class="boundary-edit-group">
-                  <span class="boundary-edit-prefix">单项 &lt;</span>
-                  <el-input v-model="boundaryConfig.cutoffItemThreshold" size="mini" class="boundary-edit-cutoff"></el-input>
-                  <span class="boundary-edit-prefix">累计 ≤</span>
-                  <el-input v-model="boundaryConfig.cutoffTotalThreshold" size="mini" class="boundary-edit-cutoff"></el-input>
+              <div class="boundary-edit-row">
+                <span class="boundary-edit-label">单项取舍阈值</span>
+                <template v-if="isBoundaryLocked('cutoffItemThreshold')">
+                  <span class="boundary-cutoff-static">≤ {{ accountingBoundaryCutoffItemRecommendation }}</span>
+                  <el-tag size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
+                </template>
+                <div v-else class="boundary-edit-group">
+                  <span class="boundary-edit-prefix">≤</span>
+                  <el-input v-model="boundaryConfig.cutoffItemThreshold" size="mini" class="boundary-edit-cutoff" @input="onBoundaryEdit('cutoffItemThreshold')"></el-input>
+                  <el-tag size="mini" type="warning" effect="plain">建议默认</el-tag>
                 </div>
               </div>
-              <!-- 5. 时间边界 -->
-              <div class="boundary-edit-row" :class="{ 'row-disabled': boundaryActiveIdx < 4 }">
-                <span class="boundary-edit-label">时间边界</span>
-                <el-date-picker v-model="boundaryDateRange" type="daterange" size="mini" class="boundary-edit-control" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="yyyy-MM-dd" @change="onDateRangeChange"></el-date-picker>
+              <div class="boundary-edit-row">
+                <span class="boundary-edit-label">累计取舍阈值</span>
+                <template v-if="isBoundaryLocked('cutoffTotalThreshold')">
+                  <span class="boundary-cutoff-static">≤ {{ accountingBoundaryCutoffTotalRecommendation }}</span>
+                  <el-tag size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
+                </template>
+                <div v-else class="boundary-edit-group">
+                  <span class="boundary-edit-prefix">≤</span>
+                  <el-input v-model="boundaryConfig.cutoffTotalThreshold" size="mini" class="boundary-edit-cutoff" @input="onBoundaryEdit('cutoffTotalThreshold')"></el-input>
+                  <el-tag size="mini" type="warning" effect="plain">建议默认</el-tag>
+                </div>
               </div>
+              <template v-slot:after-time>
               <!-- 6. 影响类别选择（PEF） -->
               <div class="boundary-edit-row impact-category-row">
                 <span class="boundary-edit-label">核心指标</span>
@@ -528,41 +415,9 @@
                   </span>
                 </div>
               </div>
-              <!-- 8. 蒙特卡洛模拟次数（不确定性分析用） -->
-              <div class="boundary-edit-row">
-                <span class="boundary-edit-label">蒙特卡洛模拟次数</span>
-                <el-select v-model="boundaryConfig.mcSampleSize" size="mini" class="boundary-edit-control">
-                  <el-option :value="1000" label="1,000 次"></el-option>
-                  <el-option :value="5000" label="5,000 次"></el-option>
-                  <el-option :value="10000" label="10,000 次"></el-option>
-                  <el-option :value="50000" label="50,000 次"></el-option>
-                </el-select>
-              </div>
-              <!-- 7. 排放因子库（多选，按标准推荐） -->
-              <div class="boundary-edit-row boundary-factor-row">
-                <span class="boundary-edit-label">排放因子库</span>
-                <div class="flc-wrap">
-                  <el-select v-model="selectedFactorLibs" multiple filterable
-                    class="flc-select" placeholder="选择排放因子库（可多选）" size="mini">
-                    <el-option v-for="lib in availableFactorLibs()" :key="lib.id"
-                      :label="lib.shortName || lib.name" :value="lib.id" :disabled="lib.required">
-                      <div class="flc-opt">
-                        <span class="flc-opt-name">{{ lib.shortName || lib.name }}</span>
-                        <span class="flc-opt-meta">{{ lib.version }} · {{ lib.releaseDate }}</span>
-                        <el-tag v-if="lib.required" size="mini" type="warning" effect="plain">标准要求</el-tag>
-                      </div>
-                    </el-option>
-                  </el-select>
-                  <div class="flc-foot">
-                    已启用 <b>{{ selectedFactorLibs.length }}</b> 个库<span v-if="requiredFactorLibs().length">（含 {{ requiredFactorLibs().length }} 个标准必选）</span>
-                    · 按标准 {{ selectedStandardConfig ? selectedStandardConfig.code : '—' }} 推荐
-                    <el-button type="text" size="mini" @click="selectAllFactorLibs(true)">全选</el-button>
-                    <el-button type="text" size="mini" @click="selectAllFactorLibs(false)">仅保留必选</el-button>
-                  </div>
-                </div>
-              </div>
-            </div>
 
+              </template>
+            </boundary-stage-panel>
           </div>
 
           <!-- 阶段四/五/六数据质检（双页签） -->
@@ -1512,6 +1367,7 @@
                 <span class="verify-price">参考费用：{{ org.priceRange }}</span>
               </div>
             </div>
+          </div>
           <div class="verify-tip-box">
             <i class="el-icon-warning-outline"></i>
             <span>建议优先选择具备 ISO 14065 认证资质的核查机构，确保核查声明被国际认可。核查周期通常为 2-4 周，费用取决于产品复杂度与数据量。</span>
@@ -1519,7 +1375,6 @@
           <div style="text-align:center;margin-top:12px;">
             <el-button size="small" type="primary" plain @click="switchBackToReport"><i class="el-icon-back"></i> 返回报告</el-button>
           </div>
-        </div>
         </div>
 
         <!-- 阶段 2+：展示工艺模型与因子绑定 -->
@@ -1790,15 +1645,14 @@
             </div>
           </div>
 
-          <!-- 统一悬浮确认栏（阶段1~7） -->
+        </div>
           <div v-if="stageConfirmConfig && currentStepIndex !== 6" class="stage-confirm-bar">
-            <span class="stage-confirm-hint"><i class="el-icon-info"></i> {{ stageConfirmConfig.hint }}</span>
             <el-button type="primary" size="small" :icon="stageConfirmConfig.icon" :disabled="isTyping || stageConfirmConfig.disabled" @click="stageConfirmConfig.action">{{ stageConfirmConfig.label }}</el-button>
           </div>
-        </div>
         <!-- sidebar-lower闭合 -->
       </aside>
     </div>
+      </aside>
     </div><!-- task-active-mode 闭合 -->
 
     <!-- 因子库选择对话框 -->
@@ -1818,13 +1672,17 @@
 
 <script>
 import AgentIcon from '@/pages/zcip/common/AgentIcon.vue'
+import StandardKnowledge from '@/pages/zcip/common/StandardKnowledge.vue'
+import StageOnePanel from '@/pages/zcip/common/StageOnePanel.vue'
+import BoundaryStagePanel from '@/pages/zcip/common/BoundaryStagePanel.vue'
+import FactorLibraryField from '@/pages/zcip/common/FactorLibraryField.vue'
 import OnboardingGuide from '../../agent-center/components/OnboardingGuide.vue'
 import agentCoreMixin from './agentCoreMixin'
 import agentChatMixin from './agentChatMixin'
 
 export default {
   name: 'PefAgent',
-  components: { AgentIcon, OnboardingGuide },
+  components: { AgentIcon, OnboardingGuide, StandardKnowledge, StageOnePanel, BoundaryStagePanel, FactorLibraryField },
   mixins: [agentCoreMixin, agentChatMixin],
   data() {
     return {
@@ -2044,6 +1902,8 @@ export default {
 
 <style src="./agent-global.css"></style>
 
+<style scoped src="./agent-scoped.css"></style>
+<style src="@/pages/zcip/common/boundary-stage.css"></style>
 <style scoped src="./agent-scoped.css">
 
 

@@ -105,6 +105,37 @@ function seedNotifications(db) {
   return list.length
 }
 
+/**
+ * 演示企业资料：所有业务场景共用，场景补充数据保存在 scenario_data 中。
+ */
+function seedEnterpriseInfo(db) {
+  const now = new Date().toISOString()
+  const scenarioData = {
+    ORG: { annualRevenueWan: 3650000, energyConsumptionTce: 34418, cleanEnergyRatio: 18.6 },
+    BJ: { keyUnit: true, quotaStatus: '已纳入' },
+    ZCF: { employees: 12000, factoryArea: 720000 },
+    GF: { employees: 12000, greenFactoryLevel: '国家级' }
+  }
+  db.prepare(`INSERT INTO enterprise_info
+    (id,skey,name,industry,location,main_product,union_code,org_key,scenario_data,enabled,created_at,updated_at)
+    VALUES (@id,@skey,@name,@industry,@location,@main_product,@union_code,@org_key,@scenario_data,1,@now,@now)
+    ON CONFLICT(skey) DO UPDATE SET
+      name=excluded.name, industry=excluded.industry, location=excluded.location,
+      main_product=excluded.main_product, union_code=excluded.union_code,
+      org_key=excluded.org_key, enabled=1, updated_at=excluded.updated_at`).run({
+    id: 'demo-xiaomi-auto',
+    skey: 'DEMO-XIAOMI-AUTO-001',
+    name: '小米汽车科技有限公司',
+    industry: '汽车制造',
+    location: '北京经济技术开发区',
+    main_product: '智能电动汽车',
+    union_code: 'DEMO-UNION-CODE-001',
+    org_key: 'DEMO-YIZHUANG-PARK-001',
+    scenario_data: toJson(scenarioData),
+    now
+  })
+  return 1
+}
 function seedChat(db) {
   const { getChatSeed } = require('./mock-source')
   const { quickQuestions, agentReplies, defaultReply } = getChatSeed()
@@ -138,6 +169,7 @@ function seedAll(db) {
   result.tasks = seedTasks(db)
   result.notifications = seedNotifications(db)
   result.chat = seedChat(db)
+  result.enterprises = seedEnterpriseInfo(db)
   db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(
     'seed_version',
     String(SEED_VERSION)
@@ -148,5 +180,4 @@ function seedAll(db) {
   )
   return result
 }
-
-module.exports = { seedAll, SEED_VERSION }
+module.exports = { seedAll, seedEnterpriseInfo, SEED_VERSION }

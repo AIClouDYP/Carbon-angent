@@ -55,7 +55,7 @@
           <div class="msg-body">
             <!-- 欢迎气泡正文随右侧页签联动（与下方解读块同源，杜绝视图与引导语脱节） -->
             <div class="msg-text" v-if="rightPanel === 'calendar'">当前处于<b>【排期规则】</b>视图。系统已配置 {{ calBrief.enabledCount }} 条启用中的法定报送排期（共 {{ submissionCalendar.length }} 条），期次到达后将<b>自动触发任务实例</b>并推送补水；如需补充地方专项或临时申报，可点击右上方「+ 新建报送计划」，或对启用中的规则「提前启动」下期草稿。</div>
-            <div class="msg-text" v-else>欢迎使用智慧报告！报告任务由<b>报送排期</b>按「主管部门 / 频次 / 期次」三要素自动滚动生成，<b>无需手动创建</b>。本期应编制 {{ dueReports.length }} 份报告，点击右侧任务卡片按钮即可开始编排；已归档的报告可一键<b>登记提报</b>，归档文件统一在<b>报告与档案中心</b>查看与下载。</div>
+            <div class="msg-text" v-else>欢迎使用智慧报告！报告任务由<b>报送排期</b>按「主管部门 / 频次 / 期次」三要素自动滚动生成，<b>无需手动创建</b>。本期应编制 {{ dueReports.length }} 份报告，点击右侧任务卡片按钮即可开始编排；已归档的报告可一键<b>登记提报</b>，归档文件统一在<b>报告与方案库</b>查看与下载。</div>
             <!-- 查询类能力（历史报告 / 进度）为通用对话能力：指令面板与对话直接可用，不设专门按钮 -->
             <!-- 左侧减负（信息架构收敛）：概览卡与任务卡已全部撤出对话区（右侧为唯一作业区），
                  仅保留结构化预警催办行（点整行定位任务），业务动线单一化 -->
@@ -243,7 +243,7 @@
               </div>
               <div class="rs-cp-extra">
                 <span class="rs-cp-meta">{{ report.auto ? freqLabel(report.freq) : '临时报告' }} · {{ report.period }}<template v-if="report.complianceScore"> · 合规{{ report.complianceScore }}%</template></span>
-                <span v-if="reportStatus(report) !== 'composing'" class="rs-cp-crb" @click.stop="goCarbonReportCenter(report)">报告与档案中心 ↗</span>
+                <span v-if="reportStatus(report) !== 'composing'" class="rs-cp-crb" @click.stop="goCarbonReportCenter(report)">报告与方案库 ↗</span>
                 <span v-if="reportStatus(report) === 'composing'" class="rs-cp-del" title="删除任务" @click.stop="deleteReportCard(report)"><i class="el-icon-delete"></i></span>
                 <el-progress :percentage="report.progress" :stroke-width="4" :show-text="false" :color="reportStatus(report) === 'closed' ? 'var(--rs-color)' : urgencyColor(report)" style="flex:1;margin:0 8px;"></el-progress>
                 <span class="rs-cp-pct">{{ report.progress }}%</span>
@@ -1718,7 +1718,7 @@
       </div>
     </el-dialog>
 
-    <!-- 存证底卷轻量抽屉（已归档/已提报/已受理任务）：官方回执凭单 → 法定指纹存证（成果物下载与佐证清单收敛至报告与档案中心，不在此重复） -->
+    <!-- 存证底卷轻量抽屉（已归档/已提报/已受理任务）：官方回执凭单 → 法定指纹存证（成果物下载与佐证清单收敛至报告与方案库，不在此重复） -->
     <el-drawer title="存证底卷" :visible.sync="archiveDrawer.visible" direction="rtl" size="480px" append-to-body custom-class="rs-archive-drawer">
       <div v-if="archiveDrawer.report" class="rs-arch-body">
         <div class="rs-arch-head">
@@ -1754,7 +1754,7 @@
 
         <!-- 深层穿透入口 -->
         <div class="rs-arch-foot">
-          <span class="rs-arch-jump" @click="goCarbonReportCenter(archiveDrawer.report)">前往 报告与档案中心 查验全宗底卷 ↗</span>
+          <span class="rs-arch-jump" @click="goCarbonReportCenter(archiveDrawer.report)">前往 报告与方案库 查验全宗底卷 ↗</span>
         </div>
       </div>
     </el-drawer>
@@ -2876,13 +2876,13 @@ export default {
         {
           icon: 'el-icon-circle-check',
           title: '归档与提报',
-          text: '报告在编排内完成签字归档后，状态为「已归档·待提报」：请在主管部门平台提交后，回到任务卡片点击「登记提报」录入凭证；主管部门受理后再点「登记受理」即闭环。归档文件统一在「报告与档案中心」查看与下载，已归档 / 已提报 / 已受理的任务承载留痕与档案，不可删除。',
+          text: '报告在编排内完成签字归档后，状态为「已归档·待提报」：请在主管部门平台提交后，回到任务卡片点击「登记提报」录入凭证；主管部门受理后再点「登记受理」即闭环。归档文件统一在「报告与方案库」查看与下载，已归档 / 已提报 / 已受理的任务承载留痕与档案，不可删除。',
           features: [
             { icon: 'el-icon-upload', title: '登记提报', desc: '政府平台提交后录入凭证与附件', color: '#0067FE' },
             { icon: 'el-icon-circle-check', title: '登记受理', desc: '主管部门受理后确认闭环', color: '#0067FE' },
-            { icon: 'el-icon-collection', title: '报告与档案中心', desc: '归档报告统一查看与下载', color: '#0067FE' }
+            { icon: 'el-icon-collection', title: '报告与方案库', desc: '归档报告统一查看与下载', color: '#0067FE' }
           ],
-          tip: '已归档的任务卡片上有「报告与档案中心 ↗」快捷入口。',
+          tip: '已归档的任务卡片上有「报告与方案库 ↗」快捷入口。',
           iconStyle: {}
         },
         {
@@ -4865,7 +4865,7 @@ export default {
         { type: '交付成果', name: r.name + ' · 归档定稿', note: 'PDF / Word / Excel 五格式导出，统一嵌入元信息防伪水印', action: 'download' },
         { type: '存证', name: '内容指纹存证单', note: r.fingerprint ? '内容指纹 ' + r.fingerprint.slice(0, 16) + '…（哈希锁定防篡改，覆盖报告 + 佐证材料 ' + materialsOf(r).length + ' 项）' + ((r.signMeta && r.signMeta.signedAt) ? ' · 签署于 ' + r.signMeta.signedAt : '') : '历史期次未留痕指纹（生产迁移时补录）', action: '' },
         { type: '凭单', name: '提报回执 / 受理凭单', note: r.receiptNo ? (r.receiptNo + (r.receiptTime ? ' · 登记于 ' + r.receiptTime : '') + ' · ' + (r.receiptAcceptedBy || r.dept)) : '尚未登记提报回执', action: r.receiptNo ? 'preview' : '' },
-        { type: '档案', name: '报告与档案中心条目', note: r.reportNo ? '档案编号 ' + r.reportNo + '（已归集至企业报告资产库）' : '—', action: r.reportNo ? 'jump' : '' }
+        { type: '档案', name: '报告与方案库条目', note: r.reportNo ? '档案编号 ' + r.reportNo + '（已归集至企业报告资产库）' : '—', action: r.reportNo ? 'jump' : '' }
       ]
       // 佐证材料与阶段四共用同一份数据源（不维护第二份清单）：归档后按同一口径查验齐备性
       const mats = materialsOf(r).map(m => ({
@@ -5344,7 +5344,7 @@ export default {
     goPlatformTemplates() {
       this.$router.push('/agent-center/apps/platform-template-library')
     },
-    // 跳转报告与档案中心：归档报告的查看/下载统一在报告与档案中心（企业报告资产库）
+    // 跳转报告与方案库：归档报告的查看/下载统一在报告与方案库（企业报告资产库）
     // 携带 focus 参数：目标页高亮定位到该报告条目
     goCarbonReportCenter(report) {
       const query = (report && report.reportNo) ? { focus: report.reportNo } : {}
@@ -5697,7 +5697,7 @@ export default {
             + '<b>内容指纹</b>：' + this.signRecord.fingerprint + '\n'
             + '<b>提交时间</b>：' + t.receiptTime + '\n'
             + '<b>流转</b>：填报人自查 → 部门负责人审核 → 碳管理师复核\n\n'
-            + '归档文件可在「报告与档案中心」查看与下载。',
+            + '归档文件可在「报告与方案库」查看与下载。',
           suggestions: ['查看归档回执']
         })
       }).catch(() => {})
@@ -7253,7 +7253,7 @@ export default {
         cancelButtonText: '再检查一下',
         type: 'warning'
       }).then(() => {
-        // 任务引用必须在回调首行取得：下方「写入报告与档案中心 / 回写报告编号」都要用它。
+        // 任务引用必须在回调首行取得：下方「写入报告与方案库 / 回写报告编号」都要用它。
         // 原先在回调尾部才 `const t = ...`，形成 TDZ（ReferenceError 被 try/catch 静默吞掉），
         // 表现为"提示已归档成功、任务状态也变了，但档案中心没入库、报告编号丢失"的半失败。
         const t = this.activeTask
@@ -7278,7 +7278,7 @@ export default {
         this.signVerify = null
         this.pushRevision('签字确认并归档，文件哈希锁定（内容指纹 ' + this.signRecord.fingerprint + '）', '签字')
         this.$message.success('已签字确认，文件哈希锁定并归档')
-        // 归档联动报告与档案中心：文件资产统一在报告与档案中心查看/下载（企业报告资产库），
+        // 归档联动报告与方案库：文件资产统一在报告与方案库查看/下载（企业报告资产库），
         // 任务视角回看走编排详情——工作台不维护第二份报告列表
         try {
           const stored = localStorage.getItem('org_carbon_reports_v2')
@@ -7305,7 +7305,7 @@ export default {
             this.$message.error('报告档案后端写入失败：' + (e.message || '请检查后端服务'))
           })
           localStorage.setItem('org_carbon_reports_v2', JSON.stringify(list))
-          // 回写报告编号：任务卡片「报告与档案中心 ↗」跳转时可定位到该条目
+          // 回写报告编号：任务卡片「报告与方案库 ↗」跳转时可定位到该条目
           if (t) this.$set(t, 'reportNo', newNo)
         } catch (e) {
           // 写库失败必须让用户知道：档案中心条目与报告编号缺失会影响后续提报与回执登记
@@ -7405,16 +7405,16 @@ export default {
           ? '核查结果：' + bad.map(r => '「' + r.name + '」' + r.issues.join('、')).join('；') + '。其余任务数据完整。'
           : '核查完成：本期所有任务数据完整，无缺漏。'
       } else if (cmd.text.includes('历史报告') || cmd.text.includes('归档报告')) {
-        // 对话式查询报告与档案中心归档数据：只做问答摘要，列表与下载统一在报告与档案中心（不在此重复 UI）
+        // 对话式查询报告与方案库归档数据：只做问答摘要，列表与下载统一在报告与方案库（不在此重复 UI）
         let list = []
         try { list = JSON.parse(localStorage.getItem('org_carbon_reports_v2')) || [] } catch (e) { list = [] }
         if (!list.length) {
-          reply = '报告与档案中心暂无归档报告。完成报送任务的签字归档后，报告会自动登记至报告与档案中心。'
+          reply = '报告与方案库暂无归档报告。完成报送任务的签字归档后，报告会自动登记至报告与方案库。'
         } else {
           const done = list.filter(r => r.status === '已完成').length
           const pending = list.length - done
           const recent = list.slice(0, 3).map((r, i) => (i + 1) + '）<b>' + (r.name || '—') + '</b>（' + (r.period || '—') + ' · ' + (r.createdAt || '—') + '）').join('<br/>')
-          reply = '报告与档案中心共归档 <b>' + list.length + '</b> 份报告（已完成 ' + done + (pending ? '、待审核 ' + pending : '') + '），最近归档：<br/>' + recent + '<br/><br/>完整列表、查看与下载请前往「报告与档案中心」；已归档任务卡片也有快捷跳转 ↗'
+          reply = '报告与方案库共归档 <b>' + list.length + '</b> 份报告（已完成 ' + done + (pending ? '、待审核 ' + pending : '') + '），最近归档：<br/>' + recent + '<br/><br/>完整列表、查看与下载请前往「报告与方案库」；已归档任务卡片也有快捷跳转 ↗'
         }
       } else {
         reply = '我理解您的问题。可输入「汇总进度」「核查缺漏」「新建报告」，或通过右侧页签查看报送任务与报送排期。'
@@ -8976,7 +8976,7 @@ export default {
       }, 400)
     },
     goBack() { this.$router.go(-1) },
-    sendMessageKey(e) { if (e.shiftKey) return; e.preventDefault(); this.sendMessage() },
+    sendMessageKey(e) { if (e.shiftKey || e.isComposing || e.keyCode === 229) return; e.preventDefault(); this.sendMessage() },
     autoResizeTextarea() {
       const el = this.$refs.inputTextareaRef
       if (el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px' }

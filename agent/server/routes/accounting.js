@@ -75,7 +75,18 @@ module.exports = function createAccountingRouter(db) {
       created_at: b.createdAt || now,
       updated_at: b.updatedAt || now
     }
-    db.prepare('INSERT INTO accounting_task (id,scenario_code,name,product_name,standard,status,current_step,payload,created_at,updated_at) VALUES (@id,@scenario_code,@name,@product_name,@standard,@status,@current_step,@payload,@created_at,@updated_at)').run(row)
+    db.prepare(`INSERT INTO accounting_task
+      (id,scenario_code,name,product_name,standard,status,current_step,payload,created_at,updated_at)
+      VALUES (@id,@scenario_code,@name,@product_name,@standard,@status,@current_step,@payload,@created_at,@updated_at)
+      ON CONFLICT(id) DO UPDATE SET
+        scenario_code=excluded.scenario_code,
+        name=excluded.name,
+        product_name=excluded.product_name,
+        standard=excluded.standard,
+        status=excluded.status,
+        current_step=excluded.current_step,
+        payload=excluded.payload,
+        updated_at=excluded.updated_at`).run(row)
     res.json(ok(toTask(db.prepare('SELECT * FROM accounting_task WHERE id = ?').get(row.id))))
   })
 

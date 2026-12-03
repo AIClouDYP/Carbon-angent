@@ -173,7 +173,37 @@ export default {
     },
     // ===== 任务管理方法 =====
     persistTaskList() {
-      try { localStorage.setItem('pef_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
+      this.syncTasksToBackend()
+    },
+    async saveTaskToBackend(task) {
+      if (!task || !task.id) throw new Error('任务缺少 ID')
+      const payload = { ...task, scenarioCode: 'PEF' }
+      try {
+        await createAccountingTask(payload)
+      } catch (e) {
+        if (!e || e.status !== 409) throw e
+        await updateAccountingTask(task.id, payload)
+      }
+      task.backendSynced = true
+      return task
+    },
+    async syncTasksToBackend() {
+      const list = Array.isArray(this.taskList) ? this.taskList : []
+      for (const task of list) {
+        if (!task || !task.id) continue
+        const payload = { ...task, scenarioCode: 'PEF' }
+        try {
+          if (task.backendSynced) await updateAccountingTask(task.id, payload)
+          else { await createAccountingTask(payload); task.backendSynced = true }
+        } catch (e) {
+          console.error('[pef-task] save failed', task.id, e && e.message)
+        }
+      }
+    },
+    async loadTasksFromBackend() {
+      const res = await listAccountingTasks({ scenarioCode: 'PEF' })
+      if (!Array.isArray(res.data)) throw new Error('产品环境足迹任务列表返回格式错误')
+      this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
     },
     saveStageSnapshot() {
       if (!this.currentTaskId) return
@@ -202,6 +232,7 @@ export default {
         modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
         emissionValueMap: JSON.parse(JSON.stringify(this.emissionValueMap || {})),
         standards: JSON.parse(JSON.stringify(this.standards || [])),
+        stageSkillRuns: JSON.parse(JSON.stringify(this.stageSkillRuns || {})),
         messages: JSON.parse(JSON.stringify(this.messages || []))
       }
       this.persistTaskList()
@@ -227,6 +258,7 @@ export default {
       this.modelStages = snapshot.modelStages ? JSON.parse(JSON.stringify(snapshot.modelStages)) : this.modelStages
       this.emissionValueMap = snapshot.emissionValueMap ? JSON.parse(JSON.stringify(snapshot.emissionValueMap)) : this.emissionValueMap
       this.standards = snapshot.standards ? JSON.parse(JSON.stringify(snapshot.standards)) : this.standards
+      this.stageSkillRuns = snapshot.stageSkillRuns ? JSON.parse(JSON.stringify(snapshot.stageSkillRuns)) : this.stageSkillRuns
       this.messages = snapshot.messages ? JSON.parse(JSON.stringify(snapshot.messages)) : this.messages
     },
     handleTlSend(e) {
@@ -238,7 +270,7 @@ export default {
       this.startNewTask(text)
     },
     handleTlSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleTlSend()
     },
@@ -250,7 +282,8 @@ export default {
       }
     },
     // 从第二层直接跳转进入九阶段（跳过初始化对话）
-    startDirectNineStage() {
+    async startDirectNineStage() {
+      await this.loadTasksFromBackend().catch(e => { console.error('[pef-task] load failed', e && e.message); this.taskList = [] })
       // 检查是否有SOP继承数据
       let inheritData = null
       if (this.$route.query.inheritSop === '1') {
@@ -263,6 +296,13 @@ export default {
         } catch (e) { /* ignore */ }
       }
       const id = 'task-' + Date.now()
+      const queryTaskId = this.$route.query.taskId ? decodeURIComponent(this.$route.query.taskId) : ''
+      const existingTask = queryTaskId ? this.taskList.find(t => t.id === queryTaskId) : null
+      if (existingTask) {
+        this.continueTask(existingTask)
+        this.$nextTick(() => { this.scrollToBottom() })
+        return
+      }
       // 产品名优先级：SOP继承 > query参数 > 默认值
       var queryProductName = this.$route.query.productName ? decodeURIComponent(this.$route.query.productName) : ''
       const task = {
@@ -277,7 +317,11 @@ export default {
       }
       attachDependencySnapshot(task, 'PEF', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
-      this.persistTaskList()
+      try { await this.saveTaskToBackend(task) } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       this.currentTaskId = id
       this.tlDialogStep = 'welcome'
       this.resetSession()
@@ -315,7 +359,7 @@ export default {
         this.scrollToBottom()
       })
     },
-    startNewTask(productName) {
+    async startNewTask(productName) {
       // 直接创建新任务并进入九阶段，产品名称和标准在九阶段内部收集
       const id = 'task-' + Date.now()
       const isWind = productName && (productName.indexOf('风机') > -1 || productName.indexOf('风电机组') > -1)
@@ -330,7 +374,11 @@ export default {
       }
       attachDependencySnapshot(task, 'PEF', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
-      this.persistTaskList()
+      try { await this.saveTaskToBackend(task) } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       this.currentTaskId = id
       this.tlDialogStep = 'welcome'
       // 记录最近产品
@@ -342,7 +390,7 @@ export default {
       this.pageMode = 'task-active'
       this.initChatFlow()
     },
-    createNewTask() {
+    async createNewTask() {
       if (!this.newTaskProductName.trim()) {
         this.$message.warning('请输入产品名称')
         return
@@ -359,7 +407,11 @@ export default {
       }
       attachDependencySnapshot(task, 'PEF', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
-      this.persistTaskList()
+      try { await this.saveTaskToBackend(task) } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       this.currentTaskId = id
       this.newTaskProductName = ''
       this.newTaskStandard = ''
@@ -493,7 +545,7 @@ export default {
       this.saveCurrentConversation()
     },
     handleSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleSend()
     },
@@ -653,7 +705,7 @@ export default {
       this.scrollToBottom()
       this.isTyping = true
 
-      this.resolveChatResponse(text).then(response => {
+      this.resolveChatResponse(text).then(async response => {
         this.isTyping = false
         if (!response) {
           this.saveStageSnapshot()
@@ -673,7 +725,7 @@ export default {
         // 如果有后续消息（下一阶段开始），延迟推送第二条
         if (response.followUpContent) {
           this.isTyping = true
-          setTimeout(() => {
+          setTimeout(async () => {
             this.isTyping = false
             const followUpMsg = {
               id: `MSG-${Date.now()}`,
@@ -684,7 +736,9 @@ export default {
             }
             this.messages.push(followUpMsg)
             if (response.nextStepIndex !== undefined) {
+              const _prevStep = this.currentStepIndex
               this.currentStepIndex = response.nextStepIndex
+              await this.onStepChanged(_prevStep, this.currentStepIndex)
             }
             if (response.validationStep !== undefined) {
               this.validationStep = response.validationStep
@@ -695,7 +749,9 @@ export default {
         } else {
           // 无后续消息，立即处理状态变更
           if (response.nextStepIndex !== undefined) {
+            const _prevStep2 = this.currentStepIndex
             this.currentStepIndex = response.nextStepIndex
+            await this.onStepChanged(_prevStep2, this.currentStepIndex)
           }
           if (response.validationStep !== undefined) {
             this.validationStep = response.validationStep
@@ -1630,31 +1686,8 @@ export default {
       this._onWinResize = () => this.handleChartResize()
       window.addEventListener('resize', this._onWinResize)
     }
-    // 从localStorage加载历史任务列表
-    try {
-      const saved = localStorage.getItem('pef_task_list')
-      if (saved) this.taskList = JSON.parse(saved)
-    } catch (e) { /* ignore */ }
-    // 清理历史遗留的汽车口径任务（统一为风电机组场景）
-    const beforeLen = this.taskList.length
-    this.taskList = this.taskList.filter(t => t.id !== 'task-ice-a160-preset' && !/ICE-A160|燃油汽车/.test(t.productName || ''))
-    if (this.taskList.length !== beforeLen) this.persistTaskList()
-    // 预置陆上风电机组产品环境足迹任务（基于远景《风机碳足迹与低碳发展报告2023》公开数据：
-    // EN-171/6.5 机型度电气候变化 5.56 gCO2e/kWh；五环节 LCA：原材料开采/零部件生产/风场建设安装/运营维护/废弃回收；
-    // 碳排放占比：零部件生产 49.3% > 风场建设 40.1% > 运维最低；年发电小时数 3500~4500h、设计年限 20 年）
-    const windTaskId = 'task-wind-preset'
-    if (!this.taskList.find(t => t.id === windTaskId)) {
-      this.taskList.unshift({
-        id: windTaskId,
-        productName: '6.5MW陆上风电机组产品环境足迹',
-        standard: 'EU PEF 2021/2279',
-        currentStepIndex: 0,
-        createdAt: '2026/9/10 09:00:00',
-        updatedAt: '2026/9/10 09:10:00',
-        status: 'in-progress'
-      })
-      this.persistTaskList()
-    }
+    // 任务唯一数据源为后端；页面入口会重新拉取任务列表
+    this.taskList = []
     // 旧任务标准校正：若任务标准不在当前场景标准列表中，回落到第一条并回到阶段0
     let changed = false
     const firstCode = (this.standards[0] || {}).code

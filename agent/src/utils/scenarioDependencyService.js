@@ -13,56 +13,56 @@ export const SCENARIO_DEPENDENCIES = {
     name: '产品碳足迹',
     publicLibraries: ['政策标准库', '核算公式库', '排放因子库', '单元过程库', '平台模板库', 'Skill管理'],
     privateLibraries: ['组织资源库', '企业产品库', '企业因子库', '佐证材料库', '产品SOP库'],
-    outputs: ['产品SOP库', '报告与档案中心']
+    outputs: ['产品SOP库', '报告与方案库']
   },
   PEF: {
     scenarioCode: 'PEF',
     name: '产品环境足迹',
     publicLibraries: ['政策标准库', '核算公式库', '排放因子库', '单元过程库', '平台模板库', 'Skill管理'],
     privateLibraries: ['组织资源库', '企业产品库', '企业因子库', '佐证材料库', '产品SOP库'],
-    outputs: ['产品SOP库', '报告与档案中心']
+    outputs: ['产品SOP库', '报告与方案库']
   },
   ORG: {
     scenarioCode: 'ORG',
     name: '组织碳核算',
     publicLibraries: ['政策标准库', '核算公式库', '排放因子库', '平台模板库', 'Skill管理'],
     privateLibraries: ['组织资源库', '企业因子库', '佐证材料库', '组织模板库'],
-    outputs: ['组织模板库', '报告与档案中心']
+    outputs: ['组织模板库', '报告与方案库']
   },
   BJ: {
     scenarioCode: 'BJ',
     name: '北京碳市场',
     publicLibraries: ['政策标准库', '核算公式库', '排放因子库', '平台模板库', 'Skill管理'],
     privateLibraries: ['组织资源库', '企业因子库', '佐证材料库', '组织模板库'],
-    outputs: ['报告与档案中心']
+    outputs: ['报告与方案库']
   },
   PARK: {
     scenarioCode: 'PARK',
     name: '园区碳核算',
     publicLibraries: ['政策标准库', '核算公式库', '排放因子库', '单元过程库', '平台模板库', 'Skill管理'],
     privateLibraries: ['组织资源库', '企业因子库', '佐证材料库', '组织模板库'],
-    outputs: ['组织模板库', '报告与档案中心']
+    outputs: ['组织模板库', '报告与方案库']
   },
   ZCF: {
     scenarioCode: 'ZCF',
     name: '零碳工厂',
     publicLibraries: ['政策标准库', '核算公式库', '排放因子库', '平台模板库', 'Skill管理'],
     privateLibraries: ['组织资源库', '企业因子库', '佐证材料库', '组织模板库'],
-    outputs: ['报告与档案中心']
+    outputs: ['报告与方案库']
   },
   GF: {
     scenarioCode: 'GF',
     name: '绿色工厂',
     publicLibraries: ['政策标准库', '核算公式库', '排放因子库', '平台模板库', 'Skill管理'],
     privateLibraries: ['组织资源库', '企业因子库', '佐证材料库', '组织模板库'],
-    outputs: ['报告与档案中心']
+    outputs: ['报告与方案库']
   },
   REPORT: {
     scenarioCode: 'REPORT',
     name: '智慧报告',
     publicLibraries: ['平台模板库', '政策标准库', '核算公式库', '排放因子库', 'Skill管理'],
     privateLibraries: ['组织资源库', '企业产品库', '企业因子库', '佐证材料库'],
-    outputs: ['报告与档案中心']
+    outputs: ['报告与方案库']
   }
 }
 

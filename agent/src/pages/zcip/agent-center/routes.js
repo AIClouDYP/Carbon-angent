@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 首页路由配置
  */
 
@@ -15,7 +15,7 @@ const BeijingCarbonCenter = () => import('../beijing-carbon/agent-center/views/B
 const EnterpriseProductLibrary = () => import('./views/EnterpriseProductLibrary.vue')
 // 产品SOP库
 const ProductSOPLibrary = () => import('./views/ProductSOPLibrary.vue')
-// 报告与档案中心
+// 报告与方案库
 const EnterpriseCarbonReport = () => import('./views/EnterpriseCarbonReport.vue')
 // 政策标准库
 const StandardsLibrary = () => import('./views/StandardsLibrary.vue')
@@ -25,8 +25,6 @@ const StandardsDetail = () => import('./views/StandardsDetail.vue')
 const EmissionFactorLibrary = () => import('./views/EmissionFactorLibrary.vue')
 // 单元过程库
 const ProcessLibrary = () => import('./views/ProcessLibrary.vue')
-// 组织资源库
-const OrganizationResourceLibrary = () => import('./views/OrganizationResourceLibrary.vue')
 // Skill管理
 const SkillManagement = () => import('./views/SkillManagement.vue')
 // 组织模板库（企业模板库）
@@ -125,12 +123,12 @@ export const agentCenterRoutes = [
     meta: { title: '产品SOP库', hideBreadcrumb: true, theme: 'light' }
   },
 
-  // 报告与档案中心
+  // 报告与方案库
   {
     path: '/agent-center/apps/carbon-footprint-report',
     component: EnterpriseCarbonReport,
     name: 'EnterpriseCarbonReport',
-    meta: { title: '报告与档案中心', hideBreadcrumb: true, theme: 'light' }
+    meta: { title: '报告与方案库', hideBreadcrumb: true, theme: 'light' }
   },
 
   // 政策标准库
@@ -163,14 +161,6 @@ export const agentCenterRoutes = [
     component: ProcessLibrary,
     name: 'ProcessLibrary',
     meta: { title: '单元过程库', hideBreadcrumb: true, theme: 'light' }
-  },
-
-  // 组织资源库
-  {
-    path: '/agent-center/apps/organization-resource-library',
-    component: OrganizationResourceLibrary,
-    name: 'OrganizationResourceLibrary',
-    meta: { title: '组织资源库', hideBreadcrumb: true, theme: 'light' }
   },
 
   // Skill管理

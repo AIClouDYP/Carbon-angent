@@ -4,8 +4,11 @@ import ISO_14064_1_2018_PARSED from '@/data/iso14064_1_2018_parsed.json'
 import ZCF_NATIONAL_PARSED from '@/data/zcfNationalParsed.json'
 import PARK_NATIONAL_PARSED from '@/data/parkNationalParsed.json'
 import GF_GBT36132_PARSED from '@/data/gfGbt36132Parsed.json'
+import DB11T_1787_PARSED from '@/data/db11t1787Parsed.json'
+import EU_2021_2279_PARSED from '@/data/eu2021_2279Parsed.json'
 import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
 import { getEditableBoundaryTemplate, toRuntimeBoundaryTemplate } from '@/pages/zcip/agent-center/data/boundaryConfig'
+import { listStandards } from '@/api/standards'
 /**
  * 政策标准库服务（R040201）
  * - 场景枚举与解析模板注册（STORY-004/STORY-012：本期 PCF/ZCF，其余场景注册扩充）
@@ -88,6 +91,34 @@ export function loadStandards() {
 }
 export function saveStandards(list) {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(list)) } catch (e) { /* ignore */ }
+}
+
+/** 从后端标准库刷新本地解析缓存；后端为核算场景主数据源 */
+export async function loadStandardsFromBackend() {
+  const res = await listStandards()
+  if (!Array.isArray(res.data)) throw new Error('标准库接口返回格式错误')
+  saveStandards(res.data)
+  return res.data
+}
+
+/** 按场景从后端读取并转换为智能体配置 */
+export async function loadStandardsForScenarioFromBackend(scenarioKind) {
+  const list = await loadStandardsFromBackend()
+  const allowed = scenarioKind === 'PCF'
+    ? list.filter(s => isProductComputable(s))
+    : list
+  let items = list
+    .filter(s => s && s.parseStatus === 'effective' && (s.scenarios || []).includes(scenarioKind))
+    .filter(s => scenarioKind !== 'PCF' || allowed.indexOf(s) > -1)
+    .map(toStandardConfig)
+  if (scenarioKind === 'ORG') {
+    items = items.filter(s => ORG_ALLOWED_CODES.indexOf(s.code) > -1)
+  }
+  if (scenarioKind === 'PCF') {
+    const car = '乘用车生命周期碳排放核算技术规范'
+    items.sort((a, b) => (a.code === car ? -1 : b.code === car ? 1 : 0))
+  }
+  return items
 }
 
 /** 种子入库（STORY-010 前置：存量 PCF 标准完成参数化入库；v2 扩充智慧报告 REPORT 场景）
@@ -273,9 +304,7 @@ export function loadPcfStandardsForAgent() {
 
 /** PEF 专属标准集（欧盟 PEF 方法论 + LCA 通用标准），与 PCF 标准合并供产品环境足迹工作台使用 */
 // 兜底：仅当标准库异常（无 PEF 条目）时保证流程可用
-const PEF_ONLY_STANDARDS = [
-  { code: 'EU PEF 2021/2279', year: '2021', name: '欧盟产品环境足迹方法论（PEF Guide）', version: 'V1' }
-]
+const PEF_ONLY_STANDARDS = [EU_2021_2279_PARSED]
 
 /** PEF 适用标准白名单：仅保留 LCA 框架 / 多类别足迹 / 环境声明 / 水足迹类标准
  *  过滤掉行业专用（QC/T）、已废止（PAS 2050）、申报规则（CBAM）等与 PEF 核算方法无关的条目 */
@@ -537,7 +566,7 @@ export const ORG_SEEDS = [
 
 export const ZCF_SEEDS = [ZCF_NATIONAL_PARSED]
 
-export const BJ_SEEDS = []
+export const BJ_SEEDS = [DB11T_1787_PARSED]
 
 /** 零碳园区 1 项核算依据（附件4《零碳园区碳排放核算方法（试行）》） */
 export const PARK_SEEDS = [PARK_NATIONAL_PARSED]
@@ -550,7 +579,7 @@ export const REPORT_SEEDS = []
 const D = (dim, points) => ({ key: dim, label: { boundary: '核算边界', model: '核算模型', data: '数据要求', factor: '因子优先级', validation: '校验规则', report: '报告要求' }[dim] || dim, points })
 const P = (key, value, clauseRefs) => ({ key, value, clauseRefs })
 
-const PEF_SEEDS = []
+const PEF_SEEDS = [EU_2021_2279_PARSED]
 
 export const PCF_SEEDS = PARSED_STANDARDS
 

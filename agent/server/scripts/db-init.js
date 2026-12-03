@@ -52,6 +52,8 @@ function main() {
         DELETE FROM conversation;
         DELETE FROM chat_quick_question;
         DELETE FROM chat_reply;
+
+        DELETE FROM enterprise_info;
         DELETE FROM meta;
       `)
       console.log('[db] 已清空旧数据，准备重新灌入。')
@@ -65,6 +67,7 @@ function main() {
     console.log(
       '     聊天:   快捷问题 ' + result.chat.questions + ' 条，回复模板 ' + result.chat.replies + ' 条'
     )
+    console.log('     演示企业: ' + result.enterprises + ' 条')
     console.log('[db] 数据目录: ' + DATA_DIR)
   } finally {
     db.close()

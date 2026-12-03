@@ -236,24 +236,16 @@ export default {
         query: { task: task.id, direct: 'true' }
       })
     },
-    /** 任务列表：后端优先，localStorage 仅作离线缓存 */
+    /** 任务列表：后端是唯一数据源 */
     async loadTasks() {
-      let raw = []
       try {
         const res = await listAccountingTasks({ scenarioCode: 'PARK' })
-        raw = res.data || []
-        localStorage.setItem('park_task_list', JSON.stringify(raw))
+        const raw = Array.isArray(res.data) ? res.data : []
+        const valid = raw.filter(t => t && t.id && t.id !== 'PARK-DEFAULT' && t.mode !== 'default')
+        this.tasks = valid.map(this.mapTask)
       } catch (e) {
-        try { raw = JSON.parse(localStorage.getItem('park_task_list') || '[]') } catch (e2) { raw = [] }
-      }
-      // 清空重置：过滤掉历史遗留的三步模式默认任务
-      const valid = (Array.isArray(raw) ? raw : []).filter(
-        t => t && t.id && t.id !== 'PARK-DEFAULT' && t.mode !== 'default'
-      )
-      this.tasks = valid.map(this.mapTask)
-      // 若过滤后与原始数据不同，回写清理后的列表
-      if (valid.length !== (Array.isArray(raw) ? raw.length : 0)) {
-        try { localStorage.setItem('park_task_list', JSON.stringify(valid)) } catch (e) { /* ignore */ }
+        console.error('[park-task] workbench load failed', e && e.message)
+        this.tasks = []
       }
     },
     /** 任务数据 → 卡片结构 */
@@ -283,26 +275,8 @@ export default {
       }).then(async () => {
         try { await deleteAccountingTask(task.id) } catch (e) { /* ignore */ }
         this.tasks = this.tasks.filter(t => t.id !== task.id)
-        this.saveTasks()
         this.$message.success('已删除任务')
       }).catch(() => {})
-    },
-    /** 卡片结构 → 任务数据（写回统一数据源） */
-    saveTasks() {
-      try {
-        const backMap = { '运行中': 'in-progress', '已完成': 'completed', '异常': 'error' }
-        const raw = this.tasks.map(t => ({
-          id: t.id,
-          productName: t.name,
-          periodText: t.periodText,
-          standard: t.standard,
-          currentStepIndex: t.currentStepIndex || 0,
-          status: backMap[t.status] || t.status,
-          createdAt: t.updateTime,
-          updatedAt: t.updateTime
-        }))
-        localStorage.setItem('park_task_list', JSON.stringify(raw))
-      } catch (e) { /* ignore */ }
     },
     // 新建核算：时间范围已解析 → 带参进入任务界面（阶段1 预填时间范围，标准在任务内确认）
     goCreateTask(period) {

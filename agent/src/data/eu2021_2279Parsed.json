@@ -1,0 +1,309 @@
+{
+  "code": "(EU) 2021/2279",
+  "name": "欧盟产品环境足迹（PEF）方法",
+  "type": "国际标准",
+  "issuer": "欧洲委员会",
+  "year": "2021",
+  "yearNum": 2021,
+  "version": "2021",
+  "scenarios": ["PEF"],
+  "scope": "适用于测量和沟通所有类型产品（包括商品和服务）生命周期环境绩效的 PEF 通用方法；产品存在已认可的产品类别规则（PEFCR）时，应叠加适用该 PEFCR。",
+  "scopeExcluded": "不替代欧盟已规定特定生命周期环境绩效计算方法的强制性法规；不直接替代具体产品的 PEFCR、产品类别基准、EF 合规数据集和 EF 参考包；组织层面的 OEF 方法不属于本产品环境足迹记录范围。",
+  "status": "现行",
+  "parseStatus": "effective",
+  "desc": "欧洲委员会 2021/2279 号建议中的产品环境足迹（PEF）通用方法，规定目标与范围、功能单位、系统边界、生命周期清单、影响评估、归一化与权重、结果解释、报告及核查要求。",
+  "sourceFile": "(EU) 2021_2279.pdf",
+  "sourcePath": "99输出材料/10政策标准库/标准文件/(EU) 2021_2279.pdf",
+  "structured": {
+    "kind": "accounting",
+    "scenarioKind": "PEF",
+    "parseMeta": {
+      "source": "standard-parsing",
+      "skillId": "standard-parsing",
+      "skillName": "标准解析",
+      "fileName": "(EU) 2021_2279.pdf",
+      "sourceFiles": [{"name": "(EU) 2021_2279.pdf", "role": "main"}],
+      "parsedAt": "2026-12-02T00:00:00.000Z",
+      "extraction": "PDF 文本层提取，按 Annex I（PEF Method）核对。"
+    },
+    "params": [
+      {
+        "key": "lifecycleScope",
+        "value": "cradle-to-grave",
+        "clauseRefs": ["Annex I 3.2.2 系统边界", "Annex I 4.2 生命周期阶段"]
+      },
+      {
+        "key": "unitType",
+        "value": "functional",
+        "clauseRefs": ["Annex I 3.2.1 功能单位与参考流"]
+      },
+      {
+        "key": "unitDetail",
+        "value": "功能单位须定性、定量描述产品所提供功能和服务，并回答“是什么、多少、质量如何、持续多久”；参考流为满足功能单位所需产品数量。",
+        "clauseRefs": ["Annex I 3.2.1 功能单位与参考流"]
+      },
+      {
+        "key": "allowedScopes",
+        "value": ["cradle-to-grave"],
+        "clauseRefs": ["Annex I 3.2.2 系统边界", "Annex I 4.2 生命周期阶段"]
+      },
+      {
+        "key": "modelStages",
+        "value": ["原材料获取与预处理", "主产品生产", "产品分销与储存", "使用阶段", "报废与回收"],
+        "clauseRefs": ["Annex I 4.2.1 至 4.2.5"]
+      },
+      {
+        "key": "cutoffThreshold",
+        "value": "3%",
+        "clauseRefs": ["Annex I 4.6.4 截断规则"]
+      },
+      {
+        "key": "dataRequiredFields",
+        "value": ["activityData", "unit", "source", "timeReference"],
+        "clauseRefs": ["Annex I 4.6.1 公司特定数据", "Annex I 4.6.2 次级数据"]
+      },
+      {
+        "key": "dqrDimensions",
+        "value": ["技术代表性", "地理代表性", "时间代表性", "精确度"],
+        "clauseRefs": ["Annex I 4.6.5 数据质量要求"]
+      },
+      {
+        "key": "factorPriority",
+        "value": ["EF 合规数据集", "EF 合规代理数据集", "ILCD Entry-Level 合规数据集（最多占总分10%）"],
+        "clauseRefs": ["Annex I 4.6.3 数据集使用层级"]
+      },
+      {
+        "key": "materialityThreshold",
+        "value": {
+          "mostRelevantImpactCategoriesPercent": 80,
+          "mostRelevantStagesPercent": 80,
+          "mostRelevantProcessesPercent": 80,
+          "mostRelevantElementaryFlowsPercent": 80,
+          "useStageSpecialThresholdPercent": 50,
+          "minimumImpactCategories": 3
+        },
+        "clauseRefs": ["Annex I 6.3.1 至 6.3.6"]
+      },
+      {
+        "key": "reportTemplate",
+        "value": "EU-PEF-REPORT"
+      }
+    ],
+    "mappings": [
+      {
+        "indicator": "产品环境足迹结果",
+        "dataSource": "产品特定物料清单、公司特定制造活动数据、前景与背景生命周期清单",
+        "factorCategory": "EF 特征化因子、归一化因子与权重因子",
+        "formula": "PEF profile = 16 EF impact category results; total life cycle and total life cycle excluding use stage"
+      }
+    ],
+    "dimensions": [
+      {
+        "key": "principle",
+        "name": "适用范围与方法原则",
+        "type": "list",
+        "points": [
+          {"text": "适用于测量和沟通所有类型产品（包括商品和服务）的生命周期环境绩效。", "clauseRefs": ["Recommendation 1.1", "Annex I 1"]},
+          {"text": "存在适用于产品类别的 PEFCR 时，应使用该 PEFCR 补充 PEF 通用方法进行产品核算。", "clauseRefs": ["Recommendation 2(e)", "Annex I 1"]},
+          {"text": "不适用于欧盟强制性法规已规定特定生命周期环境绩效计算方法的实施场景。", "clauseRefs": ["Recommendation 1.3"]},
+          {"text": "PEF 研究应遵循相关性、完整性、一致性、准确性和透明性原则。", "clauseRefs": ["Annex I 2.2"]},
+          {"text": "研究阶段依次为目标定义、范围定义、生命周期清单、生命周期影响评估、结果解释、报告及必要核查。", "clauseRefs": ["Annex I 2.3"]}
+        ]
+      },
+      {
+        "key": "scope",
+        "name": "目标、功能单位与系统边界",
+        "type": "list",
+        "points": [
+          {"text": "目标定义应说明预期应用、开展研究的原因和预期受众。", "clauseRefs": ["Annex I 3.1"]},
+          {"text": "功能单位须定性、定量描述产品功能和服务，并回答是什么、多少、质量如何、持续多久。", "clauseRefs": ["Annex I 3.2.1"]},
+          {"text": "参考流是满足功能单位所需产品数量，其他输入输出均应与功能单位定量关联。", "clauseRefs": ["Annex I 3.2.1"]},
+          {"text": "系统边界应按供应链逻辑覆盖原材料获取与预处理、主产品生产、分销与储存、使用、报废与回收。", "clauseRefs": ["Annex I 3.2.2", "Annex I 4.2"]},
+          {"text": "系统边界图应标明纳入和排除的活动或过程，并标识使用公司特定数据的环节。", "clauseRefs": ["Annex I 3.2.2"]}
+        ]
+      },
+      {
+        "key": "inventory",
+        "name": "生命周期清单与建模",
+        "type": "list",
+        "points": [
+          {"text": "物料清单应针对研究产品，制造过程建模应使用公司特定数据；多产品企业应使用产品特定活动数据。", "clauseRefs": ["Annex I 2.2", "Annex I 4.6.1"]},
+          {"text": "公司特定数据应包含所有已知输入输出，包括能源、水、土地、材料、产品、副产品、排放和废物。", "clauseRefs": ["Annex I 4.6.1"]},
+          {"text": "次级数据应来自符合数据层级和质量要求的次级数据集，并明确记录和报告数据来源。", "clauseRefs": ["Annex I 4.6.2"]},
+          {"text": "优先使用 EF 合规数据集；其次使用 EF 合规代理数据集；再次使用 ILCD-EL 合规数据集，且其最多贡献单一总分 10%。", "clauseRefs": ["Annex I 4.6.3"]},
+          {"text": "不得任意截断；过程和基本流可按累计不超过 3% 的物料、能源流及环境意义排除，并须在报告中说明和论证。", "clauseRefs": ["Annex I 4.6.4"]}
+        ]
+      },
+      {
+        "key": "dataQuality",
+        "name": "数据质量要求",
+        "type": "list",
+        "points": [
+          {"text": "数据质量最低要求为完整性以及方法适当性和一致性。", "clauseRefs": ["Annex I 4.6.5"]},
+          {"text": "对技术代表性、地理代表性、时间代表性和精确度进行五级评分。", "clauseRefs": ["Annex I 4.6.5"]},
+          {"text": "数据集质量评分 DQR = (TeR + GeR + TiR + P) / 4。", "clauseRefs": ["Annex I 4.6.5.1 公式（19）"]},
+          {"text": "DQR 不超过 1.5 为极优，1.5 至 2.0 为很好，2.0 至 3.0 为良好，3.0 至 4.0 为一般，超过 4.0 为较差。", "clauseRefs": ["Annex I 表22"]},
+          {"text": "文档、命名和评审三项质量方面应满足 ILCD 格式、EF 参考基本流命名和合格评审员要求。", "clauseRefs": ["Annex I 表20"]}
+        ]
+      },
+      {
+        "key": "impact",
+        "name": "影响评估、归一化与权重",
+        "type": "list",
+        "points": [
+          {"text": "影响评估包括分类、特征化、归一化和权重四步，PEF 研究须计算全部 EF 影响类别。", "clauseRefs": ["Annex I 3.2.3", "Annex I 5"]},
+          {"text": "影响类别结果须报告特征化、归一化和加权结果，并报告完整生命周期及剔除使用阶段后的完整生命周期结果。", "clauseRefs": ["Annex I 5"]},
+          {"text": "归一化结果不得直接汇总，以避免隐含等权；须与特征化结果一并报告。", "clauseRefs": ["Annex I 5.2.1"]},
+          {"text": "权重是 PEF 研究的强制步骤，加权结果可汇总为以 points 表示的单总分。", "clauseRefs": ["Annex I 5.2.2"]},
+          {"text": "气候变化的三个子指标为化石、生物源、土地利用与土地利用变化；每个子指标贡献超过气候变化总分 5% 时应分别报告。", "clauseRefs": ["Annex I 表2 脚注15"]}
+        ]
+      },
+      {
+        "key": "interpretation",
+        "name": "结果解释与显著项识别",
+        "type": "list",
+        "points": [
+          {"text": "解释阶段应检查完整性、敏感性和一致性，以评估模型稳健性。", "clauseRefs": ["Annex I 6.2"]},
+          {"text": "显著影响类别为对单总分累计贡献至少 80% 的类别，且至少识别 3 个显著类别。", "clauseRefs": ["Annex I 6.3.1"]},
+          {"text": "显著生命周期阶段为对每个显著影响类别累计贡献超过 80% 的阶段；使用阶段贡献超过 50% 时须剔除使用阶段重算后再加上使用阶段。", "clauseRefs": ["Annex I 6.3.2"]},
+          {"text": "显著过程和基本流按每个显著影响类别累计贡献超过或至少 80% 识别，并按绝对贡献处理负值。", "clauseRefs": ["Annex I 6.3.3 至 6.3.6"]},
+          {"text": "结论和建议应与研究目标和范围一致，并披露模型稳健性和适用性限制。", "clauseRefs": ["Annex I 6.4"]}
+        ]
+      },
+      {
+        "key": "report",
+        "name": "PEF 报告要求",
+        "type": "list",
+        "points": [
+          {"text": "PEF 报告至少包括摘要、主报告、聚合 EF 合规数据集和附录；保密报告可选，核查报告作为附录。", "clauseRefs": ["Annex I 7.1"]},
+          {"text": "摘要应可独立阅读，保持透明、一致，并尽可能面向非技术读者。", "clauseRefs": ["Annex I 7.1.1"]},
+          {"text": "主报告至少包括一般信息、研究目标、研究范围、生命周期清单分析、生命周期影响评估结果和 PEF 结果解释。", "clauseRefs": ["Annex I 7.1.3"]},
+          {"text": "每个研究产品应提供聚合 EF 合规数据集；公开数据集时，其基础 PEF 报告也应公开。", "clauseRefs": ["Annex I 7.1.2"]},
+          {"text": "附录应记录数据质量评估计算、敏感性分析、稳健性评估和参考文献等技术支撑内容。", "clauseRefs": ["Annex I 7.1.5"]}
+        ]
+      },
+      {
+        "key": "verification",
+        "name": "验证与核查",
+        "type": "list",
+        "points": [
+          {"text": "PEF 研究或其信息用于任何外部沟通时，必须进行验证和确认。", "clauseRefs": ["Annex I 8.1"]},
+          {"text": "验证覆盖 PEF 研究、PEF 报告和沟通载体技术内容；验证人员应独立且无利益冲突。", "clauseRefs": ["Annex I 8.1", "Annex I 8.3"]},
+          {"text": "验证应检查影响评估方法版本；显著影响类别至少核查 50% 特征化因子，全部归一化和权重因子均须核查。", "clauseRefs": ["Annex I 8.4.1"]},
+          {"text": "验证声明必须作为 PEF 报告附录，包含研究、报告版本、委托方、验证方、独立性、目标、结论、限制、日期和方法版本。", "clauseRefs": ["Annex I 8.5.2"]},
+          {"text": "验证与确认报告及验证声明最长有效期不得超过签发之日起 3 年。", "clauseRefs": ["Annex I 8.5.3"]}
+        ]
+      },
+      {
+        "key": "impact-categories",
+        "name": "EF 影响类别与指标",
+        "type": "table",
+        "columnsText": "影响类别,指标,单位,特征化模型",
+        "rows": [
+          ["气候变化（合计）", "全球变暖潜势 GWP100", "kg CO₂ eq", "Bern model，IPCC 2013"],
+          ["臭氧消耗", "臭氧消耗潜势 ODP", "kg CFC-11 eq", "EDIP，WMO 2014"],
+          ["人体毒性—致癌", "人体比较毒性单位 CTUh", "CTUh", "USEtox 2.1"],
+          ["人体毒性—非致癌", "人体比较毒性单位 CTUh", "CTUh", "USEtox 2.1"],
+          ["颗粒物", "人体健康影响", "Disease incidence", "PM model，Fantke 2016"],
+          ["电离辐射—人体健康", "相对 U235 的人体暴露效率", "kBq U235 eq", "Dreicer 1995"],
+          ["光化学臭氧生成—人体健康", "对流层臭氧浓度增加", "kg NMVOC eq", "LOTOS-EUROS"],
+          ["酸化", "累积超标", "mol H⁺ eq", "Accumulated exceedance"],
+          ["富营养化—陆地", "累积超标", "mol N eq", "Accumulated exceedance"],
+          ["富营养化—淡水", "到达淡水终点的营养物比例 P", "kg P eq", "EUTREND"],
+          ["富营养化—海洋", "到达海洋终点的营养物比例 N", "kg N eq", "EUTREND"],
+          ["淡水生态毒性", "生态系统比较毒性单位 CTUe", "CTUe", "USEtox 2.1"],
+          ["土地利用", "土壤质量指数", "pt（无量纲）", "LANCA 2.5"],
+          ["水资源使用", "用户剥夺潜势", "m³ water eq of deprived water", "AWARE"],
+          ["矿产资源与金属", "非生物资源耗竭 ADP ultimate reserves", "kg Sb eq", "CML 2002 v4.8"],
+          ["化石资源使用", "化石资源耗竭", "MJ", "EF reference package"]
+        ]
+      },
+      {
+        "key": "climate-subcategories",
+        "name": "气候变化子指标",
+        "type": "table",
+        "columnsText": "子指标,报告要求",
+        "rows": [
+          ["气候变化—化石", "作为气候变化合计的组成，贡献超过 5% 时单独报告"],
+          ["气候变化—生物源", "作为气候变化合计的组成，贡献超过 5% 时单独报告"],
+          ["气候变化—土地利用与土地利用变化", "作为气候变化合计的组成，贡献超过 5% 时单独报告"]
+        ]
+      }
+    ],
+    "formulas": [
+      {"code": "PEF-01", "name": "数据集质量评分", "expression": "DQR = (TeR + GeR + TiR + P) / 4", "resultIndicator": "数据质量评分", "resultUnit": "无量纲", "paramRefs": ["TeR", "GeR", "TiR", "P"], "paramRefsText": "TeR, GeR, TiR, P", "clauseRef": "Annex I 4.6.5.1 公式（19）", "verified": true},
+      {"code": "PEF-02", "name": "影响类别特征化结果", "expression": "IC_j = Σ_i (LCI_i × CF_i,j)", "resultIndicator": "第 j 类环境影响", "resultUnit": "按影响类别", "paramRefs": ["LCI_i", "CF_i,j"], "paramRefsText": "LCI_i, CF_i,j", "clauseRef": "Annex I 5.1.2", "verified": true},
+      {"code": "PEF-03", "name": "影响类别归一化结果", "expression": "NR_j = IC_j / NF_j", "resultIndicator": "归一化环境影响", "resultUnit": "无量纲", "paramRefs": ["IC_j", "NF_j"], "paramRefsText": "IC_j, NF_j", "clauseRef": "Annex I 5.2.1", "verified": true},
+      {"code": "PEF-04", "name": "影响类别加权结果", "expression": "WR_j = NR_j × WF_j", "resultIndicator": "加权环境影响", "resultUnit": "points", "paramRefs": ["NR_j", "WF_j"], "paramRefsText": "NR_j, WF_j", "clauseRef": "Annex I 5.2.2", "verified": true},
+      {"code": "PEF-05", "name": "单总分", "expression": "Single overall score = Σ_j WR_j", "resultIndicator": "PEF 单总分", "resultUnit": "points", "paramRefs": ["WR_j"], "paramRefsText": "WR_j", "clauseRef": "Annex I 5.2.2", "verified": true}
+    ],
+    "parameters": [
+      {"key": "FU", "name": "功能单位", "definition": "产品和系统功能及持续时间的定量化参考单位。", "unit": "按产品确定", "source": "研究范围定义或适用 PEFCR", "value": "", "clauseRef": "Annex I 3.2.1", "verified": true},
+      {"key": "RF", "name": "参考流", "definition": "满足功能单位所需的产品数量。", "unit": "按产品确定", "source": "研究范围定义或适用 PEFCR", "value": "", "clauseRef": "Annex I 3.2.1", "verified": true},
+      {"key": "LCI_i", "name": "生命周期清单流量", "definition": "已分类并量化到产品系统的第 i 个基本流或资源流。", "unit": "按流量确定", "source": "公司特定数据和 EF 合规背景数据集", "value": "", "clauseRef": "Annex I 4", "verified": true},
+      {"key": "CF_i,j", "name": "特征化因子", "definition": "将第 i 个清单流量转换为第 j 类影响指标的因子。", "unit": "按影响类别确定", "source": "EF reference package", "value": "", "clauseRef": "Annex I 5.1.2", "verified": true},
+      {"key": "NF_j", "name": "归一化因子", "definition": "按全球人均参考值表达影响类别贡献的归一化因子。", "unit": "按影响类别确定", "source": "EF 官方归一化因子集", "value": "", "clauseRef": "Annex I 5.2.1", "verified": true},
+      {"key": "WF_j", "name": "权重因子", "definition": "反映第 j 类影响相对重要性的官方权重因子，以百分比给出并除以 100 后使用。", "unit": "%", "source": "EF 官方权重因子集", "value": "", "clauseRef": "Annex I 5.2.2", "verified": true}
+    ],
+    "calcRules": [
+      {"type": "边界规则", "content": "系统边界覆盖全生命周期供应链阶段；如存在适用 PEFCR，应按其进一步规定执行。", "target": "系统边界", "clauseRef": "Annex I 3.2.2", "verified": true},
+      {"type": "数据规则", "content": "物料清单和制造活动数据须产品特定，优先使用 EF 合规数据集。", "target": "生命周期清单", "clauseRef": "Annex I 2.2、4.6", "verified": true},
+      {"type": "影响评估规则", "content": "须计算全部 EF 影响类别并报告特征化、归一化、加权结果和单总分。", "target": "影响评估", "clauseRef": "Annex I 3.2.3、5", "verified": true},
+      {"type": "核查规则", "content": "对外沟通前必须核查，验证声明最长有效期 3 年。", "target": "核查", "clauseRef": "Annex I 8", "verified": true}
+    ],
+    "reportTemplate": {
+      "file": {"name": "(EU) 2021_2279.pdf（Annex I 第7章）", "pages": "约8"},
+      "sections": [
+        {"name": "一、摘要", "type": "form", "verified": true, "fields": [
+          {"name": "研究摘要", "type": "text", "unit": "", "required": true},
+          {"name": "主要结论与建议", "type": "text", "unit": "", "required": true}
+        ]},
+        {"name": "二、一般信息与研究目标", "type": "form", "verified": true, "fields": [
+          {"name": "委托方及研究执行方", "type": "text", "unit": "", "required": true},
+          {"name": "预期应用与受众", "type": "text", "unit": "", "required": true},
+          {"name": "开展研究原因", "type": "text", "unit": "", "required": true}
+        ]},
+        {"name": "三、研究范围", "type": "form", "verified": true, "fields": [
+          {"name": "产品说明", "type": "text", "unit": "", "required": true},
+          {"name": "功能单位与参考流", "type": "text", "unit": "", "required": true},
+          {"name": "系统边界图及说明", "type": "text", "unit": "", "required": true},
+          {"name": "生命周期阶段", "type": "text", "unit": "", "required": true},
+          {"name": "PEFCR 版本及适用性", "type": "text", "unit": "", "required": false},
+          {"name": "假设、限制与排除项", "type": "text", "unit": "", "required": true}
+        ]},
+        {"name": "四、生命周期清单分析", "type": "table", "verified": true, "fields": [
+          {"name": "产品物料清单", "type": "text", "unit": "", "required": true},
+          {"name": "前景与背景数据来源", "type": "text", "unit": "", "required": true},
+          {"name": "活动数据及单位", "type": "text", "unit": "", "required": true},
+          {"name": "数据质量 DQR", "type": "number", "unit": "无量纲", "required": true},
+          {"name": "数据缺口与代理数据", "type": "text", "unit": "", "required": true}
+        ]},
+        {"name": "五、生命周期影响评估结果", "type": "table", "verified": true, "fields": [
+          {"name": "16 类影响特征化结果", "type": "number", "unit": "按类别", "required": true},
+          {"name": "归一化结果", "type": "number", "unit": "无量纲", "required": true},
+          {"name": "加权结果", "type": "number", "unit": "points", "required": true},
+          {"name": "单总分", "type": "number", "unit": "points", "required": true},
+          {"name": "气候变化三个子指标", "type": "number", "unit": "kg CO₂ eq", "required": false},
+          {"name": "完整生命周期与剔除使用阶段结果", "type": "text", "unit": "", "required": true}
+        ]},
+        {"name": "六、结果解释", "type": "form", "verified": true, "fields": [
+          {"name": "完整性、敏感性和一致性检查", "type": "text", "unit": "", "required": true},
+          {"name": "显著影响类别、阶段、过程与基本流", "type": "text", "unit": "", "required": true},
+          {"name": "结论与建议", "type": "text", "unit": "", "required": true},
+          {"name": "限制与适用性", "type": "text", "unit": "", "required": true}
+        ]},
+        {"name": "七、聚合 EF 合规数据集与附录", "type": "form", "verified": true, "fields": [
+          {"name": "聚合 EF 合规数据集", "type": "text", "unit": "", "required": true},
+          {"name": "数据质量详细计算", "type": "text", "unit": "", "required": true},
+          {"name": "敏感性分析与稳健性评估", "type": "text", "unit": "", "required": true},
+          {"name": "参考文献", "type": "text", "unit": "", "required": true}
+        ]},
+        {"name": "八、验证与确认", "type": "form", "verified": true, "fields": [
+          {"name": "验证声明", "type": "text", "unit": "", "required": false},
+          {"name": "验证与确认报告", "type": "text", "unit": "", "required": false},
+          {"name": "声明有效期", "type": "text", "unit": "", "required": false}
+        ]}
+      ]
+    }
+  }
+}

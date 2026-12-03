@@ -1,10 +1,9 @@
 <template>
-  <div class="declaration-material-library-page">
+  <div class="resource-library-page declaration-material-library-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-folder-opened"></i> 佐证材料库</h2>
-        <p class="page-desc">企业佐证材料的统一存证与引用中心：企业资质、审计报告、CMA/CNAS 检测证书、凭证等——申报场景按材料清单取件，核算与报送场景的引用关系全程留痕可查（一份材料可被多个条件引用）</p>
       </div>
     </div>
 
@@ -19,7 +18,6 @@
         <el-option label="待更新" value="待更新"></el-option>
         <el-option label="已过期" value="已过期"></el-option>
       </el-select>
-      <el-button size="small" type="primary" icon="el-icon-plus" style="margin-left: 8px;" @click="openAdd">上传材料</el-button>
     </div>
 
     <!-- 材料列表 -->
@@ -27,8 +25,11 @@
       <div class="table-title-bar">
         <span class="table-title-text">材料清单</span>
         <span class="table-title-count">共 {{ filteredMaterials.length }} 份</span>
+        <div class="table-title-actions">
+          <el-button size="small" type="primary" icon="el-icon-plus" style="margin-left: auto;" @click="openAdd">上传材料</el-button>
+        </div>
       </div>
-      <el-table :data="filteredMaterials" border stripe size="small" style="width: 100%;">
+      <el-table :data="pagedMaterials" border stripe size="small" style="width: 100%;">
         <el-table-column type="index" label="序号" width="60" align="center"></el-table-column>
         <el-table-column label="材料编号" prop="code" width="140" align="center">
           <template slot-scope="{ row }"><span class="code-font">{{ row.code }}</span></template>
@@ -57,6 +58,9 @@
           </template>
         </el-table-column>
       </el-table>
+      <div class="pagination-bar">
+        <el-pagination background layout="total, sizes, prev, pager, next, jumper" :total="filteredMaterials.length" :page-sizes="[10, 20, 50]" :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange" @current-change="handlePageChange"></el-pagination>
+      </div>
     </div>
 
     <!-- 预览抽屉 -->
@@ -123,6 +127,8 @@ export default {
   name: 'DeclarationMaterialLibrary',
   data() {
     return {
+      currentPage: 1,
+      pageSize: 10,
       searchText: '',
       filterType: '',
       filterStatus: '',
@@ -135,6 +141,10 @@ export default {
     }
   },
   computed: {
+    pagedMaterials() {
+      const start = (this.currentPage - 1) * this.pageSize
+      return this.filteredMaterials.slice(start, start + this.pageSize)
+    },
     currentReferencesText() {
       const list = normalizeAssetReferences(this.current && this.current.references)
       return list.map(referenceLabel).filter(Boolean).join('；') || '—'
@@ -151,6 +161,8 @@ export default {
     await this.loadMaterials()
   },
   methods: {
+    handleSizeChange(val) { this.pageSize = val; this.currentPage = 1 },
+    handlePageChange(val) { this.currentPage = val },
     async loadMaterials() {
       try {
         const res = await listEvidenceMaterials()
@@ -231,13 +243,49 @@ export default {
 </script>
 
 <style scoped>
-.declaration-material-library-page { padding: 20px 24px; height: 100%; overflow-y: auto; box-sizing: border-box; background: #f5f7fa; }
-.page-header { margin-bottom: 16px; }
+.declaration-material-library-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: transparent;
+}
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
+  flex-shrink: 0;
+}
 .page-title { font-size: 20px; color: #1e293b; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
 .page-desc { font-size: 13px; color: #64748b; margin: 0; }
-.toolbar { display: flex; align-items: center; margin-bottom: 14px; }
-.table-wrapper { background: #fff; border-radius: 8px; padding: 14px 16px 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
-.table-title-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.table-wrapper {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.table-title-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0; }
 .table-title-text { font-size: 14px; font-weight: 700; color: #1e293b; }
 .table-title-count { font-size: 13px; color: #909399; }
 .code-font { font-family: 'Exo 2', monospace; font-size: 13px; color: #475569; }

@@ -1,30 +1,30 @@
 <template>
-  <div class="skill-management-page">
+  <div class="resource-library-page skill-management-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-magic-stick"></i> Skill 管理</h2>
-        <p class="page-desc">维护各智能体的 Prompt 模板</p>
       </div>
     </div>
 
 
 
+    <div class="toolbar">
+      <el-input v-model="searchText" placeholder="搜索名称 / 描述 / Prompt" size="small" clearable prefix-icon="el-icon-search" style="width: 280px;"></el-input>
+      <el-select v-model="filterKnowledge" placeholder="知识库" size="small" clearable style="width: 150px;">
+        <el-option v-for="item in knowledgeOptions" :key="item" :label="item" :value="item"></el-option>
+      </el-select>
+      <el-select v-model="filterTemplateStatus" placeholder="模板状态" size="small" clearable style="width: 140px;">
+        <el-option label="默认模板" value="default"></el-option>
+        <el-option label="已修改" value="modified"></el-option>
+      </el-select>
+      <el-button size="small" @click="resetFilters">重置</el-button>
+    </div>
     <!-- Skill 列表 -->
     <div class="table-wrapper">
       <div class="table-title-bar">
         <span class="table-title-text">Skill 列表</span>
-        <div class="filter-bar">
-          <el-select v-model="filterKnowledge" placeholder="知识库" size="small" clearable class="filter-select">
-            <el-option v-for="item in knowledgeOptions" :key="item" :label="item" :value="item"></el-option>
-          </el-select>
-          <el-select v-model="filterTemplateStatus" placeholder="模板状态" size="small" clearable class="filter-status">
-            <el-option label="默认模板" value="default"></el-option>
-            <el-option label="已修改" value="modified"></el-option>
-          </el-select>
-          <el-input v-model="searchText" placeholder="搜索名称 / 描述 / Prompt" size="small" clearable prefix-icon="el-icon-search" class="filter-input"></el-input>
-          <el-button size="small" @click="resetFilters">重置</el-button>
-        </div>
+        <span class="table-title-count">共 {{ filteredSkills.length }} 项</span>
       </div>
       <div class="table-scroll">
     <el-table :data="pagedSkills" border stripe size="small" style="width: 100%;" :header-cell-style="headerCellStyle">
@@ -56,7 +56,7 @@
       </el-table-column>
     </el-table>
       </div>
-      <div class="pagination-bar" v-if="filteredSkills.length > 0">
+      <div class="pagination-bar">
         <el-pagination background layout="total, sizes, prev, pager, next, jumper" :total="filteredSkills.length" :page-sizes="[10, 20, 50]" :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange" @current-change="handlePageChange"></el-pagination>
       </div>
     </div>
@@ -156,7 +156,7 @@
           </div>
         </div>
              <div v-if="isScenarioPrompt" class="detail-section boundary-scenario-section">
-          <div class="section-title"><span>{{ isModelSkill ? '阶段3模型能力规则' : '场景边界模板' }}</span><small>按业务场景维护，运行工作台只读取当前场景</small></div>
+          <div class="section-title"><span>{{ isModelSkill ? '阶段3模型能力规则' : (hasScenarioSkillOverrides ? '场景 Skill 规则' : '场景边界模板') }}</span><small>按业务场景维护，运行工作台只读取当前场景</small></div>
           <div class="boundary-scenario-tabs">
             <button v-for="sc in activeScenarioList" :key="sc.key" type="button" class="boundary-scenario-tab" :class="{ active: boundaryActiveScenario === sc.key }" @click="openBoundaryScenario(sc.key)">
               <span>{{ sc.label }}</span><small>{{ sc.key }}</small>
@@ -167,7 +167,7 @@
             <div class="boundary-editor-head">
               <div>
                 <strong>{{ boundaryTemplate.scenarioLabel }}</strong>
-                <span>此页签内容会作为该场景的 {{ isModelSkill ? '模型能力' : '边界配置' }} Prompt</span>
+                <span>此页签内容会作为该场景的 {{ isModelSkill ? '模型能力' : (hasScenarioSkillOverrides ? 'Skill' : '边界配置') }} Prompt</span>
               </div>
               <el-tag size="mini" :type="boundaryTemplate.modified ? 'warning' : 'info'" effect="plain">{{ boundaryTemplate.modified ? '已修改' : '默认模板' }}</el-tag>
             </div>
@@ -176,11 +176,11 @@
               type="textarea"
               :rows="22"
               class="boundary-prompt-textarea"
-              :placeholder="'请输入当前场景的' + (isModelSkill ? '模型能力' : '边界配置') + ' Prompt'"
+              :placeholder="'请输入当前场景的' + (isModelSkill ? '模型能力' : (hasScenarioSkillOverrides ? 'Skill' : '边界配置')) + ' Prompt'"
               @input="onBoundaryPromptInput"
             ></el-input>
             <div class="boundary-editor-hint">
-              <template v-if="isModelSkill">可直接修改材料识别、层级、过程来源、建模规则与输出契约。{{standardCode}} 等变量由运行时填充。</template><template v-else>可直接修改场景说明、边界要求、JSON 默认值和固化规则。{{standardCode}} 由运行时填充。</template>
+              <template v-if="isModelSkill">可直接修改材料识别、层级、过程来源、建模规则与输出契约。{{standardCode}} 等变量由运行时填充。</template><template v-else-if="hasScenarioSkillOverrides">可直接修改该场景的阶段目标、执行要求、职责边界和输出契约。{{standardCode}} 等变量由运行时填充。</template><template v-else>可直接修改场景说明、边界要求、JSON 默认值和固化规则。{{standardCode}} 由运行时填充。</template>
             </div>
             <div class="boundary-editor-actions">
               <el-button size="small" @click="resetBoundaryScenario">恢复本场景默认</el-button>
@@ -203,6 +203,7 @@
 import { DEFAULT_SKILLS } from '../data/skillPrompts'
 import { BOUNDARY_SCENARIOS, getEditableBoundaryTemplate, getDefaultBoundaryTemplate, saveBoundaryOverride, resetBoundaryOverride, loadBoundaryOverrides } from '../data/boundaryConfig'
 import { MODEL_SKILL_SCENARIOS, getEditableModelSkillTemplate, getDefaultModelSkillTemplate, saveModelSkillOverride, resetModelSkillOverride, loadModelSkillOverrides } from '../data/modelSkillConfig'
+import { getDefaultScenarioSkillConfig, getEditableScenarioSkillConfig, saveScenarioSkillOverride, resetScenarioSkillOverride, loadScenarioSkillOverrides } from '../data/skillScenarioPrompts'
 
 export default {
   name: 'SkillManagement',
@@ -250,10 +251,17 @@ export default {
       return Boolean(this.detailSkill && (this.detailSkill.id === 'model-material-parsing' || this.detailSkill.id === 'model-construction'))
     },
     activeScenarioList() {
+      if (this.hasScenarioSkillOverrides) return this.modelScenarios.filter(s => s.key !== 'PCF')
       return this.isModelSkill ? this.modelScenarios : this.boundaryScenarios
     },
+    hasScenarioSkillOverrides() {
+      if (!this.detailSkill) return false
+      return ['data-collection', 'factor-matching', 'data-validation', 'calculation-orchestration', 'analysis-orchestration', 'report-generation'].indexOf(this.detailSkill.id) > -1
+    },
     isScenarioPrompt() {
-      return Boolean(this.detailSkill && this.detailSkill.promptScope === 'scenario')
+      if (!this.detailSkill) return false
+      if (this.hasScenarioSkillOverrides) return true
+      return this.detailSkill.promptScope === 'scenario'
     },
     detailVariables() {
       return this.detailSkill ? this.extractVariables(this.detailSkill.promptTemplate) : []
@@ -276,12 +284,20 @@ export default {
       this.detailSkill = row
       this.showDetailDrawer = true
       if (this.isScenarioPrompt) {
-        this.boundaryActiveScenario = 'PCF'
-        this.openBoundaryScenario('PCF')
+        const firstKey = this.hasScenarioSkillOverrides ? 'PEF' : 'PCF'
+        this.boundaryActiveScenario = firstKey
+        this.openBoundaryScenario(firstKey)
       }
     },
     openBoundaryScenario(key) {
       this.boundaryActiveScenario = key
+      if (this.hasScenarioSkillOverrides) {
+        this.scenarioOverrideKeys = Object.keys(loadScenarioSkillOverrides()[this.detailSkill.id] || {})
+        const cfg = getEditableScenarioSkillConfig(this.detailSkill.id, key)
+        this.boundaryTemplate = cfg ? { ...cfg, scenarioLabel: (this.modelScenarios.find(s => s.key === key) || {}).label || key } : null
+        this.boundaryJsonPreview = ''
+        return
+      }
       if (this.isModelSkill) {
         this.scenarioOverrideKeys = Object.keys(loadModelSkillOverrides()[this.detailSkill.id] || {})
         this.boundaryTemplate = getEditableModelSkillTemplate(this.detailSkill.id, key)
@@ -307,6 +323,15 @@ export default {
     },
     saveBoundaryScenario() {
       if (!this.boundaryTemplate) return
+      if (this.hasScenarioSkillOverrides) {
+        const ok = saveScenarioSkillOverride(this.detailSkill.id, this.boundaryActiveScenario, this.boundaryTemplate)
+        if (!ok) { this.$message.error('保存失败，请检查浏览器存储权限'); return }
+        const cfg = getEditableScenarioSkillConfig(this.detailSkill.id, this.boundaryActiveScenario)
+        this.boundaryTemplate = { ...cfg, scenarioLabel: (this.modelScenarios.find(s => s.key === this.boundaryActiveScenario) || {}).label || this.boundaryActiveScenario }
+        this.scenarioOverrideKeys = Object.keys(loadScenarioSkillOverrides()[this.detailSkill.id] || {})
+        this.$message.success('已保存「' + this.boundaryTemplate.scenarioLabel + '」场景 Skill')
+        return
+      }
       if (this.isModelSkill) {
         const okModel = saveModelSkillOverride(this.detailSkill.id, this.boundaryActiveScenario, this.boundaryTemplate)
         if (!okModel) { this.$message.error('保存失败，请检查浏览器存储权限'); return }
@@ -331,6 +356,14 @@ export default {
     resetBoundaryScenario() {
       this.$confirm('确定恢复当前场景的默认模板吗？', '恢复默认', { type: 'warning' })
         .then(() => {
+          if (this.hasScenarioSkillOverrides) {
+            resetScenarioSkillOverride(this.detailSkill.id, this.boundaryActiveScenario)
+            const cfg = getDefaultScenarioSkillConfig(this.detailSkill.id, this.boundaryActiveScenario)
+            this.boundaryTemplate = cfg ? { ...cfg, scenarioLabel: (this.modelScenarios.find(s => s.key === this.boundaryActiveScenario) || {}).label || this.boundaryActiveScenario } : null
+            this.scenarioOverrideKeys = Object.keys(loadScenarioSkillOverrides()[this.detailSkill.id] || {})
+            this.$message.success('已恢复默认')
+            return
+          }
           if (this.isModelSkill) {
             resetModelSkillOverride(this.detailSkill.id, this.boundaryActiveScenario)
             this.boundaryTemplate = getDefaultModelSkillTemplate(this.detailSkill.id, this.boundaryActiveScenario)
@@ -475,7 +508,17 @@ export default {
   flex-direction: column;
   overflow: hidden;
 }
-.page-header { margin-bottom: 20px; display: flex; align-items: flex-start; justify-content: space-between; flex-shrink: 0; }
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
+  flex-shrink: 0;
+}
 .page-title { font-size: 20px; color: #303133; margin: 0 0 6px 0; }
 .page-title i { color: #0067FE; }
 .page-desc { font-size: 13px; color: #909399; margin: 0; }
@@ -519,13 +562,14 @@ export default {
 /* 表格区 */
 .table-wrapper {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  box-shadow: var(--shadow-card);
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .table-title-bar {
   display: flex;
@@ -540,18 +584,7 @@ export default {
   font-weight: 600;
   color: var(--text-primary, #0f172a);
 }
-.filter-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.filter-select,
-.filter-status {
-  width: 126px;
-}
-.filter-input {
-  width: 220px;
-}
+
 .skill-detail {
   padding: 0 20px 24px;
 }

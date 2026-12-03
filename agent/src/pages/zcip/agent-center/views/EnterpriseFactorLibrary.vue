@@ -1,10 +1,9 @@
 <template>
-  <div class="enterprise-factor-library-page">
+  <div class="resource-library-page enterprise-factor-library-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-odometer"></i> 企业因子库</h2>
-        <p class="page-desc">企业私因数治理库（与运维管理的「排放因子库」公因数严格分库）：管理化验实测、绿电协议、企业 / 供应商专属因子，凭证有效期内以最高优先级参与因子匹配命中，检测报告挂「佐证材料库」留痕可查</p>
       </div>
     </div>
 
@@ -19,8 +18,6 @@
         <el-option label="待更新" value="待更新"></el-option>
         <el-option label="已过期" value="已过期"></el-option>
       </el-select>
-      <el-button size="small" icon="el-icon-plus" style="margin-left: auto;" @click="openAdd">录入实测因子</el-button>
-      <el-button size="small" type="primary" icon="el-icon-upload2" style="margin-left: 8px;" @click="importVisible = true">上传材料解析</el-button>
     </div>
 
     <!-- 因子列表 -->
@@ -28,8 +25,12 @@
       <div class="table-title-bar">
         <span class="table-title-text">实测因子清单</span>
         <span class="table-title-count">共 {{ filteredFactors.length }} 条（有效 {{ countByStatus('有效') }} · 待更新 {{ countByStatus('待更新') }} · 已过期 {{ countByStatus('已过期') }}）</span>
+        <div class="table-title-actions">
+          <el-button size="small" icon="el-icon-plus" style="margin-left: auto;" @click="openAdd">录入实测因子</el-button>
+          <el-button size="small" type="primary" icon="el-icon-upload2" style="margin-left: 8px;" @click="importVisible = true">上传材料解析</el-button>
+        </div>
       </div>
-      <el-table :data="filteredFactors" border stripe size="small" style="width: 100%;">
+      <el-table :data="pagedFactors" border stripe size="small" style="width: 100%;">
         <el-table-column type="index" label="序号" width="60" align="center"></el-table-column>
         <el-table-column label="因子编号" prop="code" width="110" align="center">
           <template slot-scope="{ row }"><span class="code-font">{{ row.code }}</span></template>
@@ -67,6 +68,9 @@
           </template>
         </el-table-column>
       </el-table>
+      <div class="pagination-bar">
+        <el-pagination background layout="total, sizes, prev, pager, next, jumper" :total="filteredFactors.length" :page-sizes="[10, 20, 50]" :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange" @current-change="handlePageChange"></el-pagination>
+      </div>
     </div>
 
     <!-- 详情抽屉 -->
@@ -150,6 +154,8 @@ export default {
   components: { EnterpriseFactorImportDialog },
   data() {
     return {
+      currentPage: 1,
+      pageSize: 10,
       searchText: '',
       filterScope: '',
       filterStatus: '',
@@ -163,6 +169,10 @@ export default {
     }
   },
   computed: {
+    pagedFactors() {
+      const start = (this.currentPage - 1) * this.pageSize
+      return this.filteredFactors.slice(start, start + this.pageSize)
+    },
     filteredFactors() {
       return this.factors.filter(f =>
         (!this.searchText || f.name.includes(this.searchText) || f.code.includes(this.searchText)) &&
@@ -175,6 +185,8 @@ export default {
     await this.reloadFactors()
   },
   methods: {
+    handleSizeChange(val) { this.pageSize = val; this.currentPage = 1 },
+    handlePageChange(val) { this.currentPage = val },
     async reloadFactors() {
       try {
         const res = await listEnterpriseFactors()
@@ -326,15 +338,51 @@ export default {
 </script>
 
 <style scoped>
-.enterprise-factor-library-page { padding: 20px 24px; height: 100%; overflow-y: auto; box-sizing: border-box; background: #f5f7fa; }
-.page-header { margin-bottom: 12px; }
+.enterprise-factor-library-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: transparent;
+}
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
+  flex-shrink: 0;
+}
 .page-title { font-size: 20px; color: #1e293b; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
 .page-desc { font-size: 13px; color: #64748b; margin: 0; }
 .chain-note { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #0067FE; background: #f0f7ff; border: 1px solid #cfe3ff; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; }
 .chain-note b { color: #0052CC; }
-.toolbar { display: flex; align-items: center; margin-bottom: 14px; }
-.table-wrapper { background: #fff; border-radius: 8px; padding: 14px 16px 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
-.table-title-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.table-wrapper {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.table-title-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0; }
 .table-title-text { font-size: 14px; font-weight: 700; color: #1e293b; }
 .table-title-count { font-size: 13px; color: #909399; }
 .code-font { font-family: 'Exo 2', monospace; font-size: 13px; color: #475569; }

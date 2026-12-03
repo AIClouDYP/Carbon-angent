@@ -1,24 +1,19 @@
 <template>
-  <div class="platform-template-page">
+  <div class="resource-library-page platform-template-page">
     <!-- 页头 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title"><i class="el-icon-files"></i> 平台模板库</h2>
-        <p class="page-desc">平台预置的通用核算模板，供全平台企业复用</p>
       </div>
     </div>
 
-    <!-- 模板类型分页签（一级导航：按资产性质分类，徽标显示各类数量） -->
-    <div class="type-tabs">
-      <div v-for="t in typeTabs" :key="t.key" :class="['type-tab', { active: activeType === t.key }]" @click="switchType(t.key)">
-        <span class="type-tab-name">{{ t.label }}</span>
-        <span class="type-tab-count">{{ t.count }}</span>
-      </div>
-    </div>
-
-    <!-- 搜索与筛选（类型已由分页签承担，此处只留场景 / 状态） -->
+    <!-- 统一筛选区：搜索、类型、业务场景、状态 -->
     <div class="toolbar">
       <el-input placeholder="搜索模板名称（跨全部类型）..." prefix-icon="el-icon-search" size="small" v-model="searchText" clearable style="width: 240px;"></el-input>
+      <el-select v-model="activeType" placeholder="模板类型" size="small" clearable style="width: 150px;">
+        <el-option label="全部" value=""></el-option>
+        <el-option v-for="t in typeTabs" :key="t.key" :label="t.label + '（' + t.count + '）'" :value="t.key"></el-option>
+      </el-select>
       <el-select v-model="filterScope" placeholder="业务场景" size="small" clearable style="width: 160px; margin-left: 8px;">
         <el-option v-for="s in scopeOptions" :key="s" :label="s" :value="s"></el-option>
       </el-select>
@@ -33,8 +28,7 @@
     <div class="table-wrapper">
       <div class="table-title-bar">
         <span class="table-title-text">模板列表</span>
-        <!-- 模板由政策标准库解析产出并经标准详情页发布，本页仅作浏览、检索与引用管理 -->
-        <span class="table-title-hint">模板来源：政策标准库解析发布</span>
+        <span class="table-title-count">共 {{ filteredTemplates.length }} 个</span>
       </div>
       <div class="table-scroll">
         <el-table :data="pagedTemplates" border stripe size="small" style="width: 100%;" :header-cell-style="headerCellStyle">
@@ -108,12 +102,8 @@
             </template>
           </el-table-column>
         </el-table>
-        <div v-if="filteredTemplates.length === 0" class="empty-state">
-          <i class="el-icon-files"></i>
-          <p>{{ (searchText || filterScope || filterStatus) ? '未找到匹配的模板' : (activeType ? '该类型下暂无模板' : '暂无模板数据') }}</p>
-        </div>
       </div>
-      <div class="pagination-bar" v-if="filteredTemplates.length > 0">
+      <div class="pagination-bar">
         <el-pagination background layout="total, sizes, prev, pager, next, jumper" :total="filteredTemplates.length" :page-sizes="[10, 20, 50]" :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange" @current-change="handlePageChange"></el-pagination>
       </div>
     </div>
@@ -450,9 +440,14 @@ export default {
     async loadData() {
       const builtIn = loadPlatformTemplates().map(withPlatformTemplateTaxonomy)
       try {
-        const res = await listPlatformTemplates()
-        const remote = res.data || []
-        this.templates = remote.length ? remote : builtIn
+        let res = await listPlatformTemplates()
+        let remote = res.data || []
+        if (!remote.length && builtIn.length) {
+          await Promise.all(builtIn.map(tpl => createPlatformTemplate(tpl)))
+          res = await listPlatformTemplates()
+          remote = res.data || []
+        }
+        this.templates = remote
       } catch (e) {
         this.templates = builtIn
       }
@@ -724,10 +719,13 @@ export default {
 }
 .page-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 0 0 16px;
-  border-bottom: 1px solid var(--border-light);
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
   flex-shrink: 0;
 }
 .page-title {
@@ -788,8 +786,11 @@ export default {
 .toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 8px 0 12px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0;
   flex-shrink: 0;
 }
 .btn-danger {
@@ -798,13 +799,14 @@ export default {
 /* 表格区 */
 .table-wrapper {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  box-shadow: var(--shadow-card);
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .table-title-bar {
   display: flex;

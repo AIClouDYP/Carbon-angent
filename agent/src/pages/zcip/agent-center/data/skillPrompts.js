@@ -1,3 +1,4 @@
+import { getEditableScenarioSkillConfig } from './skillScenarioPrompts'
 /**
  * Skill 默认配置
  *
@@ -157,7 +158,12 @@ export const DEFAULT_SKILLS = [
  * 读取指定 Skill 的运行配置（默认配置 + localStorage 用户修改）
  * @param {string} skillId Skill id
  */
-export function getSkillConfigById(skillId) {
+export function getSkillConfigById(skillId, scenarioKey) {
+  // 非 PCF 场景使用场景化 Skill 口径；PCF 保持原有生命周期口径。
+  if (scenarioKey && scenarioKey !== 'PCF') {
+    const scenarioSkill = getEditableScenarioSkillConfig(skillId, scenarioKey)
+    if (scenarioSkill) return scenarioSkill
+  }
   // 兼容旧缓存/旧调用：原“工艺建模”拆分为材料解析与模型构建两个阶段3能力。
   const normalizedId = skillId === 'process-modeling' ? 'model-construction' : skillId
   try {

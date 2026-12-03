@@ -1,7 +1,7 @@
 /**
  * 零碳工厂辅助申报智能体 - 核心 Mixin
  *
- * 负责：6阶段数据、任务管理、localStorage持久化、阶段切换
+ * 负责：6阶段数据、任务管理、后端持久化、阶段切换
  */
 
 import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
@@ -42,7 +42,7 @@ export default {
         { key: 'DATA_COLLECTION', name: '数据收集与校验', icon: 'el-icon-s-data', desc: '活动数据收集·因子匹配·质量校验', libraries: ['统一数据底座', '排放因子库', '佐证材料库'] },
         { key: 'EVALUATION', name: '指标核算与评价', icon: 'el-icon-cpu', desc: '核算·核心指标评价', libraries: ['政策标准库', '核算公式库'] },
         { key: 'OPTIMIZATION', name: '建设目标与优化建议', icon: 'el-icon-data-line', desc: '目标设定·差距分析·措施推荐·改善计划', libraries: [] },
-        { key: 'MATERIAL_REPORT', name: '材料编制与数据溯源', icon: 'el-icon-document', desc: '方案生成·数据溯源·归档下载', libraries: ['申报模板库', '佐证材料库', '报告与档案中心'] }
+        { key: 'MATERIAL_REPORT', name: '材料编制与数据溯源', icon: 'el-icon-document', desc: '方案生成·数据溯源·归档下载', libraries: ['申报模板库', '佐证材料库', '报告与方案库'] }
       ],
 
       // ===== 当前任务 =====
@@ -135,7 +135,7 @@ export default {
         { name: '核算公式库', stages: [3], icon: 'el-icon-cpu', desc: '参数管理·公式管理' },
         { name: '申报模板库', stages: [5], icon: 'el-icon-document', desc: '官方建设方案（大纲）模板·证明材料目录模板' },
         { name: '佐证材料库', stages: [0, 2, 5], icon: 'el-icon-folder-opened', desc: '原始支撑材料·资格证明/凭证/检测报告/证书' },
-        { name: '报告与档案中心', stages: [5], icon: 'el-icon-tickets', desc: '定稿申报材料归档（建设方案+证明材料附件及目录），供查阅/导出/专家评审' }
+        { name: '报告与方案库', stages: [5], icon: 'el-icon-tickets', desc: '定稿申报材料归档（建设方案+证明材料附件及目录），供查阅/导出/专家评审' }
       ],
 
       // ===== 申报场景模式（改善中 / 已达标巩固提升，方案附件2填写说明三 + ZCF8） =====
@@ -581,7 +581,7 @@ export default {
         },
         5: {
           evidence: { total: 118, autoCollected: 92, manualProvided: 26 },
-          archived: '报告与档案中心 · 绿算智算中心-国家级零碳工厂建设方案及申报材料包',
+          archived: '报告与方案库 · 绿算智算中心-国家级零碳工厂建设方案及申报材料包',
           hash: '9B3E7F21AC45D890E4F6A2B1C8D3E5F7',
           evidenceChain: [
             {
@@ -1248,7 +1248,7 @@ export default {
         },
         5: {
           evidence: { total: 132, autoCollected: 96, manualProvided: 36 },
-          archived: '报告与档案中心 · 小米汽车工厂-国家级零碳工厂建设方案及申报材料包',
+          archived: '报告与方案库 · 小米汽车工厂-国家级零碳工厂建设方案及申报材料包',
           hash: '7C4A8D09CA3762AF61E59520943DC264',
           // 四级证据链（指标结果 → 计算过程 → 输入参数 → 数据来源，3项核心指标全链可追溯）
           evidenceChain: [
@@ -1371,7 +1371,7 @@ export default {
             {
               title: '六、证明材料目录', source: '数据溯源自动生成（132项）', status: '已生成', fillType: 'auto',
               blocks: [
-                { type: 'paragraph', refs: ['阶段3 · 数据采集', '阶段6 · 数据溯源'], text: '共计 132 项参数，其中自动采集 96 项（统一数据底座）、手动提供 36 项（来源凭证已归档）。主要证明材料目录如下（其余 125 项详见《数据溯源报告》，随材料包一并归档至报告与档案中心）：' },
+                { type: 'paragraph', refs: ['阶段3 · 数据采集', '阶段6 · 数据溯源'], text: '共计 132 项参数，其中自动采集 96 项（统一数据底座）、手动提供 36 项（来源凭证已归档）。主要证明材料目录如下（其余 125 项详见《数据溯源报告》，随材料包一并归档至报告与方案库）：' },
                 {
                   type: 'table',
                   caption: '主要证明材料目录',
@@ -1476,7 +1476,7 @@ export default {
             {
               title: '六、证明材料目录', source: '数据溯源自动生成（118项）', status: '已生成', fillType: 'auto',
               blocks: [
-                { type: 'paragraph', refs: ['阶段3 · 数据采集', '阶段6 · 数据溯源'], text: '共计 118 项参数，其中自动采集 92 项（统一数据底座）、手动提供 26 项（来源凭证已归档）。主要证明材料目录如下（其余 111 项详见《数据溯源报告》，随材料包一并归档至报告与档案中心）：' },
+                { type: 'paragraph', refs: ['阶段3 · 数据采集', '阶段6 · 数据溯源'], text: '共计 118 项参数，其中自动采集 92 项（统一数据底座）、手动提供 26 项（来源凭证已归档）。主要证明材料目录如下（其余 111 项详见《数据溯源报告》，随材料包一并归档至报告与方案库）：' },
                 {
                   type: 'table',
                   caption: '主要证明材料目录',
@@ -1767,7 +1767,7 @@ export default {
   methods: {
 
     // ===== 任务管理 =====
-    createTask(factoryName, scenario, caseType, plan) {
+    async createTask(factoryName, scenario, caseType, plan) {
       const task = {
         id: 'zcf-' + Date.now(),
         factoryName: factoryName,
@@ -1784,7 +1784,12 @@ export default {
       }
       attachDependencySnapshot(task, 'ZCF', { productName: task.factoryName, standardCode: task.planLabel, enterprise: task.factoryName })
       this.taskList.unshift(task)
-      this.saveTasks()
+      try {
+        await this.saveTaskToBackend(task)
+      } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        throw e
+      }
       return task
     },
 
@@ -2343,7 +2348,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
       return '<strong style="color:#0067FE;">【阶段6 · 材料编制与数据溯源】</strong><br/>' +
         '方案按官方《国家级零碳工厂建设方案（大纲）》完成编制：共 ' + secs.length + ' 章，自动生成 <b>' + autoCnt + '</b> 章、AI 草稿 <b>' + draftCnt + '</b> 章（草稿可在线编辑、「AI 润色」生成建议值）。<br/>' +
         ev.total + ' 项参数全程留痕：自动采集 ' + ev.autoCollected + ' 项 · 手动提供 ' + ev.manualProvided + ' 项（凭证已归档），证据链 SHA-256 签名防篡改。<br/>' +
-        '→ 点击「打开方案编制（整篇）」通读定稿；完成后可方案存档（归档报告与档案中心）、导出 PDF / Word、提交专家复核'
+        '→ 点击「打开方案编制（整篇）」通读定稿；完成后可方案存档（归档报告与方案库）、导出 PDF / Word、提交专家复核'
     },
     // 下载待补充/待确认清单（txt）
     downloadValChecklist() {
@@ -2591,7 +2596,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
       // 计划生成即完成阶段5全部动作，直接推进阶段6（不再单设纯导航确认）
       this.nextPhase()
     },
-    // 阶段6：报告存档（归档至报告与档案中心，同时标记任务完成）——关键确认④材料审核
+    // 阶段6：报告存档（归档至报告与方案库，同时标记任务完成）——关键确认④材料审核
     handleArchiveReport() {
       this.isReportArchived = true
       const task = this.taskList.find(t => t.id === this.currentTaskId)
@@ -2599,8 +2604,8 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
         task.status = 'completed'
         this.saveTasks()
       }
-      this.recordConfirm('confirm4', '材料审核', '确认建设方案七章内容与证明材料无误，归档至报告与档案中心')
-      this.$message.success('建设方案已成功归档至报告与档案中心（证据链签名防篡改）！')
+      this.recordConfirm('confirm4', '材料审核', '确认建设方案七章内容与证明材料无误，归档至报告与方案库')
+      this.$message.success('建设方案已成功归档至报告与方案库（证据链签名防篡改）！')
     },
     // 关键确认留痕：记录谁/何时/确认了什么（方案 saveConfirmRecord Tool）
     recordConfirm(key, name, what) {
@@ -2658,7 +2663,7 @@ h2{font-size:15px;margin:20px 0 10px;} h3{font-size:14px;margin:18px 0 8px;} .tb
 <div class="meta">
 <p>企业名称：${name}</p>
 <p>参数总数：${ev.total} 项（自动采集 ${ev.autoCollected} 项 · 统一数据底座；手动提供 ${ev.manualProvided} 项 · 来源凭证已归档）</p>
-<p>归档位置：报告与档案中心（随建设方案及申报材料包一并归档）</p>
+<p>归档位置：报告与方案库（随建设方案及申报材料包一并归档）</p>
 </div>
 <h2>一、核算输入参数溯源明细（${rows.length} 项）</h2>
 <table class="tbl"><tr><th>所属指标</th><th>构成子模块</th><th>输入参数</th><th>活动数据</th><th>数据来源</th><th>因子（来源）</th></tr>
@@ -2871,7 +2876,7 @@ ${chainRows}
       })
     },
     // 确认新建任务（申报依据/主体类型/基准年由用户确定，企业名称自动带出）
-    confirmNewTask() {
+    async confirmNewTask() {
       const name = this.autoFactoryName
       const plan = this.newTaskPlan
       const baseYear = String(this.newTaskForm.baselineYear || plan.baselineYear)
@@ -2890,7 +2895,13 @@ ${chainRows}
       }
       // 适用场景分组下仅申报主体类型一个维度，单选；一任务一场景，多场景需分别创建任务
       const caseType = this.newTaskForm.scene || 'manufacturing'
-      const task = this.createTask(name, 'ZC', caseType, plan)
+      let task
+      try {
+        task = await this.createTask(name, 'ZC', caseType, plan)
+      } catch (e) {
+        this.$message.error('申报项目创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       // 基准年以用户最终确认值为准（支持试算调整，不强制等于政策要求年）
       task.baselineYear = baseYear
       this.showNewTaskDialog = false
@@ -3079,12 +3090,19 @@ ${chainRows}
 
     // ===== 持久化 =====
     saveTasks() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.taskList))
-      } catch (e) {
-        console.warn('保存任务失败', e)
-      }
       this.syncTasksToBackend()
+    },
+    async saveTaskToBackend(task) {
+      if (!task || !task.id) throw new Error('任务缺少 ID')
+      const payload = { ...task, scenarioCode: 'ZCF', name: task.factoryName || task.name || '', productName: task.factoryName || task.productName || '', standard: task.planLabel || task.standard || '' }
+      try {
+        await createAccountingTask(payload)
+      } catch (e) {
+        if (!e || e.status !== 409) throw e
+        await updateAccountingTask(task.id, payload)
+      }
+      task.backendSynced = true
+      return task
     },
     async syncTasksToBackend() {
       const list = Array.isArray(this.taskList) ? this.taskList : []
@@ -3094,26 +3112,19 @@ ${chainRows}
         try {
           if (task.backendSynced) await updateAccountingTask(task.id, payload)
           else { await createAccountingTask(payload); task.backendSynced = true }
-        } catch (e) { /* 后端不可用时保留本地缓存 */ }
+        } catch (e) { console.error('[zcf-task] save failed', task.id, e && e.message) }
       }
     },
     async loadTasksFromBackend() {
-      try {
-        const res = await listAccountingTasks({ scenarioCode: 'ZCF' })
-        if (Array.isArray(res.data)) {
-          this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
-        }
-      } catch (e) { /* 保留本地缓存 */ }
+      const res = await listAccountingTasks({ scenarioCode: 'ZCF' })
+      if (!Array.isArray(res.data)) throw new Error('零碳工厂任务列表返回格式错误')
+      this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
     },
 
-    loadTasks() {
-      this.loadTasksFromBackend()
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY)
-        if (raw) this.taskList = JSON.parse(raw)
-      } catch (e) {
-        console.warn('加载任务失败', e)
+    async loadTasks() {
+      try { await this.loadTasksFromBackend() } catch (e) {
+        console.error('[zcf-task] load failed', e && e.message)
+        this.taskList = []
       }
     },
 
@@ -3252,9 +3263,8 @@ ${chainRows}
     this.syncTargetParagraph()
   },
 
-  mounted() {
-    this.loadTasks()
-    this.loadTasks()
+    async mounted() {
+    await this.loadTasks()
     // 空任务列表保持真实空状态，不注入演示案例。
     try {
       if (!localStorage.getItem('zcf_onboarding_done')) {

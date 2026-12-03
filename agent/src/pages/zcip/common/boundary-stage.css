@@ -1,0 +1,95 @@
+/* 五个核算场景共享的阶段2骨架样式，保证同一套行高、边框、标签和底部确认区。 */
+.boundary-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.boundary-stage .content-header { margin-bottom: 0; }
+.boundary-stage .content-header-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.boundary-stage .content-header-row > i { color: #0067fe; font-size: 14px; flex: none; }
+.boundary-stage .content-header-title { font-size: 15px; font-weight: 600; color: #303133; white-space: nowrap; }
+.boundary-stage .boundary-source-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.boundary-stage .boundary-source-bar i { color: #0067fe; font-size: 13px; flex: none; }
+.boundary-stage .boundary-source-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.boundary-stage .boundary-edit-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.boundary-stage .boundary-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  background: #fff;
+  transition: border-color .2s;
+}
+.boundary-stage .boundary-edit-row:hover { border-color: #c0e3ff; }
+.boundary-stage .boundary-edit-label {
+  flex: 0 0 80px;
+  width: 80px;
+  min-width: 80px;
+  color: #303133;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.boundary-stage .boundary-edit-control { flex: 1 !important; min-width: 0 !important; }
+.boundary-stage .boundary-edit-control .el-input__inner,
+.boundary-stage .boundary-edit-type .el-input__inner,
+.boundary-stage .boundary-edit-detail .el-input__inner,
+.boundary-stage .boundary-edit-cutoff .el-input__inner {
+  height: 28px !important;
+  line-height: 28px !important;
+  font-size: 13px !important;
+}
+.boundary-stage .boundary-edit-group { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.boundary-stage .boundary-edit-type { width: 168px !important; flex: 0 0 168px; }
+.boundary-stage .boundary-edit-detail { flex: 1 !important; min-width: 0 !important; }
+.boundary-stage .boundary-edit-prefix { flex: none; color: #909399; font-size: 13px; white-space: nowrap; }
+.boundary-stage .boundary-edit-cutoff { width: 56px !important; flex: 0 0 56px; }
+.boundary-stage .boundary-edit-cutoff .el-input__inner { padding: 0 4px !important; text-align: center; }
+.boundary-stage .boundary-time-row { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.boundary-stage .boundary-time-label { padding-top: 7px; }
+.boundary-stage .boundary-time-stack { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 6px; }
+.boundary-stage .boundary-time-select-row .boundary-edit-control { width: 340px !important; max-width: 100%; }
+.boundary-stage .boundary-recommend-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 9px;
+  border: 1px solid #faecd8;
+  border-radius: 5px;
+  background: #fffaf0;
+  color: #7a5b2c;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.boundary-stage .boundary-recommend-head { display: flex; align-items: center; gap: 6px; color: #a07b3e; }
+.boundary-stage .boundary-recommend-text { padding-left: 1px; color: #606266; }
+.boundary-stage .boundary-factor-row { align-items: stretch !important; }
+.boundary-stage .boundary-factor-row > .factor-library-field { flex: 1; min-width: 0; }
+.boundary-stage .stage-confirm-bar {
+  flex: none;
+  margin-top: 2px;
+}
+@media (max-width: 1180px) {
+  .boundary-stage .boundary-edit-label { flex-basis: 72px; width: 72px; min-width: 72px; }
+  .boundary-stage .boundary-edit-type { width: 132px !important; flex-basis: 132px; }
+}

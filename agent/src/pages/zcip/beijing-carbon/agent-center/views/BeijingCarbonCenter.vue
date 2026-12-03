@@ -104,6 +104,7 @@ import AgentAppLayout from '@/pages/zcip/agent-center/views/components/AgentAppL
 import OrgRightPanel from '@/pages/zcip/agent-center/views/components/OrgRightPanel.vue'
 import OnboardingGuide from '@/pages/zcip/agent-center/components/OnboardingGuide.vue'
 import { chatWithAi } from '@/api/ai'
+import { listEnterpriseEntities } from '@/api/resources'
 
 export default {
   name: 'BeijingCarbonCenter',
@@ -213,7 +214,8 @@ export default {
       }
     } catch (e) { /* ignore */ }
 
-    // 后端为主数据源，localStorage 仅作兼容缓存
+    // 企业信息与任务均以后端为准
+    this.loadEnterprise()
     this.loadTasks()
 
     // 首次访问自动弹出新手引导
@@ -232,17 +234,35 @@ export default {
       // 用 replace 避免平台页签栏新增一个页签
       this.$router.replace({ path: '/beijing-carbon/accounting/agent', query: { task: task.id } })
     },
-    /** 任务列表：后端优先，localStorage 仅作离线缓存；空库保持空状态 */
+    async loadEnterprise() {
+      try {
+        const res = await listEnterpriseEntities()
+        const row = (res.data || [])[0]
+        if (row) {
+          this.enterprise = {
+            id: row.id,
+            skey: row.skey,
+            name: row.name,
+            industry: row.industry,
+            location: row.location,
+            mainProduct: row.mainProduct,
+            scenarioData: row.scenarioData || {}
+          }
+        }
+      } catch (e) {
+        console.error('[enterprise] load failed', e && e.message)
+      }
+    },
+    /** 任务列表：后端是唯一数据源 */
     async loadTasks() {
-      let raw = []
       try {
         const res = await listAccountingTasks({ scenarioCode: 'BJ' })
-        raw = res.data || []
-        localStorage.setItem('bj_task_list', JSON.stringify(raw))
+        const raw = Array.isArray(res.data) ? res.data : []
+        this.tasks = raw.map(this.mapTask)
       } catch (e) {
-        try { raw = JSON.parse(localStorage.getItem('bj_task_list') || '[]') } catch (e2) { raw = [] }
+        console.error('[bj-task] workbench load failed', e && e.message)
+        this.tasks = []
       }
-      this.tasks = (Array.isArray(raw) ? raw : []).map(this.mapTask)
     },
     /** 任务数据 → 卡片结构 */
     mapTask(t) {
@@ -271,26 +291,8 @@ export default {
       }).then(async () => {
         try { await deleteAccountingTask(task.id) } catch (e) { /* ignore */ }
         this.tasks = this.tasks.filter(t => t.id !== task.id)
-        this.saveTasks()
         this.$message.success('已删除任务')
       }).catch(() => {})
-    },
-    /** 卡片结构 → 任务数据（写回统一数据源） */
-    saveTasks() {
-      try {
-        const backMap = { '运行中': 'in-progress', '已完成': 'completed', '异常': 'error' }
-        const raw = this.tasks.map(t => ({
-          id: t.id,
-          productName: t.name,
-          periodText: t.periodText,
-          standard: t.standard,
-          currentStepIndex: t.currentStepIndex || 0,
-          status: backMap[t.status] || t.status,
-          createdAt: t.updateTime,
-          updatedAt: t.updateTime
-        }))
-        localStorage.setItem('bj_task_list', JSON.stringify(raw))
-      } catch (e) { /* ignore */ }
     },
     // 新建核算：时间范围已解析 → 带参进入任务界面（阶段1 预填时间范围，标准在任务内确认）
     goCreateTask(period) {

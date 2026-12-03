@@ -271,92 +271,35 @@ export default {
       products.forEach(p => { if (!p.sopIds) p.sopIds = [] })
       this.enterpriseProducts = products
     },
-    // ===== 任务列表：优先读取后端，localStorage 仅作离线缓存 =====
+    // ===== 任务列表：后端是唯一数据源 =====
     async loadCfpTasks() {
-      let raw = []
       try {
         const res = await listAccountingTasks({ scenarioCode: 'PCF' })
-        raw = res.data || []
-        localStorage.setItem('cfp_task_list', JSON.stringify(raw))
+        const raw = Array.isArray(res.data) ? res.data : []
+        this.tasks = raw.map(t => {
+          var archived = !!(t.stageSnapshot && t.stageSnapshot.isReportArchived)
+          var stepIdx = typeof t.currentStepIndex === 'number' ? t.currentStepIndex : 0
+          var standardCode = t.standard || (t.stageSnapshot && t.stageSnapshot.selectedStandard) || ''
+          var standardName = t.standardName || standardCode
+          return {
+            id: t.id,
+            name: t.productName || '未命名任务',
+            product: standardName,
+            standardCode: standardCode,
+            productCategory: t.productCategory || '',
+            productSpecs: t.productSpecs || '',
+            status: archived ? '已归档' : (t.status === 'completed' ? '已完成' : '运行中'),
+            progress: Math.min(100, Math.round(((stepIdx + 1) / 9) * 100)),
+            currentStage: '阶段' + (stepIdx + 1) + '·' + (archived ? '报告已归档' : '进行中'),
+            updateTime: t.updatedAt || t.createdAt || '',
+            taskId: t.id,
+            isReportArchived: archived
+          }
+        })
       } catch (e) {
-        try { raw = JSON.parse(localStorage.getItem('cfp_task_list') || '[]') } catch (e2) { raw = [] }
+        console.error('[pcf-task] workbench load failed', e && e.message)
+        this.tasks = []
       }
-      if (!Array.isArray(raw)) raw = []
-      // 无快照的自动生成任务一律视为脏数据（旧 bug 每次挂载 unshift 的副本，产品名可能是任意 query 值）
-      var isStaleShell = function(t) {
-        var snap = t.stageSnapshot
-        var hasSnap = snap && ((snap.messages && snap.messages.length) || snap.isModelBuilt)
-        return !hasSnap
-      }
-      var removed = 0
-      // 企业产品库产品名集合：用真实产品新建的任务即使暂无快照也不是脏数据
-      var productNames = {}
-      try {
-        var prods = JSON.parse(localStorage.getItem('cfp_products_v4') || '[]')
-        if (Array.isArray(prods)) prods.forEach(function(p) { if (p && p.name) productNames[p.name] = true })
-      } catch (e) { /* ignore */ }
-      // 同 id 只保留首条
-      var seen = {}
-      var clean = raw.filter(function(t) {
-        if (!t || !t.id) { removed++; return false }
-        // 历史预置任务已废弃，刷新后不得重新出现在工作台
-        if (t.id === 'task-wind-preset' || t.id === 'task-ice-a160-preset') { removed++; return false }
-        if (seen[t.id]) { removed++; return false }
-        seen[t.id] = true
-        // 剔除旧 bug 产生、从未保存过进度且不是示例任务/真实产品的空壳任务
-        if (isStaleShell(t) && !productNames[t.productName]) {
-          removed++
-          return false
-        }
-        return true
-      })
-      // 一次性清理：同一产品只保留「有快照且在推进」的最新一条，其余视为历史副本；
-      // 预置示例任务/无重名冲突的任务不参与合并
-      var nameCount = {}
-      clean.forEach(function(t) { var k = t.productName || ''; nameCount[k] = (nameCount[k] || 0) + 1 })
-      var byProduct = {}
-      var finalList = []
-      clean.forEach(function(t) {
-        var snap = t.stageSnapshot || {}
-        var key = t.productName || ''
-        // 只在同产品名出现多条时才做合并收口，避免把唯一的真实任务误删
-        if (nameCount[key] < 2) { finalList.push(t); return }
-        var stepIdx = typeof snap.currentStepIndex === 'number' ? snap.currentStepIndex : (t.currentStepIndex || 0)
-        var snapshotMsgCount = (snap.messages && snap.messages.length) || 0
-        var weight = stepIdx * 1000 + Math.min(snapshotMsgCount, 999)
-        var prev = byProduct[key]
-        if (prev == null) {
-          byProduct[key] = { idx: finalList.length, weight: weight }
-          finalList.push(t)
-        } else if (weight > prev.weight) {
-          finalList[prev.idx] = t
-          byProduct[key] = { idx: prev.idx, weight: weight }
-          removed++
-        } else {
-          removed++
-        }
-      })
-      if (removed > 0) {
-        try {
-          localStorage.setItem('cfp_task_list', JSON.stringify(finalList))
-          window.dispatchEvent(new CustomEvent('cfp-tasks-changed'))
-        } catch (e) { /* ignore */ }
-      }
-      this.tasks = finalList.map(t => {
-        var archived = !!(t.stageSnapshot && t.stageSnapshot.isReportArchived)
-        var stepIdx = typeof t.currentStepIndex === 'number' ? t.currentStepIndex : 0
-        return {
-          id: t.id,
-          name: t.productName || '未命名任务',
-          product: t.standard || '',
-          status: archived ? '已归档' : (t.status === 'completed' ? '已完成' : '运行中'),
-          progress: Math.min(100, Math.round(((stepIdx + 1) / 9) * 100)),
-          currentStage: '阶段' + (stepIdx + 1) + '·' + (archived ? '报告已归档' : '进行中'),
-          updateTime: t.updatedAt || t.createdAt || '',
-          taskId: t.id,
-          isReportArchived: archived
-        }
-      })
     },
     // ===== 任务删除（三态规则：仅已归档不可删）=====
     deleteTask(task) {
@@ -370,13 +313,6 @@ export default {
         cancelButtonText: '取消',
         type: 'warning'
       }).then(async function() {
-        try {
-          var raw = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
-          if (Array.isArray(raw)) {
-            var next = raw.filter(t => t && t.id !== task.id)
-            localStorage.setItem('cfp_task_list', JSON.stringify(next))
-          }
-        } catch (e) { /* ignore */ }
         try { await deleteAccountingTask(task.id) } catch (e) { /* ignore */ }
         await self.loadCfpTasks()
         self.$message.success('任务已删除')
@@ -461,10 +397,6 @@ export default {
       }
       try {
         await createAccountingTask(rawTask)
-        var rawTasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
-        if (!Array.isArray(rawTasks)) rawTasks = []
-        rawTasks.unshift(rawTask)
-        localStorage.setItem('cfp_task_list', JSON.stringify(rawTasks))
       } catch (e) {
         this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
         return
@@ -523,8 +455,8 @@ export default {
       }
       if (this.newTask.product) {
         productFlag = '&productName=' + encodeURIComponent(this.newTask.product)
-      } else if (task && task.product) {
-        productFlag = '&productName=' + encodeURIComponent(task.name || task.product)
+      } else if (task && task.name) {
+        productFlag = '&productName=' + encodeURIComponent(task.name)
       }
       if (task && task.taskId) {
         productFlag += (productFlag ? '' : '&') + 'taskId=' + encodeURIComponent(task.taskId)
@@ -582,12 +514,13 @@ export default {
       if (candidates.length > 1 && candidates[0].score === candidates[1].score) return null
       return candidates[0].product
     },
-    writeSopInheritance() {
+    async writeSopInheritance() {
       if (!this.newTask.sopId) return
       var sop = this.productSOPs.find(function(s) { return s.id === this.newTask.sopId }, this)
       if (!sop) return
       try {
-        var savedTasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
+        var res = await listAccountingTasks({ scenarioCode: 'PCF' })
+        var savedTasks = Array.isArray(res.data) ? res.data : []
         var sourceTask = savedTasks.find(function(t) { return t.id === sop.sourceTaskId })
         localStorage.setItem('cfp_inherit_sop', JSON.stringify({
           sopId: sop.id,
@@ -621,17 +554,14 @@ export default {
       }
       try {
         await createAccountingTask(rawTask)
-        var rawTasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
-        if (!Array.isArray(rawTasks)) rawTasks = []
-        rawTasks.unshift(rawTask)
-        localStorage.setItem('cfp_task_list', JSON.stringify(rawTasks))
       } catch (e) {
         this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
         return
       }
       if (sop) {
         try {
-          var savedTasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]')
+          var res = await listAccountingTasks({ scenarioCode: 'PCF' })
+          var savedTasks = Array.isArray(res.data) ? res.data : []
           var sourceTask = savedTasks.find(function(t) { return t.id === sop.sourceTaskId })
           localStorage.setItem('cfp_inherit_sop', JSON.stringify({
             sopId: sop.id,

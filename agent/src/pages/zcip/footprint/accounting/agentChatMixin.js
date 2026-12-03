@@ -184,8 +184,6 @@ export default {
     },
     // ===== 任务管理方法 =====
     persistTaskList() {
-      // localStorage 仅作为离线兼容缓存；后端是任务数据源。
-      try { localStorage.setItem('cfp_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
       this.syncTasksToBackend()
       // 通知工作台（CarbonAccountingCenter）实时刷新任务列表
       try { window.dispatchEvent(new CustomEvent('cfp-tasks-changed')) } catch (e2) { /* ignore */ }
@@ -217,6 +215,12 @@ export default {
       task.currentStepIndex = this.currentStepIndex
       task.updatedAt = new Date().toLocaleString('zh-CN')
       task.status = this.currentStepIndex >= 8 ? 'completed' : 'in-progress'
+      // 顶层字段供工作台任务卡片直接读取；快照仍是完整阶段状态的唯一来源。
+      if (this.selectedStandard) {
+        task.standard = this.selectedStandard
+        task.standardName = this.getStandardName(this.selectedStandard) || task.standardName || ''
+        attachDependencySnapshot(task, 'PCF', { productName: task.productName, standardCode: this.selectedStandard })
+      }
       task.stageSnapshot = {
         currentStepIndex: this.currentStepIndex,
         selectedStandard: this.selectedStandard,
@@ -311,6 +315,11 @@ export default {
     // （原 handleTlSend/handleTlSendKey/autoResizeTlTextarea 系页内 task-list 对话输入，已随该模式回退移除）
     // 从第二层直接跳转进入九阶段（跳过初始化对话）
     async startDirectNineStage() {
+      // 任务详情页同样只从后端恢复任务
+      try { await this.loadTasksFromBackend() } catch (e) {
+        console.error('[pcf-task] load failed', e && e.message)
+        this.taskList = []
+      }
       // 工作台点击已有任务进入：按 query.taskId 恢复对应任务（有快照恢复快照，无快照走兼容路径）
       var queryTaskId = this.$route.query.taskId ? decodeURIComponent(this.$route.query.taskId) : ''
       if (queryTaskId) {
@@ -408,6 +417,8 @@ export default {
       this.currentTaskId = id
       await this.autoMatchTaskStandard(task)
       this.resetSession()
+      // resetSession 会清空当前会话状态，随后恢复刚匹配到的标准，避免首次快照写空。
+      this.selectedStandard = task.standard || ''
       this.modelEntryInitialized = false
       this.stage3SopCandidates = []
       this.stage3SopStatus = 'idle'
@@ -753,7 +764,7 @@ export default {
       this.saveCurrentConversation()
     },
     handleSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleSend()
     },
@@ -1908,13 +1919,9 @@ export default {
     },
     // 已移除燃油汽车/风电机组预置任务；任务列表仅保留用户创建的任务。
     async loadTasksFromBackend() {
-      try {
-        const res = await listAccountingTasks({ scenarioCode: 'PCF' })
-        if (Array.isArray(res.data)) {
-          this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
-          try { localStorage.setItem('cfp_task_list', JSON.stringify(this.taskList)) } catch (e) { /* ignore */ }
-        }
-      } catch (e) { /* 后端不可用时保留本地兼容缓存 */ }
+      const res = await listAccountingTasks({ scenarioCode: 'PCF' })
+      if (!Array.isArray(res.data)) throw new Error('产品碳足迹任务列表返回格式错误')
+      this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
     },
     removeLegacyPresetTasks() {
       const before = this.taskList.length
@@ -1929,29 +1936,8 @@ export default {
       this._onWinResize = () => this.handleChartResize()
       window.addEventListener('resize', this._onWinResize)
     }
-    // 先从后端加载任务；localStorage 仅作为离线兼容缓存。
-    this.loadTasksFromBackend()
-    try {
-      const saved = localStorage.getItem('cfp_task_list')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed)) {
-          const seen = {}
-          this.taskList = parsed.filter(t => {
-            if (!t || !t.id || seen[t.id]) return false
-            seen[t.id] = true
-            // 剔除旧 bug 产生、从未保存过进度的空壳任务（无对话快照且未建模型）
-            var snap = t.stageSnapshot
-            var hasSnap = snap && ((snap.messages && snap.messages.length) || snap.isModelBuilt)
-            return !!hasSnap
-          })
-          // 立即回写，避免旧数据的空壳任务在工作台再次出现
-          try { localStorage.setItem('cfp_task_list', JSON.stringify(this.taskList)) } catch (e2) { /* ignore */ }
-        }
-      }
-    } catch (e) { /* ignore */ }
-    // 清除历史版本曾自动写入的两个预置任务
-    this.removeLegacyPresetTasks()
+    // 任务唯一数据源为后端；任务详情页入口会按 query.taskId 从后端恢复
+    this.taskList = []
   },
   beforeDestroy() {
     if (typeof window !== 'undefined' && this._onWinResize) {

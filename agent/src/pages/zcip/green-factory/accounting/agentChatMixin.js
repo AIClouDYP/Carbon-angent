@@ -23,7 +23,7 @@ export default {
     },
     // ===== 任务列表模式对话 =====
     handleTlSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleTlSend()
     },
@@ -76,7 +76,7 @@ export default {
 
     // ===== 任务对话模式 =====
     handleSendKey(e) {
-      if (e.shiftKey) return
+      if (e.shiftKey || e.isComposing || e.keyCode === 229) return
       e.preventDefault()
       this.handleSend()
     },
@@ -296,7 +296,7 @@ export default {
         return '<strong>数据溯源与材料归档</strong><br/><br/>指标核算与评价已完成，系统已生成评价报告初稿（评价报告 + 证明材料目录）。<br/>'
       }
       if (input.includes('材料') || input.includes('下载')) {
-        return '<strong>数据溯源与材料归档</strong><br/><br/>从平台模板库加载绿色工厂评价报告模板，按六章结构填充内容（素材来自阶段1-5：概况→建设基础→目标分析→建设路径→预期成效→证明材料目录）。数据与指标类全自动填充，叙述类由大模型生成草稿待企业确认补充，规划决策类（重点项目/建设目标）由企业主导编写；每项数据标注来源/统计口径/计算过程/判定依据及证明材料名称与页码，定稿归档至报告与档案中心（哈希防篡改），支持下载材料包。'
+        return '<strong>数据溯源与材料归档</strong><br/><br/>从平台模板库加载绿色工厂评价报告模板，按六章结构填充内容（素材来自阶段1-5：概况→建设基础→目标分析→建设路径→预期成效→证明材料目录）。数据与指标类全自动填充，叙述类由大模型生成草稿待企业确认补充，规划决策类（重点项目/建设目标）由企业主导编写；每项数据标注来源/统计口径/计算过程/判定依据及证明材料名称与页码，定稿归档至报告与方案库（哈希防篡改），支持下载材料包。'
       }
       // 阶段4：重新自评
       if (input.includes('重新自评') || input.includes('重新开始') || input.includes('重新核算')) {

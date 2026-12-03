@@ -1173,7 +1173,7 @@
                 </div>
                 <div class="report-actions-panel" style="margin-top:8px;">
                   <el-button type="success" size="small" :icon="isReportArchived ? 'el-icon-check' : 'el-icon-folder-checked'" @click="handleArchiveReport" :disabled="isReportArchived">
-                    {{ isReportArchived ? '已归档至报告与档案中心' : '方案存档' }}
+                    {{ isReportArchived ? '已归档至报告与方案库' : '方案存档' }}
                   </el-button>
                   <el-dropdown @command="handleExportReport" style="margin-left:8px;">
                     <el-button type="primary" size="small" icon="el-icon-download">

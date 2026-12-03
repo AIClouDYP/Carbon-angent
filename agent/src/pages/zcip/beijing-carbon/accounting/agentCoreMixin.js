@@ -1,7 +1,10 @@
 import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@/utils/factorMatchingService'
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
 import { readExcelFile, recognizeSourcesFromRows, isExcelFile } from '@/utils/excelSourceRecognizer'
-import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@/utils/policyStandardService'
+import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed, loadStandardsForScenarioFromBackend, getBoundaryDefaults } from '@/utils/policyStandardService'
+import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
+import { listEnterpriseEntities } from '@/api/resources'
+import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
 ﻿export default {
   data() {
     return {
@@ -112,10 +115,11 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
           }
         ]
       },
-      pendingTaskId: null, // 待创建任务ID（进入阶段2 才正式落库）
+      pendingTaskId: null, // 新建入口的任务 ID；阶段1确认时间后立即落库
       newTaskProductName: '', // 新建任务-企业名称
-      currentEnterprise: '小米汽车', // 当前登录企业（组织碳核算只核算本企业）
-      currentIndustry: '新能源汽车制造', // 当前企业所属行业（用于行业画像推荐）
+      currentEnterprise: '', // 从 enterprise_info 加载
+      currentIndustry: '', // 从 enterprise_info 加载
+      enterpriseInfo: null,
       newTaskStandard: '', // 新建任务-核算标准
       tlDialogStep: 'welcome', // 对话流程步进: welcome | show-history
       tlInputText: '', // 初始化对话输入框
@@ -124,10 +128,12 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
       conversationHistory: [],
       currentConversationId: null,
       currentStepIndex: 0,
+      stageSkillRuns: stageSkillStateMap(),
       selectedStandard: 'DB11/T 1787-2020',
       standardPickerOpen: false,   // 标准切换列表展开态
       selectedUnit: 'scope12',
       boundarySubStep: 0, // 阶段二内5个子步骤: 0-4
+      boundarySourceMeta: null,
       isModelBuilt: false, // 是否构建了核算模型
       modelValidated: false, // 模型是否已通过结构校验
       highlightProc: null, // 阶段3新增排放源后的高亮定位 { gi, pi }
@@ -215,6 +221,31 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
       validationActiveTab: 'validation',
       validationItems: this.createDefaultValidationItems(),
       supplementFiles: []
+    }
+  },
+  watch: {
+    selectedStandard() {
+      this.$nextTick(() => this.syncBjBoundaryFromStandard())
+    }
+  },
+  computed: {
+    isBoundaryLocked() {
+      return field => {
+        const cfg = this.selectedStandardConfig || {}
+        const bt = cfg.boundaryTemplate || {}
+        if (field === 'lifecycleScope') return Boolean(cfg.scopeFixedValue)
+        if (field === 'unitType') return Boolean(bt.allowedUnitTypes && bt.allowedUnitTypes.length === 1)
+        if (field === 'allocationRule') return Boolean(bt.allocationRule)
+        if (field === 'cutoffItemThreshold') return Boolean(bt.cutoffItemThreshold)
+        if (field === 'cutoffTotalThreshold') return Boolean(bt.cutoffTotalThreshold)
+        return false
+      }
+    },
+    accountingBoundaryCutoffItemRecommendation() {
+      return ((this.selectedStandardConfig || {}).boundaryTemplate || {}).cutoffItemThreshold || this.boundaryConfig.cutoffItemThreshold
+    },
+    accountingBoundaryCutoffTotalRecommendation() {
+      return ((this.selectedStandardConfig || {}).boundaryTemplate || {}).cutoffTotalThreshold || this.boundaryConfig.cutoffTotalThreshold
     }
   },
   computed: {
@@ -1181,6 +1212,108 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
   },
 
   methods: {
+    captureStageSkillRun(stageIndex) {
+      const idx = Number(stageIndex)
+      if (!idx || idx < 1 || idx > 8) return null
+      if (!this.stageSkillRuns) this.stageSkillRuns = stageSkillStateMap()
+      const run = buildStageSkillRun(this.selectedStandardConfig, idx, this.buildStageSkillInput(idx))
+      if (!run) return null
+      const prev = this.stageSkillRuns[String(idx)]
+      if (prev && prev.output) {
+        run.output = prev.output
+        run.status = prev.status
+        run.startedAt = prev.startedAt
+        run.finishedAt = prev.finishedAt
+      }
+      this.$set(this.stageSkillRuns, String(idx), run)
+      this.stageSkillContext = run
+      return run
+    },
+    buildStageSkillInput(stageIndex) {
+      return {
+        stageIndex,
+        scenarioKey: 'BJ',
+        taskId: this.currentTaskId || '',
+        standardCode: this.selectedStandard,
+        boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+        modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
+        validationItems: JSON.parse(JSON.stringify(this.validationItems || []))
+      }
+    },
+    async executeStageSkill(stageIndex) {
+      const idx = Number(stageIndex)
+      if (!this.stageSkillRuns) this.stageSkillRuns = stageSkillStateMap()
+      const state = this.stageSkillRuns[String(idx)] || buildStageSkillRun(this.selectedStandardConfig, idx, null)
+      const input = this.buildStageSkillInput(idx)
+      const result = await runStageSkill({
+        standard: this.selectedStandardConfig,
+        stageIndex: idx,
+        input,
+        state,
+        handler: ({ skill }) => this.buildStageSkillOutput(idx, skill, input)
+      })
+      this.$set(this.stageSkillRuns, String(idx), state)
+      this.stageSkillContext = state
+      await this.saveStageSnapshot()
+      return result
+    },
+    buildStageSkillOutput(stageIndex, skill, input) {
+      const base = { knowledgeGroups: (skill.knowledge || []).map(group => group.name) }
+      if (stageIndex === 1) {
+        return {
+          ...base,
+          boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+          missing: ['lifecycleScope', 'timeBoundary'].filter(key => !this.boundaryConfig || !this.boundaryConfig[key])
+        }
+      }
+      if (stageIndex === 2) {
+        return { ...base, modelStages: JSON.parse(JSON.stringify(this.modelStages || [])) }
+      }
+      if (stageIndex === 3) {
+        return {
+          ...base,
+          modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
+          validationItems: JSON.parse(JSON.stringify(this.validationItems || []))
+        }
+      }
+      if (stageIndex === 4) {
+        return {
+          ...base,
+          validationItems: JSON.parse(JSON.stringify(this.validationItems || [])),
+          matchedFactors: (this.validationItems || []).filter(item => item.factor || item.factorValue).length
+        }
+      }
+      if (stageIndex === 5) {
+        return {
+          ...base,
+          validationItems: JSON.parse(JSON.stringify(this.validationItems || [])),
+          unresolved: (this.validationItems || []).filter(item => item.status !== 'resolved' && item.status !== 'skipped').length
+        }
+      }
+      if (stageIndex === 6) {
+        return {
+          ...base,
+          totalEmission: this.totalCarbonEmission,
+          modelStages: JSON.parse(JSON.stringify(this.modelStages || []))
+        }
+      }
+      if (stageIndex === 7) {
+        return { ...base, analysisProfile: JSON.parse(JSON.stringify(this.analysisProfile || {})) }
+      }
+      return { ...base, reportProfile: JSON.parse(JSON.stringify(this.reportProfile || this.parkReportProfile || {})) }
+    },
+    async runStageSkillAndAdvance(from, to) {
+      if (to >= 1) await this.executeStageSkill(to)
+    },    async loadBjStandardsFromBackend() {
+      try {
+        const list = await loadStandardsForScenarioFromBackend('BJ')
+        if (!list.length) return
+        this.standards = list
+        if (!this.standards.some(s => s.code === this.selectedStandard)) this.selectedStandard = list[0].code
+      } catch (e) {
+        console.error('[bj-standard] backend load failed', e && e.message)
+      }
+    },
     /** 阶段2确认栏：日期未填或顺序错误时直接提示并禁用 */
     boundaryConfirmConfig() {
       const error = this.validateBoundaryBeforeNextStage()
@@ -1205,6 +1338,10 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
      * 返回 null 表示通过，否则返回给用户展示的错误信息。
      */
     validateBoundaryBeforeNextStage() {
+      const b = this.boundaryConfig || {}
+      if (!b.lifecycleScope) return '核算主体边界为必填项，请先完成阶段2配置。'
+      if (!b.unitType) return '核算排放范围为必填项，请先完成阶段2配置。'
+      if (!b.unitDetail) return '核算范围说明为必填项，请先完成阶段2配置。'
       const range = String((this.boundaryConfig && this.boundaryConfig.timeBoundary) || '').trim()
       if (!range) return '时间边界为必填项，请先选择完整的开始日期和结束日期。'
       // 仅以「空格 - 空格」分隔起止日期，避免把日期自身的连字符当成分隔符
@@ -1605,8 +1742,54 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
       this.pendingTaskId = null
       return true
     },
+    /** 新建入口：时间范围确定后立即创建任务 */
+    async commitTaskAtStage1() {
+      if (this.currentTaskId) return true
+      if (!this.pendingTaskId) this.pendingTaskId = 'task-' + Date.now()
+      if (!this.periodRange || this.periodRange.length < 2) return false
+      const rangeText = this.periodText()
+      const dup = this.taskList.find(t => t.periodText === rangeText && t.status === 'in-progress')
+      if (dup) {
+        this.currentTaskId = dup.id
+        this.pendingTaskId = null
+        return true
+      }
+      const task = {
+        id: this.pendingTaskId,
+        productName: this.buildTaskName(),
+        periodText: rangeText,
+        standard: this.selectedStandard || 'DB11/T 1787-2020',
+        currentStepIndex: 0,
+      stageSkillRuns: stageSkillStateMap(),
+        createdAt: new Date().toLocaleString('zh-CN'),
+        updatedAt: new Date().toLocaleString('zh-CN'),
+        status: 'in-progress'
+      }
+      attachDependencySnapshot(task, 'BJ', { productName: task.productName, standardCode: task.standard, enterprise: this.currentEnterprise })
+      this.taskList.unshift(task)
+      this.currentTaskId = task.id
+      this.pendingTaskId = null
+      this.saveStageSnapshot()
+      try {
+        await this.saveTaskToBackend(task)
+      } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        this.currentTaskId = null
+        this.pendingTaskId = task.id
+        throw e
+      }
+      return true
+    },
     /** 阶段切换钩子：0 → 1 时创建任务 */
-    onStepChanged(from, to) {
+    async onStepChanged(from, to) {
+      if (to >= 1) {
+        try {
+          await this.executeStageSkill(to)
+        } catch (e) {
+          this.currentStepIndex = from
+          this.$message.error('阶段 Skill 执行失败，已停留在当前阶段：' + (e.message || '请检查标准与输入数据'))
+        }
+      }
       if (from === 0 && to >= 1 && this.pendingTaskId) {
         this.commitPendingTask()
       }
@@ -1837,6 +2020,18 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
       const list = this.standards || []
       const ghg = list.find(s => s.code === 'GHG Protocol')
       return (ghg || list[0] || {}).code || ''
+    },
+    async loadEnterpriseInfo() {
+      try {
+        const res = await listEnterpriseEntities()
+        const row = (res.data || [])[0]
+        if (!row) return
+        this.currentEnterprise = row.name
+        this.currentIndustry = row.industry || this.currentIndustry
+        this.enterpriseInfo = row
+      } catch (e) {
+        console.error('[enterprise] load failed', e && e.message)
+      }
     },
     // 确保默认选中第一条标准
     ensureDefaultStandard() {
@@ -2659,10 +2854,7 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
     /** 行业画像：按企业行业推荐重点排放源（引导用户识别清单） */
     // ===== 资源台账读取 =====
     /** 读取组织资源台账 */
-    _srcLib() {
-      try { return JSON.parse(localStorage.getItem('org_resources_v3') || '[]') } catch (e) { return [] }
-    },
-    /** 资源台账由组织资源库维护，空库时不生成演示设备。 */
+    _srcLib() { return [] },
     seedResourceLibraryIfEmpty() { return false },
     /** 台账 → 核算清单（modelStages）：按 范围 → 大类 → 排放源 → 排放单元 组装 */
     syncModelStagesFromLedger() {
@@ -3576,6 +3768,34 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
       return HINTS[industry] || null
     },
 
+    /** 阶段2：场景 Skill 预填，再以标准明确项固化 */
+    initBjBoundary() {
+      const defaults = getBoundaryDefaults('BJ')
+      if (defaults && defaults.template) {
+        const tpl = defaults.template
+        ;['lifecycleScope', 'unitType', 'unitDetail', 'allocationRule', 'timeBoundary'].forEach(field => {
+          if (tpl[field]) this.$set(this.boundaryConfig, field, tpl[field])
+        })
+        this.boundarySourceMeta = { ...defaults.sourceMeta, appliedAt: new Date().toLocaleString('zh-CN') }
+      }
+      this.syncBjBoundaryFromStandard()
+    },
+    syncBjBoundaryFromStandard() {
+      const cfg = this.selectedStandardConfig
+      if (!cfg || !this.boundaryConfig) return
+      const bt = cfg.boundaryTemplate || {}
+      if (cfg.scopeFixedValue) this.$set(this.boundaryConfig, 'lifecycleScope', cfg.scopeFixedValue)
+      if (bt.unitType) this.$set(this.boundaryConfig, 'unitType', bt.unitType)
+      if (bt.unitDetail) this.$set(this.boundaryConfig, 'unitDetail', bt.unitDetail)
+      if (bt.allocationRule) this.$set(this.boundaryConfig, 'allocationRule', bt.allocationRule)
+      if (bt.cutoffItemThreshold) this.$set(this.boundaryConfig, 'cutoffItemThreshold', bt.cutoffItemThreshold)
+      if (bt.cutoffTotalThreshold) this.$set(this.boundaryConfig, 'cutoffTotalThreshold', bt.cutoffTotalThreshold)
+      if (bt.timeBoundary) this.$set(this.boundaryConfig, 'timeBoundary', bt.timeBoundary)
+      if (bt.lifecycleScope && !cfg.scopeFixedValue) this.$set(this.boundaryConfig, 'lifecycleScope', bt.lifecycleScope)
+      if (this.boundarySourceMeta) {
+        this.boundarySourceMeta = { ...this.boundarySourceMeta, standardCode: cfg.code, standardName: cfg.name }
+      }
+    },
     onBoundaryEdit(field) {
       // 核算范围变化 → 自动生成说明（说明只读，不允许手工编辑）
       if (field === 'unitType') {
@@ -3647,6 +3867,9 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
     },
   },
   mounted() {
+    this.loadEnterpriseInfo()
+    this.loadBjStandardsFromBackend()
+    this.$nextTick(() => this.initBjBoundary())
     // 从工作台「新建核算」进入：直接开启阶段1（政策标准）
     // 从工作台点击任务卡片进入：继续该任务
     if (this.$route && this.$route.query && this.$route.query.task) {
@@ -3661,12 +3884,19 @@ import { loadOrgStandardsForAgent, loadBjStandardsForAgent, ensureSeed } from '@
     }
     // 从工作台「新建核算」进入：直接开启阶段1（政策标准）
     if (this.$route && this.$route.query && this.$route.query.new) {
-      this.$nextTick(() => {
+      this.$nextTick(async () => {
+        try { await this.loadTasksFromBackend() } catch (e) { /* 新建仍可继续 */ }
         this.startNewTask()
         // 预填工作台解析出的核算时间范围
         const q = this.$route.query
         if (q.start && q.end) {
           this.periodRange = [q.start, q.end]
+          try {
+            if (!(await this.commitTaskAtStage1())) throw new Error('缺少核算时间范围')
+          } catch (e) {
+            this.$message.error('北京碳任务创建失败：' + (e.message || '请检查后端服务'))
+            return
+          }
         }
         // 清除 query，避免刷新重复触发
         const rest = Object.assign({}, q)

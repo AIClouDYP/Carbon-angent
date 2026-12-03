@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.js",
+    "start:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-local.ps1",
     "start:bg": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-bg.ps1",
     "stop:bg": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-bg.ps1",
     "serve": "vue-cli-service serve --port 8080",

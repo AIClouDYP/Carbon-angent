@@ -717,3 +717,212 @@ code {
   background-color: #0067fe !important;
 }
 
+
+/* ===== 资源台账 / 运维管理：统一页面骨架 ===== */
+.resource-library-page {
+  --resource-page-gap: 16px;
+  --resource-card-radius: 8px;
+  --resource-card-border: #e5eaf2;
+  --resource-title-size: 20px;
+  --resource-control-height: 32px;
+}
+
+.resource-library-page.resource-library-page .page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
+}
+
+.resource-library-page .header-left { min-width: 0; flex: 1; }
+
+.resource-library-page.resource-library-page .page-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--text-primary, #0f172a);
+  font-size: var(--resource-title-size);
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.resource-library-page .page-title i { color: var(--primary, #0067fe); }
+
+.resource-library-page .header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.resource-library-page.resource-library-page .toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 0 10px;
+}
+
+.resource-library-page .toolbar .el-input,
+.resource-library-page .toolbar .el-select,
+.resource-library-page .toolbar .el-button { margin-left: 0 !important; }
+
+.resource-library-page .toolbar .el-input__inner,
+.resource-library-page .toolbar .el-select .el-input__inner {
+  height: var(--resource-control-height);
+  line-height: var(--resource-control-height);
+}
+
+.resource-library-page.resource-library-page .table-wrapper,
+.resource-library-page .table-container,
+.resource-library-page .list-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.resource-library-page.resource-library-page .table-title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  padding: 7px 14px;
+  border-bottom: 1px solid #eef2f7;
+  background: #ffffff;
+}
+
+.resource-library-page .table-title-text {
+  color: #303133;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.resource-library-page .table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.resource-library-page .el-table { border-radius: 0; }
+
+.resource-library-page .el-table th.el-table__cell {
+  background: #f8fafc !important;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.resource-library-page .el-table td.el-table__cell,
+.resource-library-page .el-table th.el-table__cell { padding: 8px 0; }
+
+.resource-library-page .el-table .el-button--text {
+  padding: 2px 4px;
+  font-size: 12px;
+}
+
+.resource-library-page.resource-library-page .pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 46px;
+  padding: 7px 14px;
+  border-top: 1px solid #eef2f7;
+  background: #ffffff;
+}
+
+.resource-library-page.resource-library-page .empty-state {
+  flex: 1;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #909399;
+  text-align: center;
+}
+
+.resource-library-page .empty-state > i {
+  margin-bottom: 4px;
+  color: #c0c4cc;
+  font-size: 38px;
+}
+
+.resource-library-page .empty-state > p {
+  margin: 0;
+  color: #606266;
+  font-size: 14px;
+}
+
+.resource-library-page .empty-state > span {
+  color: #a8abb2;
+  font-size: 12px;
+}
+
+.resource-library-page.resource-library-page .el-dialog { border-radius: 10px; }
+
+.resource-library-page .el-dialog__header {
+  padding: 16px 20px;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.resource-library-page .el-dialog__body { padding: 18px 20px; }
+
+.resource-library-page .el-dialog__footer {
+  padding: 12px 16px;
+  border-top: 1px solid #eef2f7;
+}
+
+.resource-library-page .table-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+/* Element 表格统一空数据区：固定高度、居中，不显示空表横向滚动条 */
+.resource-library-page .table-scroll {
+  display: flex;
+  flex-direction: column;
+}
+
+.resource-library-page .table-scroll > .el-table {
+  flex: 1;
+  min-height: 0;
+}
+
+.resource-library-page .el-table__empty-block {
+  min-height: 180px !important;
+  height: 180px !important;
+}
+
+.resource-library-page .el-table__empty-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: #909399;
+  font-size: 14px;
+}
+
+.resource-library-page .el-table__body-wrapper.is-scrolling-none .el-scrollbar__bar.is-horizontal {
+  display: none !important;
+}
+.resource-library-page .toolbar .el-input,
+.resource-library-page .toolbar .el-select,
+.resource-library-page .toolbar .el-button { margin-left: 0 !important; }
+
+/* 筛选区：搜索在最左，筛选项依次排列，主操作靠右 */
+.resource-library-page .toolbar .el-input { flex: 0 0 auto; }
+.resource-library-page .toolbar .el-select { flex: 0 0 auto; }

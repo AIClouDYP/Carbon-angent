@@ -10,6 +10,7 @@ import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
 import { annotateFactor } from '@/utils/factorAnnotationService'
 import { loadEnterpriseFactors, saveEnterpriseFactors } from '@/utils/factorDataContract'
 import { getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/modelSkillConfig'
+import { listAccountingTasks } from '@/api/accounting'
 ﻿export default {
   data() {
     return {
@@ -2370,14 +2371,17 @@ import { getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/mo
         ? candidates.map(sop => `使用SOP创建：${sop.name}`).concat(['上传材料创建'])
         : ['上传材料创建']
       return { content, suggestions }
-    },    checkStage3SopLibrary() {
+    },    async checkStage3SopLibrary() {
       if (!this.modelEntryInitialized) return
       this.stage3SopStatus = 'checking'
       const task = (this.taskList || []).find(t => t.id === this.currentTaskId) || {}
       let sops = []
       try { sops = JSON.parse(localStorage.getItem('cfp_sops') || '[]') } catch (e) { sops = [] }
       let tasks = []
-      try { tasks = JSON.parse(localStorage.getItem('cfp_task_list') || '[]') } catch (e) { tasks = [] }
+      try {
+        const res = await listAccountingTasks({ scenarioCode: 'PCF' })
+        tasks = Array.isArray(res.data) ? res.data : []
+      } catch (e) { tasks = [] }
       const standard = String(this.selectedStandard || task.standard || '')
       const productName = String(task.productName || this.currentProductName || '')
       const currentBoundary = this.boundaryConfig || {}

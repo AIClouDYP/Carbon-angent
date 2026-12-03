@@ -1,6 +1,7 @@
 import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@/utils/factorMatchingService'
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
-import { loadPefStandardsForAgent, ensureSeed } from '@/utils/policyStandardService'
+import { loadPefStandardsForAgent, ensureSeed, loadStandardsForScenarioFromBackend, getBoundaryDefaults } from '@/utils/policyStandardService'
+import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
 ﻿export default {
   data() {
     return {
@@ -59,10 +60,12 @@ import { loadPefStandardsForAgent, ensureSeed } from '@/utils/policyStandardServ
       conversationHistory: [],
       currentConversationId: null,
       currentStepIndex: 0,
+      stageSkillRuns: stageSkillStateMap(),
       selectedStandard: '',
       standardPickerOpen: false,   // 标准切换列表展开态
       selectedUnit: 'declaration',
       boundarySubStep: 0, // 阶段二内5个子步骤: 0-4
+      boundarySourceMeta: null,
       isModelBuilt: false, // 是否构建了核算模型
       modelValidated: false, // 模型是否已通过结构校验
       highlightProc: null, // 阶段3新增单元过程后的高亮定位 { gi, pi }
@@ -173,6 +176,34 @@ import { loadPefStandardsForAgent, ensureSeed } from '@/utils/policyStandardServ
       validationActiveTab: 'validation',
       validationItems: this.createDefaultValidationItems(),
       supplementFiles: []
+    }
+  },
+  watch: {
+    selectedStandard() {
+      this.$nextTick(() => this.syncPefBoundaryFromStandard())
+    }
+  },
+  computed: {
+    isBoundaryLocked() {
+      return field => {
+        const cfg = this.selectedStandardConfig || {}
+        const bt = cfg.boundaryTemplate || {}
+        if (field === 'lifecycleScope') return Boolean(cfg.scopeFixedValue)
+        if (field === 'unitType') return Boolean(bt.allowedUnitTypes && bt.allowedUnitTypes.length === 1)
+        if (field === 'allocationRule') return Boolean(bt.allocationRule)
+        if (field === 'cutoffItemThreshold') return Boolean(bt.cutoffItemThreshold)
+        if (field === 'cutoffTotalThreshold') return Boolean(bt.cutoffTotalThreshold)
+        return false
+      }
+    },
+    accountingBoundaryCutoffItemRecommendation() {
+      return ((this.selectedStandardConfig || {}).boundaryTemplate || {}).cutoffItemThreshold || this.boundaryConfig.cutoffItemThreshold
+    },
+    accountingBoundaryTimeRecommendation() {
+      return ((this.selectedStandardConfig || {}).boundaryTemplate || {}).timeBoundary || ''
+    },
+    accountingBoundaryCutoffTotalRecommendation() {
+      return ((this.selectedStandardConfig || {}).boundaryTemplate || {}).cutoffTotalThreshold || this.boundaryConfig.cutoffTotalThreshold
     }
   },
   computed: {
@@ -808,6 +839,119 @@ import { loadPefStandardsForAgent, ensureSeed } from '@/utils/policyStandardServ
     }
   },
   methods: {
+    captureStageSkillRun(stageIndex) {
+      const idx = Number(stageIndex)
+      if (!idx || idx < 1 || idx > 8) return null
+      if (!this.stageSkillRuns) this.stageSkillRuns = stageSkillStateMap()
+      const run = buildStageSkillRun(this.selectedStandardConfig, idx, this.buildStageSkillInput(idx))
+      if (!run) return null
+      const prev = this.stageSkillRuns[String(idx)]
+      if (prev && prev.output) {
+        run.output = prev.output
+        run.status = prev.status
+        run.startedAt = prev.startedAt
+        run.finishedAt = prev.finishedAt
+      }
+      this.$set(this.stageSkillRuns, String(idx), run)
+      this.stageSkillContext = run
+      return run
+    },
+    buildStageSkillInput(stageIndex) {
+      return {
+        stageIndex,
+        scenarioKey: 'PEF',
+        taskId: this.currentTaskId || '',
+        standardCode: this.selectedStandard,
+        boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+        modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
+        validationItems: JSON.parse(JSON.stringify(this.validationItems || []))
+      }
+    },
+    async executeStageSkill(stageIndex) {
+      const idx = Number(stageIndex)
+      if (!this.stageSkillRuns) this.stageSkillRuns = stageSkillStateMap()
+      const state = this.stageSkillRuns[String(idx)] || buildStageSkillRun(this.selectedStandardConfig, idx, null)
+      const input = this.buildStageSkillInput(idx)
+      const result = await runStageSkill({
+        standard: this.selectedStandardConfig,
+        stageIndex: idx,
+        input,
+        state,
+        handler: ({ skill }) => this.buildStageSkillOutput(idx, skill, input)
+      })
+      this.$set(this.stageSkillRuns, String(idx), state)
+      this.stageSkillContext = state
+      await this.saveStageSnapshot()
+      return result
+    },
+    buildStageSkillOutput(stageIndex, skill, input) {
+      const base = { knowledgeGroups: (skill.knowledge || []).map(group => group.name) }
+      if (stageIndex === 1) {
+        return {
+          ...base,
+          boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+          missing: ['lifecycleScope', 'timeBoundary'].filter(key => !this.boundaryConfig || !this.boundaryConfig[key])
+        }
+      }
+      if (stageIndex === 2) {
+        return { ...base, modelStages: JSON.parse(JSON.stringify(this.modelStages || [])) }
+      }
+      if (stageIndex === 3) {
+        return {
+          ...base,
+          modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
+          validationItems: JSON.parse(JSON.stringify(this.validationItems || []))
+        }
+      }
+      if (stageIndex === 4) {
+        return {
+          ...base,
+          validationItems: JSON.parse(JSON.stringify(this.validationItems || [])),
+          matchedFactors: (this.validationItems || []).filter(item => item.factor || item.factorValue).length
+        }
+      }
+      if (stageIndex === 5) {
+        return {
+          ...base,
+          validationItems: JSON.parse(JSON.stringify(this.validationItems || [])),
+          unresolved: (this.validationItems || []).filter(item => item.status !== 'resolved' && item.status !== 'skipped').length
+        }
+      }
+      if (stageIndex === 6) {
+        return {
+          ...base,
+          totalEmission: this.totalCarbonEmission,
+          modelStages: JSON.parse(JSON.stringify(this.modelStages || []))
+        }
+      }
+      if (stageIndex === 7) {
+        return { ...base, analysisProfile: JSON.parse(JSON.stringify(this.analysisProfile || {})) }
+      }
+      return { ...base, reportProfile: JSON.parse(JSON.stringify(this.reportProfile || this.parkReportProfile || {})) }
+    },
+    async runStageSkillAndAdvance(from, to) {
+      if (to >= 1) await this.executeStageSkill(to)
+    },
+    async onStepChanged(from, to) {
+      if (to >= 1) {
+        try {
+          await this.executeStageSkill(to)
+        } catch (e) {
+          this.currentStepIndex = from
+          this.$message.error('阶段 Skill 执行失败，已停留在当前阶段：' + (e.message || '请检查标准与输入数据'))
+        }
+      }
+    },
+    async loadPefStandardsFromBackend() {
+      try {
+        const list = await loadStandardsForScenarioFromBackend('PEF')
+        if (!list.length) return
+        this.standards = list
+        if (!this.standards.some(s => s.code === this.selectedStandard)) this.selectedStandard = list[0].code
+      } catch (e) {
+        console.error('[pef-standard] backend load failed', e && e.message)
+      }
+    },
     /** 阶段2确认栏：日期未填或顺序错误时直接提示并禁用 */
     boundaryConfirmConfig() {
       const error = this.validateBoundaryBeforeNextStage()
@@ -832,6 +976,11 @@ import { loadPefStandardsForAgent, ensureSeed } from '@/utils/policyStandardServ
      * 返回 null 表示通过，否则返回给用户展示的错误信息。
      */
     validateBoundaryBeforeNextStage() {
+      const b = this.boundaryConfig || {}
+      if (!b.lifecycleScope) return '生命周期范围为必填项，请先完成阶段2配置。'
+      if (!b.unitType) return '量化单位为必填项，请先完成阶段2配置。'
+      if (!b.unitDetail) return '量化单位定义为必填项，请先完成阶段2配置。'
+      if (!b.allocationRule) return '分配规则为必填项，请先完成阶段2配置。'
       const range = String((this.boundaryConfig && this.boundaryConfig.timeBoundary) || '').trim()
       if (!range) return '时间边界为必填项，请先选择完整的开始日期和结束日期。'
       // 仅以「空格 - 空格」分隔起止日期，避免把日期自身的连字符当成分隔符
@@ -2008,6 +2157,34 @@ import { loadPefStandardsForAgent, ensureSeed } from '@/utils/policyStandardServ
       const opt = all.find(o => o.value === val)
       return opt ? opt.color : '#909399'
     },
+    /** 阶段2：场景 Skill 预填，再以标准明确项固化 */
+    initPefBoundary() {
+      const defaults = getBoundaryDefaults('PEF')
+      if (defaults && defaults.template) {
+        const tpl = defaults.template
+        ;['lifecycleScope', 'unitType', 'unitDetail', 'allocationRule', 'timeBoundary'].forEach(field => {
+          if (tpl[field]) this.$set(this.boundaryConfig, field, tpl[field])
+        })
+        this.boundarySourceMeta = { ...defaults.sourceMeta, appliedAt: new Date().toLocaleString('zh-CN') }
+      }
+      this.syncPefBoundaryFromStandard()
+    },
+    syncPefBoundaryFromStandard() {
+      const cfg = this.selectedStandardConfig
+      if (!cfg || !this.boundaryConfig) return
+      const bt = cfg.boundaryTemplate || {}
+      if (cfg.scopeFixedValue) this.$set(this.boundaryConfig, 'lifecycleScope', cfg.scopeFixedValue)
+      if (bt.unitType) this.$set(this.boundaryConfig, 'unitType', bt.unitType)
+      if (bt.unitDetail) this.$set(this.boundaryConfig, 'unitDetail', bt.unitDetail)
+      if (bt.allocationRule) this.$set(this.boundaryConfig, 'allocationRule', bt.allocationRule)
+      if (bt.cutoffItemThreshold) this.$set(this.boundaryConfig, 'cutoffItemThreshold', bt.cutoffItemThreshold)
+      if (bt.cutoffTotalThreshold) this.$set(this.boundaryConfig, 'cutoffTotalThreshold', bt.cutoffTotalThreshold)
+      if (bt.timeBoundary) this.$set(this.boundaryConfig, 'timeBoundary', bt.timeBoundary)
+      if (bt.lifecycleScope && !cfg.scopeFixedValue) this.$set(this.boundaryConfig, 'lifecycleScope', bt.lifecycleScope)
+      if (this.boundarySourceMeta) {
+        this.boundarySourceMeta = { ...this.boundarySourceMeta, standardCode: cfg.code, standardName: cfg.name }
+      }
+    },
     onBoundaryEdit(field) {
       // 更新取舍规则汇总值
       if (field === 'cutoffItemThreshold' || field === 'cutoffTotalThreshold') {
@@ -2090,6 +2267,8 @@ import { loadPefStandardsForAgent, ensureSeed } from '@/utils/policyStandardServ
     },
   },
   mounted() {
+    this.loadPefStandardsFromBackend()
+    this.$nextTick(() => this.initPefBoundary())
     // 加载用户偏好
     this.loadUserPreferences()
     // 从第二层跳转过来时，直接进入九阶段（跳过初始化对话）
