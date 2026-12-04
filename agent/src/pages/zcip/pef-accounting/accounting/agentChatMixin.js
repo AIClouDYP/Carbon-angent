@@ -297,10 +297,22 @@ export default {
       }
       const id = 'task-' + Date.now()
       const queryTaskId = this.$route.query.taskId ? decodeURIComponent(this.$route.query.taskId) : ''
-      const existingTask = queryTaskId ? this.taskList.find(t => t.id === queryTaskId) : null
+      let existingTask = queryTaskId ? this.taskList.find(t => t.id === queryTaskId) : null
+      if (queryTaskId && !existingTask) {
+        for (let retry = 0; retry < 3 && !existingTask; retry++) {
+          await new Promise(resolve => setTimeout(resolve, 350))
+          try { await this.loadTasksFromBackend() } catch (e) { /* retry */ }
+          existingTask = this.taskList.find(t => t.id === queryTaskId)
+        }
+      }
       if (existingTask) {
         this.continueTask(existingTask)
         this.$nextTick(() => { this.scrollToBottom() })
+        return
+      }
+      if (queryTaskId) {
+        this.$message.error('刚创建的任务暂未同步，请返回任务列表后重新进入')
+        this.pageMode = 'task-active'
         return
       }
       // 产品名优先级：SOP继承 > query参数 > 默认值
@@ -308,7 +320,7 @@ export default {
       const task = {
         id: id,
         productName: inheritData ? inheritData.productName : (queryProductName || '产品环境足迹核算'),
-        standard: inheritData ? inheritData.standard : 'ISO 14067',
+        standard: inheritData ? inheritData.standard : '',
         sopId: inheritData ? inheritData.sopId : null,
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
@@ -366,7 +378,7 @@ export default {
       const task = {
         id: id,
         productName: productName || '新核算任务',
-        standard: isWind ? 'GB/T 24067-2024' : 'QC/T 1248-2025',
+        standard: isWind ? 'GB/T 24067-2024' : '',
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
         updatedAt: new Date().toLocaleString('zh-CN'),
@@ -399,7 +411,7 @@ export default {
       const task = {
         id: id,
         productName: this.newTaskProductName.trim(),
-        standard: this.newTaskStandard || 'QC/T 1248-2025',
+        standard: this.newTaskStandard || '',
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
         updatedAt: new Date().toLocaleString('zh-CN'),

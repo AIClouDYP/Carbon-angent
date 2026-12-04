@@ -334,31 +334,23 @@
               @select-all="selectAllFactorLibs"
               @elec-mode-change="onElecFactorModeChange"
             >
-              <!-- ① 核算主体 -->
-              <div class="boundary-edit-row">
-                <span class="boundary-edit-label">园区名称</span>
-                <el-input v-model="parkBasicInfo.name" size="mini" class="boundary-edit-control" placeholder="请输入园区名称"></el-input>
-              </div>
-              <div class="boundary-edit-row">
-                <span class="boundary-edit-label">园区面积</span>
-                <el-input v-model="parkBasicInfo.area" size="mini" class="boundary-edit-control" placeholder="如 12.5">
-                  <template slot="append">km²</template>
-                </el-input>
-              </div>
-
-              <!-- ② 核算边界（只读） -->
+              <!-- ① 核算边界 -->
               <div class="boundary-edit-row">
                 <span class="boundary-edit-label">边界类型</span>
                 <span class="boundary-readonly-text">园区法定地理边界</span>
               </div>
               <div class="boundary-edit-row boundary-edit-row-tall">
-                <span class="boundary-edit-label">核算范围</span>
+                <span class="boundary-edit-label">纳入排放类别</span>
                 <div class="boundary-scope-tags">
                   <span class="boundary-scope-tag">化石燃料燃烧排放</span>
                   <span class="boundary-scope-tag">能源加工转换排放</span>
                   <span class="boundary-scope-tag">净购入电力热力隐含排放</span>
                   <span class="boundary-scope-tag">工业过程排放</span>
                 </div>
+              </div>
+              <div class="boundary-edit-row">
+                <span class="boundary-edit-label">数据归集方式</span>
+                <span class="boundary-readonly-text">按企业、公共设施归集</span>
               </div>
               <div class="boundary-edit-row">
                 <span class="boundary-edit-label">气体范围</span>

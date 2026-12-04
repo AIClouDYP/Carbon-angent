@@ -70,7 +70,7 @@ export const agentRegistry = [
     category: '碳市场',
     desc: '基于组织碳核算引擎，固定匹配北京碳市场核算标准（北京市企业CO₂核算和报告指南+碳排放权交易管理办法+配额核定方案），支持重点排放单位排放核算、配额履约数据填报与核查对接',
     status: '可用',
-    route: '/beijing-carbon/accounting/agent',
+    route: '/agent-center/apps/beijing-carbon',
     todayCompleted: 12,
     todayRunning: 1,
     todayExceptions: 0,

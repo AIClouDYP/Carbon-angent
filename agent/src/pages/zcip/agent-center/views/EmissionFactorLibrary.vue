@@ -41,7 +41,7 @@
           </template>
         </el-table-column>
         <el-table-column label="因子数量" width="90" align="center">
-          <template slot-scope="{ row }">{{ row.factors.length }}</template>
+          <template slot-scope="{ row }">{{ row.isTimeSpace ? (row.records || []).length : row.factors.length }}</template>
         </el-table-column>
         <el-table-column label="数据来源" prop="publisher" width="160"></el-table-column>
         <el-table-column label="覆盖地区" prop="region" width="120"></el-table-column>
@@ -798,7 +798,9 @@ import { listKnowledgeItems, bulkUpsertKnowledgeItems } from '@/api/knowledge'
 import {
   parseImportText,
   buildCoverageReport,
-  buildTemplateCSV
+  buildTemplateCSV,
+  generateBeijingDemoRecords,
+  BEIJING_DEMO_META
 } from '@/utils/electricityFactorService'
 import { hourLabel, LEVEL_LABELS } from '@/utils/regionDict'
 import { loadMatchingRules, saveMatchingRules, resetMatchingRules } from '@/utils/factorMatchingService'
@@ -1005,9 +1007,9 @@ export default {
           ]
         },
         {
-          id: 'ELEC-TS', name: '分时分区电碳因子库', type: '时空因子库', publisher: '待接入电力交易中心/电网调度机构数据', region: '中国', version: '待接入真实数据', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-lightning', color: '#E6A23C',
-          isTimeSpace: true, temporalGranularity: 'hourly', spatialGranularity: 'province+city', coveragePeriod: '', regionCount: 0, dayCount: 0, unit: 'kgCO₂e/kWh',
-          formatDesc: '库条目保留，模拟记录已清空。仅通过CSV导入真实区域/日期/小时/碳强度数据后启用。', extraColumns: [{ key: 'regionLevel', label: '层级', width: 90, align: 'center' }, { key: 'date', label: '日期', width: 110, align: 'center' }, { key: 'hourLabel', label: '时段', width: 120, align: 'center' }], factors: [], records: []
+          id: 'ELEC-TS', name: '分时分区电碳因子库', type: '时空因子库', publisher: '平台模拟数据（北京2023年均锚定）', region: '北京', version: '2023模拟版（年均锚定）', factorCount: 8760, status: '启用', sourceTier: 4, icon: 'el-icon-lightning', color: '#E6A23C',
+          isTimeSpace: true, temporalGranularity: 'hourly', spatialGranularity: 'province+city', coveragePeriod: '2023-01-01 ~ 2023-12-31', regionCount: 1, dayCount: 365, unit: 'kgCO₂e/kWh',
+          formatDesc: '北京 2023 年全年逐小时模拟电碳因子 · 年均锚定 0.5554 kgCO₂/kWh · 覆盖 365 天 × 24 小时', extraColumns: [{ key: 'regionLevel', label: '层级', width: 90, align: 'center' }, { key: 'date', label: '日期', width: 110, align: 'center' }, { key: 'hourLabel', label: '时段', width: 120, align: 'center' }], factors: [], records: generateBeijingDemoRecords()
         }
       ]
     }
@@ -1608,7 +1610,7 @@ export default {
         version: db.version || '',
         status: db.status || '启用',
         source: db.publisher || '',
-        factorCount: (db.factors || []).length
+        factorCount: db.isTimeSpace ? (db.records || []).length : (db.factors || []).length
       }))
       return bulkUpsertKnowledgeItems('factors', items).catch(e => {
         console.warn('[factor-library] persist failed', e && e.message)
@@ -1622,8 +1624,13 @@ export default {
           const builtIns = this.databases.filter(db => trustedIds.indexOf(db.id) > -1)
           const remoteById = {}
           res.data.forEach(db => { remoteById[db.id] = db })
-          this.databases = builtIns.map(db => remoteById[db.id] || db)
-            .concat(res.data.filter(db => trustedIds.indexOf(db.id) === -1))
+          this.databases = builtIns.map(db => {
+            const remote = remoteById[db.id]
+            if (!remote) return db
+            // 空的分时分区库使用内置北京模拟数据，避免历史空库覆盖默认数据
+            if (db.id === 'ELEC-TS' && !(remote.records || []).length) return db
+            return remote
+          }).concat(res.data.filter(db => trustedIds.indexOf(db.id) === -1))
           return
         }
         await this.persistDatabases()

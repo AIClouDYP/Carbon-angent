@@ -11,7 +11,9 @@
       </div>
     </div>
     <div class="boundary-edit-list">
+      <div class="boundary-subgroup-title"><i class="el-icon-guide"></i><span>场景特有边界</span><small>由标准知识 + 场景 Skill 驱动</small></div>
       <slot></slot>
+      <div class="boundary-subgroup-title"><i class="el-icon-connection"></i><span>公共配置</span><small>时间边界与可用因子库范围</small></div>
       <div class="boundary-edit-row boundary-time-row">
         <span class="boundary-edit-label boundary-time-label">时间边界</span>
         <div class="boundary-time-stack">
@@ -72,6 +74,10 @@ export default {
 .boundary-stage .boundary-source-bar { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 2px 8px; border: 1px solid #e2e8f0; border-radius: 999px; background: #f8fafc; color: #475569; font-size: 13px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .boundary-stage .boundary-source-bar i { color: #0067fe; font-size: 13px; flex: none; }
 .boundary-stage .boundary-edit-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.boundary-stage .boundary-subgroup-title { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 2px 2px 0; color: #475569; font-size: 12px; font-weight: 600; }
+.boundary-stage .boundary-subgroup-title:first-child { margin-top: 0; }
+.boundary-stage .boundary-subgroup-title i { color: #0067fe; }
+.boundary-stage .boundary-subgroup-title small { color: #94a3b8; font-size: 11px; font-weight: 400; }
 .boundary-stage .boundary-edit-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border: 1px solid #ebeef5; border-radius: 6px; background: #fff; transition: border-color .2s; }
 .boundary-stage .boundary-edit-row:hover { border-color: #c0e3ff; }
 .boundary-stage .boundary-edit-label { flex: 0 0 80px; width: 80px; min-width: 80px; color: #303133; font-size: 13px; font-weight: 600; white-space: nowrap; }

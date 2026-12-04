@@ -8,7 +8,7 @@
  * 存储：以「库」为单位，records 为扁平数组；按 (regionCode, date, hour) 唯一
  */
 
-import { normalizeRegion, normalizeDate, normalizeHour, LEVEL_PRIORITY } from './regionDict'
+import { normalizeRegion, normalizeDate, normalizeHour, LEVEL_PRIORITY, PROVINCES } from './regionDict'
 
 // ============ CSV 表头映射（支持多种写法） ============
 const HEADER_MAP = {
@@ -85,6 +85,95 @@ const EMISSION_RATE = {
   wind: 0.015,
   solar: 0.048,
   nuclear: 0.012
+}
+
+// Beijing 2023 simulation seed, calibrated to the official annual factor.
+const BEIJING_DEMO_ANCHOR = 0.5554
+const BEIJING_DEMO_VERSION = '2023模拟版（年均锚定）'
+const BEIJING_DEMO_SOURCE = '北京分时分区电碳因子模拟数据（2023，年均锚定0.5554 kgCO₂/kWh）'
+const BEIJING_MIX = { coal: 0.02, gas: 0.18, hydro: 0.08, wind: 0.14, solar: 0.10, nuclear: 0 }
+
+function localDateString(date) {
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
+}
+
+function roundFactor(value) {
+  return Math.round(value * 10000) / 10000
+}
+
+/**
+ * Generate 8760 hourly simulated Beijing electricity factors for 2023.
+ * The annual arithmetic mean is calibrated to the official annual factor.
+ */
+export function generateBeijingDemoRecords() {
+  const raw = []
+  const start = new Date(2023, 0, 1)
+  const end = new Date(2023, 11, 31)
+
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    const month = d.getMonth() + 1
+    const date = localDateString(d)
+    const seasonFactor = (month >= 11 || month <= 2) ? 1.12 : ((month >= 6 && month <= 8) ? 1.04 : 1.0)
+    for (let hour = 0; hour < 24; hour++) {
+      const mix = modulateMix(BEIJING_MIX, hour)
+      const base = calcIntensity(mix)
+      const peakFactor = ((hour >= 8 && hour <= 10) || (hour >= 18 && hour <= 20)) ? 1.035 : 1
+      const daySeed = (d.getDate() * 31 + month * 47 + hour * 17) % 100
+      const wave = 0.985 + daySeed / 3300
+      raw.push({ date, hour, mix, value: base * seasonFactor * peakFactor * wave })
+    }
+  }
+
+  const rawMean = raw.reduce((sum, item) => sum + item.value, 0) / raw.length
+  const calibration = BEIJING_DEMO_ANCHOR / rawMean
+
+  return raw.map(item => ({
+    regionCode: '11',
+    regionName: '北京',
+    regionLevel: 'province',
+    parentCode: null,
+    grid: '华北',
+    date: item.date,
+    hour: item.hour,
+    value: roundFactor(item.value * calibration),
+    unit: 'kgCO₂e/kWh',
+    quality: 'simulated',
+    source: BEIJING_DEMO_SOURCE,
+    generationMix: item.mix
+  }))
+}
+
+/** 当前内置分时分区因子覆盖的区域。扩展新地区数据时同步维护此列表。 */
+export const TIMESPACE_COVERED_REGIONS = ['北京']
+
+/** 地址可能带区县/开发区后缀，先直接归一化，再尝试去掉常见园区后缀。 */
+export function normalizeTimespaceRegion(input) {
+  const raw = String(input || '').trim()
+  if (!raw) return null
+  // 直辖市名称优先按省级归一化，避免“北京市区”等城市别名抢先命中。
+  const municipality = PROVINCES.find(p => raw.indexOf(p.name) > -1 && ['北京', '天津', '上海', '重庆'].indexOf(p.name) > -1)
+  if (municipality) return { code: municipality.code, name: municipality.name, level: 'province', parentCode: null, grid: municipality.grid }
+  const direct = normalizeRegion(raw)
+  if (direct) return direct
+  const compact = raw.replace(/(经济技术开发区|经济开发区|开发区|高新区|新区|园区|厂区|厂址)$/g, '')
+  return compact !== raw ? normalizeRegion(compact) : null
+}
+
+/** 当前区域是否具备可用的分时分区因子；市级缺失时回退所属省级。 */
+export function hasTimespaceFactorForRegion(regionName) {
+  const region = normalizeTimespaceRegion(regionName)
+  if (!region) return false
+  if (TIMESPACE_COVERED_REGIONS.indexOf(region.name) > -1) return true
+  const parent = PROVINCES.find(p => p.code === region.parentCode)
+  return Boolean(parent && TIMESPACE_COVERED_REGIONS.indexOf(parent.name) > -1)
+}
+export const BEIJING_DEMO_META = {
+  version: BEIJING_DEMO_VERSION,
+  coveragePeriod: '2023-01-01 ~ 2023-12-31',
+  dayCount: 365,
+  regionCount: 1,
+  anchor: BEIJING_DEMO_ANCHOR,
+  source: BEIJING_DEMO_SOURCE
 }
 
 /** 计算发电结构对应的碳强度 */

@@ -538,7 +538,7 @@ export default {
           suggests: ['确认使用当前标准']
         },
         1: {
-          right: '右侧为**核算边界配置**（组织边界 / 核算范围 / 基准年 / 数据所属期 / 排放因子库），可自由调整；重要性阈值按标准自动确定。确认后进入核算模型。',
+          right: '右侧为**核算边界配置**（组织边界 / 核算范围 / 基准年 / 时间边界 / 排放因子库），可自由调整。确认后进入核算模型。',
           suggests: ['确认边界配置']
         },
         2: {
@@ -677,9 +677,11 @@ export default {
       // 从快照恢复所有阶段状态数据
       this.currentStepIndex = snapshot.currentStepIndex || 0
       this.selectedStandard = snapshot.selectedStandard || this.defaultStandardCode()
-      this.selectedUnit = snapshot.selectedUnit || 'declaration'
+      this.selectedUnit = snapshot.selectedUnit || 'scope123'
       this.boundarySubStep = snapshot.boundarySubStep || 0
       this.boundaryConfig = snapshot.boundaryConfig ? JSON.parse(JSON.stringify(snapshot.boundaryConfig)) : this.boundaryConfig
+      this.boundaryConfig.unitType = this.normalizeOrgScope(this.boundaryConfig.unitType)
+      this.selectedUnit = this.normalizeOrgScope(this.selectedUnit)
       // 旧快照可能缺 baseYear（新增字段），补齐默认值
       if (this.boundaryConfig && !this.boundaryConfig.baseYear) {
         this.boundaryConfig.baseYear = '2024'
@@ -944,10 +946,6 @@ export default {
         unitType: 'scope123',
         unitDetail: '覆盖范围1（直接排放）、范围2（外购能源间接）、范围3（价值链其他间接）',
         baseYear: '2024',
-        allocationRule: 'facility',
-        cutoffThreshold: '1%/5%',
-        cutoffItemThreshold: '1%',
-        cutoffTotalThreshold: '5%',
         timeBoundary: '2025-01-01 - 2025-12-31'
       }
       this.validationItems.forEach(item => {
@@ -1075,7 +1073,7 @@ export default {
       }
       var summaries = [
         '**【阶段1·政策标准】**\n请从右侧政策标准库选择核算标准，查看标准解析结果。选择标准后系统将自动进入下一阶段。',
-        '**【阶段2·核算边界】**\n配置组织边界、核算范围、数据所属期与排放因子库（重要性阈值按标准自动确定）。',
+        '**【阶段2·核算边界】**\n配置组织边界、核算范围、基准年、时间边界与排放因子库。',
         '**【阶段3·核算模型】**\n右侧已初始化排放源清单框架（范围1/2/3 五类），请录入或上传排放源与活动数据结构，系统将自动匹配排放因子。',
         '**【阶段4·活动数据】**\n系统已并发拉取排放源活动数据（燃料消耗、外购电量、原料投入等），右侧清单已显示实测数据值。',
         '**【阶段5·排放因子】**\n右侧已自动绑定排放因子库中的对应因子，可查看各排放源的因子绑定情况。',
@@ -1308,7 +1306,7 @@ export default {
         if (step === 0) {
           this.boundarySubStep = 0
           return {
-            content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 核算范围 / 基准年 / 数据所属期 / 排放因子库，均可直接调整）。\n\n本次核算的主体与范围（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* 核算范围（范围1+2 / 范围1+2+3）\n\n数据所属期可在此调整，重要性阈值按标准自动确定。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
+            content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 核算范围 / 基准年 / 时间边界 / 排放因子库，均可直接调整）。\n\n本次核算的主体与范围（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* 核算范围（范围1+2 / 范围1+2+3）\n\n时间边界可在此调整。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
             nextStepIndex: 1,
             suggestions: ['确认边界配置']
           }
@@ -1316,7 +1314,7 @@ export default {
         // 阶段2：核算边界
         if (step === 1) {
           return {
-            content: `**【阶段2·核算边界】**\n当前配置：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel}\n* **重要性阈值**：${this.boundaryConfig.cutoffThreshold}\n* **数据所属期**：${this.boundaryConfig.timeBoundary}\n\n确认无误后，点击下方「确认边界配置」进入核算模型。`,
+            content: `**【阶段2·核算边界】**\n当前配置：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n确认无误后，点击下方「确认边界配置」进入核算模型。`,
             suggestions: ['确认边界配置'],
             nextStepIndex: 1
           }
@@ -1421,7 +1419,7 @@ export default {
         this.boundarySubStep = 0
         // 先推送标准确认消息，再弹出因子库选择对话框
         return {
-          content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 核算范围 / 基准年 / 数据所属期 / 排放因子库，均可直接调整）。\n\n本次核算的主体与范围（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* 核算范围（范围1+2 / 范围1+2+3）\n\n数据所属期可在此调整，重要性阈值按标准自动确定。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
+          content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 核算范围 / 基准年 / 时间边界 / 排放因子库，均可直接调整）。\n\n本次核算的主体与范围（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* 核算范围（范围1+2 / 范围1+2+3）\n\n时间边界可在此调整。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
           nextStepIndex: 1,
           suggestions: ['确认边界配置']
         }
@@ -1482,7 +1480,7 @@ export default {
           const synced = this.syncModelStagesFromLedger()
           if (!synced) this.modelStages = this.createInitialModelStages()
           return {
-            content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel} — ${this.boundaryConfig.unitDetail}\n* **重要性阈值**：${this.boundaryConfig.cutoffItemThreshold} / ${this.boundaryConfig.cutoffTotalThreshold}（按 ${this.selectedStandard} 规定）\n* **数据所属期**：${this.boundaryConfig.timeBoundary}\n\n下一步进入核算模型（排放源 → 活动数据 → 排放因子）。`,
+            content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel} — ${this.boundaryConfig.unitDetail}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n下一步进入核算模型（排放源 → 活动数据 → 排放因子）。`,
             followUpContent: this.buildStage3Guide(),
             followUpSuggestions: ['从台账重新匹配', '上传材料识别', '确认清单，启动数据收集'],
             nextStepIndex: 2

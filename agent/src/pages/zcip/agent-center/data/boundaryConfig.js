@@ -15,99 +15,109 @@ export const BOUNDARY_SCENARIOS = [
 ]
 
 export const BOUNDARY_FIELD_DEFS = {
-  lifecycleScope: { key: 'lifecycleScope', label: '边界范围', type: 'text' },
-  unitType: { key: 'unitType', label: '量化口径', type: 'text' },
-  unitDetail: { key: 'unitDetail', label: '口径说明', type: 'textarea' },
-  allocationRule: { key: 'allocationRule', label: '归集/分配方式', type: 'text' },
-  cutoffItemThreshold: { key: 'cutoffItemThreshold', label: '单项取舍阈值', type: 'text' },
-  cutoffTotalThreshold: { key: 'cutoffTotalThreshold', label: '累计取舍阈值', type: 'text' },
-  cutoffThreshold: { key: 'cutoffThreshold', label: '取舍阈值汇总', type: 'text' },
-  timeBoundary: { key: 'timeBoundary', label: '报告期/时间边界', type: 'textarea' },
-  allowedScopes: { key: 'allowedScopes', label: '可选边界', type: 'list' },
-  allowedUnitTypes: { key: 'allowedUnitTypes', label: '可选量化口径', type: 'list' },
-  modelStages: { key: 'modelStages', label: '核算阶段/范围', type: 'list' },
-  factorLibPriority: { key: 'factorLibPriority', label: '因子库优先级', type: 'list' }
+  lifecycleScope: { key: 'lifecycleScope', label: '边界范围', type: 'text', group: 'scenario' },
+  includedLifecycleStages: { key: 'includedLifecycleStages', label: '纳入生命周期阶段', type: 'list', group: 'scenario' },
+  unitType: { key: 'unitType', label: '量化口径', type: 'text', group: 'scenario' },
+  unitDetail: { key: 'unitDetail', label: '口径说明', type: 'textarea', group: 'scenario' },
+  allocationRule: { key: 'allocationRule', label: '分配规则', type: 'text', group: 'scenario' },
+  aggregationRule: { key: 'aggregationRule', label: '数据归集方式', type: 'text', group: 'scenario' },
+  baseYear: { key: 'baseYear', label: '基准年', type: 'year', group: 'scenario' },
+  cutoffItemThreshold: { key: 'cutoffItemThreshold', label: '单项取舍阈值', type: 'text', group: 'scenario' },
+  cutoffTotalThreshold: { key: 'cutoffTotalThreshold', label: '累计取舍阈值', type: 'text', group: 'scenario' },
+  cutoffThreshold: { key: 'cutoffThreshold', label: '取舍阈值汇总', type: 'text', group: 'scenario' },
+  impactCategories: { key: 'impactCategories', label: '影响类别', type: 'list', group: 'scenario' },
+  timeBoundary: { key: 'timeBoundary', label: '报告期/时间边界', type: 'textarea', group: 'common' },
+  allowedScopes: { key: 'allowedScopes', label: '可选边界', type: 'list', group: 'constraint' },
+  allowedUnitTypes: { key: 'allowedUnitTypes', label: '可选量化口径', type: 'list', group: 'constraint' },
+  includedEmissionCategories: { key: 'includedEmissionCategories', label: '纳入排放类别', type: 'list', group: 'scenario' },
+  materialityRule: { key: 'materialityRule', label: '重要性/实质性标准', type: 'textarea', group: 'scenario' },
+  availableFactorLibraries: { key: 'availableFactorLibraries', label: '可用排放因子库范围', type: 'list', group: 'common' }
 }
 
-const PCF_FIELDS = ['lifecycleScope', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'timeBoundary', 'modelStages', 'availableFactorLibraries', 'allowedScopes', 'allowedUnitTypes']
-const PRODUCT_FIELDS = ['lifecycleScope', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'timeBoundary', 'modelStages', 'factorLibPriority']
-const ORG_FIELDS = ['lifecycleScope', 'unitType', 'unitDetail', 'allocationRule', 'timeBoundary', 'modelStages', 'factorLibPriority']
-const PARK_FIELDS = ['lifecycleScope', 'unitType', 'unitDetail', 'timeBoundary', 'modelStages', 'factorLibPriority']
+const PCF_FIELDS = ['lifecycleScope', 'includedLifecycleStages', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'timeBoundary', 'availableFactorLibraries', 'allowedScopes', 'allowedUnitTypes']
+const PEF_FIELDS = ['lifecycleScope', 'includedLifecycleStages', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'impactCategories', 'timeBoundary', 'availableFactorLibraries']
+const ORG_FIELDS = ['lifecycleScope', 'unitType', 'unitDetail', 'baseYear', 'timeBoundary', 'availableFactorLibraries']
+const BJ_FIELDS = ['lifecycleScope', 'unitType', 'unitDetail', 'aggregationRule', 'materialityRule', 'timeBoundary', 'availableFactorLibraries']
+const PARK_FIELDS = ['lifecycleScope', 'unitType', 'unitDetail', 'aggregationRule', 'includedEmissionCategories', 'timeBoundary', 'availableFactorLibraries']
 
 export const BOUNDARY_DEFAULTS = {
   PCF: {
     scenarioKey: 'PCF', scenarioLabel: '产品碳足迹',
-    purpose: '定义产品生命周期核算的系统边界、声明/功能单位、多产出分配、取舍规则与可用因子库范围；具体产品、核算年度和已选标准决定最终取值。',
+    purpose: '定义产品生命周期核算的系统边界、纳入生命周期阶段、声明/功能单位、多产出分配与取舍规则；时间边界和可用因子库范围属于公共配置。',
     fields: PCF_FIELDS,
-    labels: { lifecycleScope: '生命周期范围', unitType: '量化单位', unitDetail: '单位定义', allocationRule: '分配规则', cutoffItemThreshold: '单项取舍阈值', cutoffTotalThreshold: '累计取舍阈值', timeBoundary: '核算时间边界', modelStages: '生命周期阶段', availableFactorLibraries: '可用排放因子库范围', allowedScopes: '可选生命周期范围', allowedUnitTypes: '可选量化单位' },
+    labels: { lifecycleScope: '生命周期范围', includedLifecycleStages: '纳入生命周期阶段', unitType: '量化单位', unitDetail: '单位定义', allocationRule: '分配规则', cutoffItemThreshold: '单项取舍阈值', cutoffTotalThreshold: '累计取舍阈值', timeBoundary: '核算时间边界', availableFactorLibraries: '可用排放因子库范围', allowedScopes: '可选生命周期范围', allowedUnitTypes: '可选量化单位' },
     defaults: {
       lifecycleScope: null,
+      includedLifecycleStages: ['原材料获取阶段', '生产制造阶段', '运输分销阶段', '产品使用阶段', '报废回收阶段'],
       unitType: null,
       unitDetail: null,
       allocationRule: null,
       cutoffItemThreshold: '1%',
       cutoffTotalThreshold: '5%',
       timeBoundary: null,
-      modelStages: ['原材料获取阶段', '生产制造阶段', '运输分销阶段', '产品使用阶段', '报废回收阶段'],
-      availableFactorLibraries: ['经企业权限开放的其他因子库'],
+      availableFactorLibraries: [],
       allowedScopes: ['cradle-to-grave', 'cradle-to-gate', 'gate-to-gate'],
       allowedUnitTypes: ['declaration', 'functional']
     }
   },
   PEF: {
     scenarioKey: 'PEF', scenarioLabel: '产品环境足迹',
-    purpose: '定义产品全生命周期环境影响评价的边界、量化单位与数据取舍规则。',
-    fields: PRODUCT_FIELDS,
-    labels: { lifecycleScope: '生命周期范围', unitType: '量化单位', unitDetail: '单位定义', allocationRule: '分配规则', cutoffItemThreshold: '单项取舍阈值', cutoffTotalThreshold: '累计取舍阈值', timeBoundary: '数据时间代表性要求', modelStages: '生命周期阶段', factorLibPriority: '环境影响因子库优先级' },
+    purpose: '定义产品全生命周期环境影响评价的边界、纳入阶段、量化单位、多产出分配、取舍规则与影响类别；时间边界和可用因子库范围属于公共配置。',
+    fields: PEF_FIELDS,
+    labels: { lifecycleScope: '生命周期范围', includedLifecycleStages: '纳入生命周期阶段', unitType: '量化单位', unitDetail: '单位定义', allocationRule: '分配规则', cutoffItemThreshold: '单项取舍阈值', cutoffTotalThreshold: '累计取舍阈值', impactCategories: '核心影响类别', timeBoundary: '数据时间代表性要求', availableFactorLibraries: '可用排放因子库范围' },
     defaults: {
       lifecycleScope: '摇篮到坟墓', unitType: '声明单位',
+      includedLifecycleStages: ['原材料获取阶段', '生产制造阶段', '运输分销阶段', '产品使用阶段', '报废回收阶段'],
       unitDetail: '由企业按具体产品确定（声明单位 / 功能单位）',
       allocationRule: '按质量分配', cutoffItemThreshold: '1%', cutoffTotalThreshold: '5%',
+      impactCategories: ['climate', 'water', 'acid', 'eutroph_f', 'resource_fossil'],
       timeBoundary: '覆盖产品实际生产周期（通常为最近一个完整年度），并满足数据时间代表性要求',
-      modelStages: ['原材料获取阶段', '生产制造阶段', '运输分销阶段', '产品使用阶段', '报废回收阶段'],
-      factorLibPriority: ['企业实测因子', '行业数据库', '国家因子库', '国际数据库']
+      availableFactorLibraries: []
     }
   },
   ORG: {
     scenarioKey: 'ORG', scenarioLabel: '组织碳核算',
-    purpose: '定义组织核算的合并方法、排放范围、基准期与数据归集要求。',
+    purpose: '定义组织核算的合并方法、排放范围与基准年；时间边界和可用因子库范围属于公共配置。设施级记录、组织级汇总和避免重复计算属于标准约束。',
     fields: ORG_FIELDS,
-    labels: { lifecycleScope: '组织边界方法', unitType: '核算范围', unitDetail: '核算范围说明', allocationRule: '数据归集方式', timeBoundary: '核算期/基准期', modelStages: '排放源范围', factorLibPriority: '排放因子库优先级' },
+    labels: { lifecycleScope: '组织边界方法', unitType: '核算范围', unitDetail: '核算范围说明', baseYear: '基准年', timeBoundary: '核算期', availableFactorLibraries: '可用排放因子库范围' },
     defaults: {
-      lifecycleScope: '运营控制权法', unitType: '范围1+范围2',
+      lifecycleScope: '运营控制权法', unitType: 'scope12',
       unitDetail: '范围一直接排放 + 范围二外购电力热力排放',
-      allocationRule: '按设施归集', timeBoundary: '2025-01-01 - 2025-12-31',
-      modelStages: ['直接排放', '外购电力', '外购热力'],
-      factorLibPriority: ['国家因子库', '区域因子库', '企业实测因子']
+      baseYear: '2024',
+      timeBoundary: '2025-01-01 - 2025-12-31',
+      availableFactorLibraries: []
     }
   },
   BJ: {
     scenarioKey: 'BJ', scenarioLabel: '北京碳市场',
-    purpose: '定义北京重点排放单位核算的法人/设施边界、排放范围与报告期。',
-    fields: ORG_FIELDS,
-    labels: { lifecycleScope: '核算主体边界', unitType: '核算排放范围', unitDetail: '核算范围说明', allocationRule: '数据归集方式', timeBoundary: '年度报告期', modelStages: '排放源范围', factorLibPriority: '排放因子库优先级' },
+    purpose: '定义北京重点排放单位核算的法人/设施边界、直接与间接排放范围、数据归集方式和重要性阈值；报告期和可用因子库范围属于公共配置。',
+    fields: BJ_FIELDS,
+    labels: { lifecycleScope: '核算主体边界', unitType: '核算排放范围', unitDetail: '核算范围说明', aggregationRule: '数据归集方式', materialityRule: '重要性/实质性标准', timeBoundary: '年度报告期', availableFactorLibraries: '可用排放因子库范围' },
     defaults: {
-      lifecycleScope: '运营控制权法', unitType: '范围1+范围2',
+      lifecycleScope: '运营控制权法', unitType: 'scope12',
       unitDetail: '化石燃料燃烧排放 + 工业生产过程排放 + 外购电力、热力隐含排放（DB11/T 1787 口径）',
-      allocationRule: '按设施归集', timeBoundary: '2025-01-01 - 2025-12-31',
-      modelStages: ['化石燃料燃烧', '工业生产过程', '外购电力热力'],
-      factorLibPriority: ['北京地方因子库', '国家因子库', '企业实测因子']
+      aggregationRule: '按设施归集',
+      materialityRule: '年度二氧化碳排放量大于5000吨（含），或占报告主体年度排放量大于20%（含）的排放设施为重点排放设施。',
+      timeBoundary: '2025-01-01 - 2025-12-31',
+      availableFactorLibraries: []
     }
   },
   PARK: {
     scenarioKey: 'PARK', scenarioLabel: '园区碳核算',
-    purpose: '定义园区法定地理边界、核算排放范围与年度报告期。',
+    purpose: '定义园区法定地理边界、纳入排放类别、核算总量口径与数据归集方式；核算年度和可用因子库范围属于公共配置。',
     fields: PARK_FIELDS,
-    labels: { lifecycleScope: '园区边界', unitType: '核算总量口径', unitDetail: '边界说明', timeBoundary: '核算年度', modelStages: '核算排放源', factorLibPriority: '排放因子库优先级' },
+    labels: { lifecycleScope: '园区边界', unitType: '核算总量口径', unitDetail: '边界说明', aggregationRule: '数据归集方式', includedEmissionCategories: '纳入排放类别', timeBoundary: '核算年度', availableFactorLibraries: '可用排放因子库范围' },
     defaults: {
       lifecycleScope: '园区法定地理边界', unitType: '园区年度排放总量',
       unitDetail: '园区法定地理边界内年度碳排放总量',
+      aggregationRule: '按企业、公共设施归集',
+      includedEmissionCategories: ['化石燃料燃烧', '能源加工转换', '净购入电力热力', '工业过程'],
       timeBoundary: '2024-01-01 - 2024-12-31',
-      modelStages: ['化石燃料燃烧', '能源加工转换', '净购入电力热力', '工业过程'],
-      factorLibPriority: ['国家因子库', '区域因子库', '企业实测因子']
+      availableFactorLibraries: []
     }
   }
 }
+
 export const BOUNDARY_VALUE_MAP = {
   '摇篮到坟墓': 'cradle-to-grave',
   '摇篮到大门': 'cradle-to-gate',

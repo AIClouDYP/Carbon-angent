@@ -398,11 +398,14 @@ export default {
       const id = 'task-' + Date.now()
       // 产品名优先级：SOP继承 > query参数 > 默认值
       var queryProductName = this.$route.query.productName ? decodeURIComponent(this.$route.query.productName) : ''
+      const start = this.$route.query.start || ''
+      const end = this.$route.query.end || ''
       const task = {
         id: id,
         productName: inheritData ? inheritData.productName : (queryProductName || '园区碳排放核算'),
         standard: inheritData ? inheritData.standard : '零碳园区碳排放核算方法',
         sopId: inheritData ? inheritData.sopId : null,
+        periodText: start && end ? start + ' ~ ' + end : '',
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
         updatedAt: new Date().toLocaleString('zh-CN'),
@@ -418,6 +421,8 @@ export default {
       this.currentTaskId = id
       this.tlDialogStep = 'welcome'
       this.resetSession()
+      this.boundaryConfig.timeBoundary = start && end ? start + ' - ' + end : this.boundaryConfig.timeBoundary
+      if (start && end) this.saveStageSnapshot()
 
       if (inheritData && inheritData.modelSnapshot) {
         // 恢复模型快照，跳过阶段0/1直接到阶段2

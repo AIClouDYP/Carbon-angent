@@ -3,6 +3,7 @@ import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
 import { loadParkStandardsForAgent, ensureSeed, loadStandardsForScenarioFromBackend, getBoundaryDefaults } from '@/utils/policyStandardService'
 import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
+import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
 ﻿export default {
   data() {
     return {
@@ -2090,8 +2091,9 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       return this.boundaryConfig.unitType === 'declaration' ? '声明单位' : '功能单位'
     },
     allocationRuleLabel() {
-      const map = { 'mass': '质量分配', 'economic': '经济分配', 'energy': '能源分配' }
-      return map[this.boundaryConfig.allocationRule] || this.boundaryConfig.allocationRule
+      const value = this.boundaryConfig.aggregationRule || this.boundaryConfig.allocationRule
+      const map = { 'facility': '按企业、公共设施归集', 'mass': '质量分配', 'economic': '经济分配', 'energy': '能源分配' }
+      return map[value] || value || '—'
     },
     boundarySummaryItems() {
       const b = this.boundaryConfig
@@ -2557,8 +2559,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       if (!b.lifecycleScope) return '园区边界为必填项，请先完成阶段2配置。'
       if (!b.unitType) return '核算总量口径为必填项，请先完成阶段2配置。'
       if (!b.unitDetail) return '边界说明为必填项，请先完成阶段2配置。'
-      if (!this.parkBasicInfo || !this.parkBasicInfo.name) return '园区名称为必填项，请先完成阶段2配置。'
-      if (!this.parkBasicInfo.area) return '园区面积为必填项，请先完成阶段2配置。'
       const range = String((this.boundaryConfig && this.boundaryConfig.timeBoundary) || '').trim()
       if (!range) return '时间边界为必填项，请先选择完整的开始日期和结束日期。'
       // 仅以「空格 - 空格」分隔起止日期，避免把日期自身的连字符当成分隔符
@@ -4245,7 +4245,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       if (!group) return
       const newProc = {
         name: '新单元过程',
-        allocation: this.boundaryConfig.allocationRule || 'mass',
+        allocation: this.boundaryConfig.aggregationRule || this.boundaryConfig.allocationRule || 'mass',
         allocationRemark: '',
         inputs: [{ name: '新输入', flowType: 'elementary', listType: 'raw_material' }],
         outputs: [{ name: '新输出', flowType: 'elementary', listType: 'waste_gas' }]
@@ -4680,7 +4680,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       return map[val] || '质量分配'
     },
     onProcAllocationChange(proc) {
-      if (proc.allocation !== this.boundaryConfig.allocationRule) {
+      if (proc.allocation !== (this.boundaryConfig.aggregationRule || this.boundaryConfig.allocationRule)) {
         // 分配规则与全局不一致，自动生成备注
         if (!proc.allocationRemark) {
           this.$set(proc, 'allocationRemark', `全局规则为${this.allocationRuleLabel}，本过程改为${this.getAllocationLabel(proc.allocation)}`)
@@ -4751,7 +4751,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const defaults = getBoundaryDefaults('PARK')
       if (defaults && defaults.template) {
         const tpl = defaults.template
-        ;['lifecycleScope', 'unitType', 'unitDetail', 'allocationRule', 'timeBoundary'].forEach(field => {
+        ;['lifecycleScope', 'unitType', 'unitDetail', 'aggregationRule', 'baseYear', 'includedEmissionCategories', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'timeBoundary', 'availableFactorLibraries'].forEach(field => {
           if (tpl[field]) this.$set(this.boundaryConfig, field, tpl[field])
         })
         this.boundarySourceMeta = { ...defaults.sourceMeta, appliedAt: new Date().toLocaleString('zh-CN') }
@@ -4770,6 +4770,28 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       if (this.boundarySourceMeta) {
         this.boundarySourceMeta = { ...this.boundarySourceMeta, standardCode: cfg.code, standardName: cfg.name }
       }
+    },
+    /** 当前区域是否有可用的分时分区电力因子。 */
+    hasTimespaceFactorForRegion() {
+      const regionName = (this.boundaryConfig && this.boundaryConfig.region) || this.timespaceRegionName() || ''
+      return hasTimespaceFactorForRegion(regionName)
+    },
+    /** 切换电力因子精度，并写入任务快照。 */
+    onElecFactorModeChange(val) {
+      if (val === 'timespace' && !this.hasTimespaceFactorForRegion) {
+        this.$message.warning('当前区域暂无分时分区电碳因子数据，请继续使用常规电网平均因子')
+        this.elecFactorMode = 'regular'
+        this.boundaryConfig.elecFactorMode = 'regular'
+        return
+      }
+      this.elecFactorMode = val
+      this.boundaryConfig.elecFactorMode = val
+      if (val === 'timespace' && this.selectedFactorLibs.indexOf('elec-ts') === -1) this.selectedFactorLibs.push('elec-ts')
+      this.saveStageSnapshot()
+    },
+    timespaceRegionName() {
+      const basic = this.parkBasicInfo || {}
+      return basic.location || basic.name || ''
     },
     onBoundaryEdit(field) {
       // 更新取舍规则汇总值

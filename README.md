@@ -24,14 +24,23 @@ agent/
 │   │   ├── footprint/            # 产品碳足迹（九阶段）
 │   │   ├── zero-carbon-factory/  # 零碳工厂（六阶段申报流）
 │   │   ├── report-submission/    # 报告提报智能体
-│   │   └── green-factory/        # 绿色工厂（四阶段自评价）
+│   │   ├── green-factory/        # 绿色工厂（四阶段自评价）
+│   │   └── product-esg/          # 预留空壳（未注册路由，无文件）
+│   ├── api/                      # 统一请求层（13 个模块，走 /api + {code,data,message}）
 │   ├── config/                   # 智能体注册配置
 │   ├── data/                     # 静态数据
-│   ├── mock/                     # Mock 数据（开发环境）
+│   ├── mock/                     # Mock 数据（开发环境，npm run serve:mock 时启用）
 │   ├── router/                   # 路由
 │   ├── store/                    # Vuex 状态
 │   ├── styles/                   # 全局样式
-│   └── utils/                    # 工具（因子匹配服务、政策标准服务等）
+│   └── utils/                    # 工具（因子匹配服务、政策标准服务、签发指纹等）
+├── server/                       # 本地联调后端（Express 4 + SQLite，端口 3001）
+│   ├── index.js                  # 入口：挂载 12 组 /api 路由
+│   ├── schema.sql                # 建表脚本（22 张表，数据结构的唯一真相）
+│   ├── routes/                   # agents/tasks/notifications/chat/resources/
+│   │                             #   enterpriseEntities/accounting/assets/standards/
+│   │                             #   knowledge/smartReports/ai
+│   └── data/app.db               # 共享演示库（入库）
 ├── docs/                         # 页面功能实现逻辑（Page Spec，与 src/pages/zcip 镜像）
 └── package.json
 ```
@@ -95,9 +104,21 @@ npm run build      # 生产构建，输出 dist/
 - **组织碳核算**：九阶段流程（含组织边界、基准年、排放因子库配置）
 - **北京碳市场**：北京地方标准管控
 - **园区碳核算**：九阶段（政策标准 → 核算边界 → 排放源清单 → 活动数据 → 排放因子 → 数据校验 → 排放计算 → 排放分析 → 排放报告）
-- **绿色工厂**：四阶段自评价（标准规则适配 → 数据收集与校验 → 指标核算与评价 → 数据溯源与材料归档）
+- **绿色工厂**：四阶段自评价（标准规则适配 → 数据收集与校验 → 指标核算与评价 → 数据溯源与材料归档）；`green-factory/accounting/agentCoreMixin.js` 的 `phases` 数组即此四阶段（同行注释写作「5 阶段定义」，以数组实际长度 4 为准），含 5 大类 14 项指标计算与对标赋分
 - **零碳工厂**：六阶段申报流（资格确认 → 指标核算 → 数据采集 → 指标结果 → 差距分析 → 材料清单）
 - **智慧报告**：按部门/频次/期次模板化生成碳相关报表，支持合规校验
+
+## 本地后端与联调链路
+
+前端不是纯静态演示：`agent/server/` 是一个可在本地跑起来的真实后端（Express 4 + better-sqlite3），前端通过 `agent/src/api/` 的 13 个模块访问它。
+
+- **地址**：`http://localhost:3001`，前端 `vue.config.js` 把 `/api/**` 代理过去；根目录 `npm run dev` 会同时拉起 3001 与 8080。
+- **响应体约定**：统一 `{ code, data, message }`，`code === 200` 为成功；错误在 `src/api/request.js` 的响应拦截器里统一 `handleError`（2 秒内不重复弹提示）。
+- **数据层**：`server/schema.sql` 定义 **22 张表**，演示数据由 `server/scripts/db-init.js` 灌入 `data/app.db`（入库共享）。
+- **路由层**：`server/index.js` 挂载 **12 组** `/api` 路由（agents / tasks / notifications / chat / resources / enterprise-entities / accounting / assets / standards / knowledge / smart-reports / ai），明细见 `server/README.md`。
+- **Mock 模式**：`npm run serve:mock` 时 `VUE_APP_USE_MOCK=true`，请求层改调 `src/mock` 下的同名函数，完全不依赖后端。
+
+> 持久化现状是**双轨**：核算任务与部分页面状态仍在浏览器 localStorage（`cfp_ / pef_ / bjc_ / park_ / zcf_ / *_task_list`、`org_carbon_reports_v2`、`rs_reports_v1`），而资源台账、标准库、知识库、核算任务与报告档案、智慧报告工作区快照、AI 网关已走后端。逐条对照见 `docs/文档-代码漂移清单-20261204.md`。
 
 ## 因子库
 

@@ -46,13 +46,13 @@
 
     <!-- 右侧联动面板 -->
     <template #right-panel>
-      <park-right-panel
-        :right-panel="rightPanel"
+      <unified-task-panel
         :tasks="tasks"
         @enter-task="enterTask"
         @start-create="startCreateTask"
         @delete-task="deleteTask"
-      />
+        period-label="期间" />
+
     </template>
 
     <!-- 标题栏右侧操作区 -->
@@ -101,15 +101,16 @@
 const ORG_DATA_VERSION = '2026-10-29.3'
 
 import AgentAppLayout from '@/pages/zcip/agent-center/views/components/AgentAppLayout.vue'
-import ParkRightPanel from './components/ParkRightPanel.vue'
+import UnifiedTaskPanel from '@/pages/zcip/agent-center/views/components/UnifiedTaskPanel.vue'
 import OnboardingGuide from '@/pages/zcip/agent-center/components/OnboardingGuide.vue'
 import { chatWithAi } from '@/api/ai'
+import { listAccountingTasks, deleteAccountingTask } from '@/api/accounting'
 
 export default {
   name: 'OrgAccountingCenter',
   components: {
     AgentAppLayout,
-    ParkRightPanel,
+    UnifiedTaskPanel,
     OnboardingGuide
   },
   data() {
@@ -203,7 +204,7 @@ export default {
       return this.estimatedTokens >= 1000 ? (this.estimatedTokens / 1000).toFixed(1) + 'k tokens' : this.estimatedTokens + ' tokens'
     }
   },
-  mounted() {
+  async mounted() {
     // 数据版本检查：版本变化则清除旧缓存，确保演示数据与代码一致
     try {
       if (localStorage.getItem('org_data_ver') !== ORG_DATA_VERSION) {
@@ -213,8 +214,11 @@ export default {
       }
     } catch (e) { /* ignore */ }
 
-    // 后端为主数据源，localStorage 仅作兼容缓存
-    this.loadTasks()
+    // 后端为主数据源；先完成加载再生成欢迎语，避免状态统计为 0
+    await this.loadTasks()
+    this._parkTaskRefreshOff = this.$router.afterEach((to, from) => {
+      if (to.path === '/park-accounting/workspace' && (from.path !== to.path || to.query.refresh)) this.loadTasks()
+    })
 
     // 首次访问自动弹出新手引导
     try {
@@ -224,6 +228,9 @@ export default {
     } catch (e) { /* ignore */ }
 
     this.pushWelcomeMessage()
+  },
+  beforeDestroy() {
+    if (this._parkTaskRefreshOff) this._parkTaskRefreshOff()
   },
   methods: {
     // 进入核算详情界面

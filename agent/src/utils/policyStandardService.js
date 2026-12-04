@@ -8,6 +8,7 @@ import DB11T_1787_PARSED from '@/data/db11t1787Parsed.json'
 import EU_2021_2279_PARSED from '@/data/eu2021_2279Parsed.json'
 import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
 import { getEditableBoundaryTemplate, toRuntimeBoundaryTemplate } from '@/pages/zcip/agent-center/data/boundaryConfig'
+import { getEditableScenarioSkillConfig } from '@/pages/zcip/agent-center/data/skillScenarioPrompts'
 import { listStandards } from '@/api/standards'
 /**
  * 政策标准库服务（R040201）
@@ -47,9 +48,11 @@ export function getBoundaryDefaults(scenarioKey) {
   if (!scenarioKey) return null
   const template = toRuntimeBoundaryTemplate(scenarioKey)
   if (!template) return null
-  const skill = getSkillConfigById('boundary-config')
+  const scenarioSkill = getEditableScenarioSkillConfig('boundary-config', scenarioKey)
+  const skill = scenarioSkill || getSkillConfigById('boundary-config')
   return {
     template,
+    promptTemplate: (skill && skill.promptTemplate) || '',
     sourceMeta: {
       skillId: 'boundary-config',
       skillName: (skill && skill.name) || '边界配置',

@@ -33,6 +33,58 @@ function makeGwpDb() {
   }
 }
 
+// Beijing 2023 hourly simulated electricity factors (8760 records).
+// Calibrated so the annual arithmetic mean equals 0.5554 kgCO2/kWh.
+const BEIJING_TS_ANCHOR = 0.5554
+const BEIJING_TS_VERSION = '2023模拟版（年均锚定）'
+const BEIJING_TS_SOURCE = '北京分时分区电碳因子模拟数据（2023，年均锚定0.5554 kgCO₂/kWh）'
+const BEIJING_TS_MIX = { coal: 0.02, gas: 0.18, hydro: 0.08, wind: 0.14, solar: 0.10, nuclear: 0 }
+const TS_EMISSION_RATE = { coal: 0.87, gas: 0.45, hydro: 0.005, wind: 0.015, solar: 0.048, nuclear: 0.012 }
+
+function buildBeijingTimespaceRecords() {
+  const raw = []
+  const end = new Date(2023, 11, 31)
+  for (let d = new Date(2023, 0, 1); d <= end; d.setDate(d.getDate() + 1)) {
+    const month = d.getMonth() + 1
+    const date = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")
+    const season = (month >= 11 || month <= 2) ? 1.12 : ((month >= 6 && month <= 8) ? 1.04 : 1.0)
+    for (let hour = 0; hour < 24; hour++) {
+      const mix = { ...BEIJING_TS_MIX }
+      let solarFactor = 0
+      if (hour >= 6 && hour <= 18) solarFactor = Math.sin(((hour - 6) / 12) * Math.PI)
+      else if (hour > 18 && hour < 22) solarFactor = 0.05
+      const solarNow = BEIJING_TS_MIX.solar * (0.05 + solarFactor * 1.35)
+      const delta = solarNow - BEIJING_TS_MIX.solar
+      mix.solar = Math.max(0, solarNow)
+      mix.coal = Math.max(0, BEIJING_TS_MIX.coal - delta * 0.85)
+      const mixSum = Object.keys(TS_EMISSION_RATE).reduce((sum, key) => sum + (mix[key] || 0), 0)
+      Object.keys(TS_EMISSION_RATE).forEach(key => { mix[key] = Math.round((mix[key] || 0) / mixSum * 10000) / 10000 })
+      const base = Object.keys(TS_EMISSION_RATE).reduce((sum, key) => sum + (mix[key] || 0) * TS_EMISSION_RATE[key], 0)
+      const peak = ((hour >= 8 && hour <= 10) || (hour >= 18 && hour <= 20)) ? 1.035 : 1
+      const seed = (d.getDate() * 31 + month * 47 + hour * 17) % 100
+      const wave = 0.985 + seed / 3300
+      raw.push({ date, hour, mix, value: base * season * peak * wave })
+    }
+  }
+  const mean = raw.reduce((sum, item) => sum + item.value, 0) / raw.length
+  const calibration = BEIJING_TS_ANCHOR / mean
+  return raw.map(item => ({
+    regionCode: '11',
+    regionName: '北京',
+    regionLevel: 'province',
+    parentCode: null,
+    grid: '华北',
+    date: item.date,
+    hour: item.hour,
+    value: Math.round(item.value * calibration * 10000) / 10000,
+    unit: 'kgCO₂e/kWh',
+    quality: 'simulated',
+    source: BEIJING_TS_SOURCE,
+    generationMix: item.mix
+  }))
+}
+
+const BEIJING_TS_RECORDS = buildBeijingTimespaceRecords()
 module.exports = [
         {
           id: 'CPCD', name: '中国产品全生命周期温室气体排放系数库（CPCD）', type: '生命周期数据库', publisher: '生态环境部环境规划院', region: '中国', version: '待接入授权数据', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-s-data', color: '#409EFF',
@@ -109,8 +161,8 @@ module.exports = [
           ]
         },
         {
-          id: 'ELEC-TS', name: '分时分区电碳因子库', type: '时空因子库', publisher: '待接入电力交易中心/电网调度机构数据', region: '中国', version: '待接入真实数据', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-lightning', color: '#E6A23C',
-          isTimeSpace: true, temporalGranularity: 'hourly', spatialGranularity: 'province+city', coveragePeriod: '', regionCount: 0, dayCount: 0, unit: 'kgCO₂e/kWh',
-          formatDesc: '库条目保留，模拟记录已清空。仅通过CSV导入真实区域/日期/小时/碳强度数据后启用。', extraColumns: [{ key: 'regionLevel', label: '层级', width: 90, align: 'center' }, { key: 'date', label: '日期', width: 110, align: 'center' }, { key: 'hourLabel', label: '时段', width: 120, align: 'center' }], factors: [], records: []
+          id: 'ELEC-TS', name: '分时分区电碳因子库', type: '时空因子库', publisher: '平台模拟数据（北京2023年均锚定）', region: '北京', version: BEIJING_TS_VERSION, factorCount: BEIJING_TS_RECORDS.length, status: '启用', sourceTier: 4, icon: 'el-icon-lightning', color: '#E6A23C',
+          isTimeSpace: true, temporalGranularity: 'hourly', spatialGranularity: 'province+city', coveragePeriod: '2023-01-01 ~ 2023-12-31', regionCount: 1, dayCount: 365, unit: 'kgCO₂e/kWh',
+          formatDesc: '北京 2023 年全年逐小时模拟电碳因子 · 年均锚定 0.5554 kgCO₂/kWh · 覆盖 365 天 × 24 小时', extraColumns: [{ key: 'regionLevel', label: '层级', width: 90, align: 'center' }, { key: 'date', label: '日期', width: 110, align: 'center' }, { key: 'hourLabel', label: '时段', width: 120, align: 'center' }], factors: [], records: BEIJING_TS_RECORDS
         }
       ]

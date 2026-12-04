@@ -475,7 +475,7 @@ export default {
         })
         this.currentStepIndex = 1
         this.scrollToBottom()
-        this.saveStageSnapshot()
+        this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
       }, 1000)
     },
     initChatFlow() {
@@ -540,7 +540,7 @@ export default {
           suggests: ['确认使用当前标准']
         },
         1: {
-          right: '右侧为**核算边界配置**（组织边界 / 核算范围 / 数据所属期 / 排放因子库），可自由调整；重要性阈值按标准自动确定。确认后进入核算模型。',
+          right: '右侧为**核算边界配置**（组织边界 / 核算范围 / 数据归集方式 / 时间边界 / 排放因子库），可自由调整。确认后进入核算模型。',
           suggests: ['确认边界配置']
         },
         2: {
@@ -591,30 +591,29 @@ export default {
       return true
     },
     persistTaskList() {
-      this.syncTasksToBackend()
+      return this.syncTasksToBackend()
     },
     async saveTaskToBackend(task) {
       if (!task || !task.id) throw new Error('任务缺少 ID')
       const payload = { ...task, scenarioCode: 'BJ' }
-      try {
-        await createAccountingTask(payload)
-      } catch (e) {
-        if (!e || e.status !== 409) throw e
-        await updateAccountingTask(task.id, payload)
-      }
+      if (task.backendSynced) await updateAccountingTask(task.id, payload)
+      else await createAccountingTask(payload)
       task.backendSynced = true
       return task
     },
     async syncTasksToBackend() {
       const list = Array.isArray(this.taskList) ? this.taskList : []
-      for (const task of list) {
-        if (!task || !task.id) continue
-        const payload = { ...task, scenarioCode: 'BJ' }
+      const results = await Promise.all(list.map(async task => {
+        if (!task || !task.id) return null
         try {
-          if (task.backendSynced) await updateAccountingTask(task.id, payload)
-          else { await createAccountingTask(payload); task.backendSynced = true }
-        } catch (e) { console.error('[bj-task] save failed', task.id, e && e.message) }
-      }
+          await this.saveTaskToBackend(task)
+          return task.id
+        } catch (e) {
+          console.error('[bj-task] save failed', task.id, e && e.message)
+          throw e
+        }
+      }))
+      return results.filter(Boolean)
     },
     async loadTasksFromBackend() {
       const res = await listAccountingTasks({ scenarioCode: 'BJ' })
@@ -652,16 +651,18 @@ export default {
         stageSkillRuns: JSON.parse(JSON.stringify(this.stageSkillRuns || {})),
         messages: JSON.parse(JSON.stringify(this.messages || []))
       }
-      this.persistTaskList()
+      this.persistTaskList().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
     },
     restoreStageSnapshot(snapshot) {
       if (!snapshot) return
       // 从快照恢复所有阶段状态数据
       this.currentStepIndex = snapshot.currentStepIndex || 0
       this.selectedStandard = snapshot.selectedStandard || this.defaultStandardCode()
-      this.selectedUnit = snapshot.selectedUnit || 'declaration'
+      this.selectedUnit = snapshot.selectedUnit || 'scope12'
       this.boundarySubStep = snapshot.boundarySubStep || 0
       this.boundaryConfig = snapshot.boundaryConfig ? JSON.parse(JSON.stringify(snapshot.boundaryConfig)) : this.boundaryConfig
+      this.boundaryConfig.unitType = this.normalizeBjScope(this.boundaryConfig.unitType)
+      this.selectedUnit = this.normalizeBjScope(this.selectedUnit)
       this.isModelBuilt = snapshot.isModelBuilt || false
       this.validationStep = snapshot.validationStep || 0
       this.validationActiveTab = snapshot.validationActiveTab === 'activity' ? 'activity' : 'validation'
@@ -715,7 +716,7 @@ export default {
       }
     },
     // 从第二层直接跳转进入九阶段（跳过初始化对话）
-    startDirectNineStage() {
+    async startDirectNineStage() {
       // 检查是否有SOP继承数据
       let inheritData = null
       if (this.$route.query.inheritSop === '1') {
@@ -735,6 +736,7 @@ export default {
         productName: inheritData ? inheritData.productName : (queryProductName || '组织碳排放核算'),
         standard: inheritData ? inheritData.standard : 'ISO 14064-1:2018',
         sopId: inheritData ? inheritData.sopId : null,
+        periodText: (this.$route.query.start && this.$route.query.end) ? this.$route.query.start + ' ~ ' + this.$route.query.end : '',
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
         updatedAt: new Date().toLocaleString('zh-CN'),
@@ -742,34 +744,44 @@ export default {
       }
       attachDependencySnapshot(task, 'BJ', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
-      this.persistTaskList()
+      try {
+        await this.saveTaskToBackend(task)
+      } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       this.currentTaskId = id
       this.tlDialogStep = 'welcome'
       this.resetSession()
+      const start = this.$route.query.start || ''
+      const end = this.$route.query.end || ''
+      if (start && end) {
+        this.periodRange = [start, end]
+        this.boundaryConfig.timeBoundary = start + ' - ' + end
+        this.saveStageSnapshot()
+      }
 
       if (inheritData && inheritData.modelSnapshot) {
-        // 恢复模型快照，跳过阶段0/1直接到阶段2
         this.restoreStageSnapshot(inheritData.modelSnapshot)
         this.currentStepIndex = 2
         this.isModelBuilt = true
-        // 用新消息替代旧对话
         this.messages = [{
           id: 'msg-sop-' + Date.now(),
           role: 'assistant',
-          content: `**【SOP模型继承成功】**\n\n已从SOP"${inheritData.sopName}"继承核算模型配置：\n* **核算产品**：${inheritData.productName}\n* **核算标准**：${inheritData.standard}\n* **系统边界**：已配置（C2C全生命周期）\n* **核算模型**：已构建\n\n系统已自动完成 **阶段0（目标定义）** 和 **阶段1（系统边界）**，当前进入 **阶段2·数据采集**。\n\n请录入本期活动数据（用电量、原材料用量等），系统将基于继承的模型自动计算排放量。`,
+          content: 'SOP模型继承成功',
           suggestions: ['录入活动数据', '查看模型配置', '下一步'],
           timestamp: '刚刚'
         }]
         this.pageMode = 'task-active'
       } else if (inheritData) {
-        // 有SOP元数据但无模型快照，从头开始但预填产品信息
         this.selectedStandard = inheritData.standard
         this.pageMode = 'task-active'
         this.initChatFlow()
         this.messages.push({
           id: 'msg-sop-hint-' + Date.now(),
           role: 'assistant',
-          content: `💡 检测到该产品关联了SOP"${inheritData.sopName}"，但模型快照数据不可用。将从阶段0开始完整构建模型。`,
+          content: 'SOP模型快照不可用，将从阶段0开始构建模型。',
           timestamp: '刚刚'
         })
       } else {
@@ -791,7 +803,7 @@ export default {
       this.pageMode = 'task-active'
       this.initChatFlow()
     },
-    createNewTask() {
+    async createNewTask() {
       if (!this.newTaskProductName.trim()) {
         this.newTaskProductName = this.currentEnterprise || '本企业'
         return
@@ -808,7 +820,13 @@ export default {
       }
       attachDependencySnapshot(task, 'BJ', { productName: task.productName, standardCode: task.standard })
       this.taskList.unshift(task)
-      this.persistTaskList()
+      try {
+        await this.saveTaskToBackend(task)
+      } catch (e) {
+        this.taskList = this.taskList.filter(t => t.id !== task.id)
+        this.$message.error('任务创建失败：' + (e.message || '请检查后端服务'))
+        return
+      }
       this.currentTaskId = id
       this.newTaskProductName = ''
       this.newTaskStandard = ''
@@ -904,10 +922,8 @@ export default {
         lifecycleScope: 'operational',
         unitType: 'scope12',
         unitDetail: '化石燃料燃烧排放 + 工业生产过程排放 + 外购电力、热力隐含排放（DB11/T 1787 口径）',
-        allocationRule: 'facility',
-        cutoffThreshold: '1%/5%',
-        cutoffItemThreshold: '1%',
-        cutoffTotalThreshold: '5%',
+        aggregationRule: 'facility',
+        materialityRule: '年度二氧化碳排放量大于5000吨（含），或占报告主体年度排放量大于20%（含）的排放设施为重点排放设施。',
         timeBoundary: '2025-01-01 - 2025-12-31'
       }
       this.validationItems.forEach(item => {
@@ -974,7 +990,7 @@ export default {
         suggestions: ['查看排放贡献分析', '进入排放分析']
       })
       this.scrollToBottom()
-      this.saveStageSnapshot()
+      this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
     },
     confirmActivityData() {
       // 重置验证项为初始状态
@@ -1005,7 +1021,7 @@ export default {
           suggestions: ['全部使用建议值确认', '暂不处理，直接计算']
         })
         this.scrollToBottom()
-        this.saveStageSnapshot()
+        this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
       }, 1200)
     },
     sendSuggestion(text) {
@@ -1035,7 +1051,7 @@ export default {
       }
       var summaries = [
         '**【阶段1·政策标准】**\n请从右侧政策标准库选择核算标准，查看标准解析结果。选择标准后系统将自动进入下一阶段。',
-        '**【阶段2·核算边界】**\n配置组织边界、核算范围、数据所属期与排放因子库（重要性阈值按标准自动确定）。',
+        '**【阶段2·核算边界】**\n配置组织边界、核算范围、数据归集方式、时间边界与排放因子库（重要性标准按标准执行）。',
         '**【阶段3·核算模型】**\n右侧已初始化排放源清单框架（范围1/2/3 五类），请录入或上传排放源与活动数据结构，系统将自动匹配排放因子。',
         '**【阶段4·活动数据】**\n系统已并发拉取排放源活动数据（燃料消耗、外购电量、原料投入等），右侧清单已显示实测数据值。',
         '**【阶段5·排放因子】**\n右侧已自动绑定排放因子库中的对应因子，可查看各排放源的因子绑定情况。',
@@ -1102,7 +1118,7 @@ export default {
       this.resolveChatResponse(text).then(response => {
         this.isTyping = false
         if (!response) {
-          this.saveStageSnapshot()
+          this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
           return
         }
         const aiMsg = {
@@ -1132,7 +1148,7 @@ export default {
             }
             if (response.validationStep !== undefined) this.validationStep = response.validationStep
             this.scrollToBottom()
-            this.saveStageSnapshot()
+            this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
           }, 1200)
         } else {
           if (response.nextStepIndex !== undefined) {
@@ -1142,11 +1158,11 @@ export default {
           }
           if (response.validationStep !== undefined) this.validationStep = response.validationStep
           this.scrollToBottom()
-          this.saveStageSnapshot()
+          this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
         }
       }).catch(() => {
         this.isTyping = false
-        this.saveStageSnapshot()
+        this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
       })
     },
     /** 阶段3 开场引导：北京碳市场口径（DB11/T 1787） */
@@ -1278,7 +1294,7 @@ export default {
         if (step === 0) {
           this.boundarySubStep = 0
           return {
-            content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 核算范围 / 数据所属期 / 排放因子库，均可直接调整）。\n\n本次核算的主体与范围（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* 核算范围（范围1+2 / 范围1+2+3）\n\n数据所属期可在此调整，重要性阈值按标准自动确定。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
+            content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 核算范围 / 数据归集方式 / 时间边界 / 排放因子库，均可直接调整）。\n\n本次核算的主体与范围（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* 核算范围（范围1+2 / 范围1+2+3）\n\n时间边界可在此调整，重要性标准按所选标准执行。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
             nextStepIndex: 1,
             suggestions: ['确认边界配置']
           }
@@ -1286,7 +1302,7 @@ export default {
         // 阶段2：核算边界
         if (step === 1) {
           return {
-            content: `**【阶段2·核算边界】**\n当前配置：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel}\n* **重要性阈值**：${this.boundaryConfig.cutoffThreshold}\n* **数据所属期**：${this.boundaryConfig.timeBoundary}\n\n确认无误后，点击下方「确认边界配置」进入核算模型。`,
+            content: `**【阶段2·核算边界】**\n当前配置：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel}\n* **重要性标准**：${this.boundaryConfig.materialityRule}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n确认无误后，点击下方「确认边界配置」进入核算模型。`,
             suggestions: ['确认边界配置'],
             nextStepIndex: 1
           }
@@ -1391,7 +1407,7 @@ export default {
         this.boundarySubStep = 0
         // 先推送标准确认消息，再弹出因子库选择对话框
         return {
-          content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 核算范围 / 数据所属期 / 排放因子库，均可直接调整）。\n\n本次核算的主体与范围（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* 核算范围（范围1+2 / 范围1+2+3）\n\n数据所属期可在此调整，重要性阈值按标准自动确定。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
+          content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 核算范围 / 数据归集方式 / 时间边界 / 排放因子库，均可直接调整）。\n\n本次核算的主体与范围（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* 核算范围（范围1+2 / 范围1+2+3）\n\n时间边界可在此调整，重要性标准按所选标准执行。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
           nextStepIndex: 1,
           suggestions: ['确认边界配置']
         }
@@ -1452,7 +1468,7 @@ export default {
           const synced = this.syncModelStagesFromLedger()
           if (!synced) this.modelStages = this.createInitialModelStages()
           return {
-            content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel} — ${this.boundaryConfig.unitDetail}\n* **重要性阈值**：${this.boundaryConfig.cutoffItemThreshold} / ${this.boundaryConfig.cutoffTotalThreshold}（按 ${this.selectedStandard} 规定）\n* **数据所属期**：${this.boundaryConfig.timeBoundary}\n\n下一步进入核算模型（排放源 → 活动数据 → 排放因子）。`,
+            content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel} — ${this.boundaryConfig.unitDetail}\n* **重要性标准**：${this.boundaryConfig.materialityRule}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n下一步进入核算模型（排放源 → 活动数据 → 排放因子）。`,
             followUpContent: this.buildStage3Guide(),
             followUpSuggestions: ['从台账重新匹配', '上传材料识别', '确认清单，启动数据收集'],
             nextStepIndex: 2
@@ -1789,7 +1805,7 @@ export default {
           })
         }
         this.scrollToBottom()
-        this.saveStageSnapshot()
+        this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
       }, 1500)
     },
     // 采纳智能体推荐值：一键填入推荐值并按当前流程提交确认
@@ -1822,7 +1838,7 @@ export default {
       })
       this.currentStepIndex = 6
       this.validationStep = 5
-      this.saveStageSnapshot()
+      this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
       this.scrollToBottom()
     },
     getFileIcon(name) {

@@ -40,6 +40,17 @@ function prompt(role, scenario, task, requirements, outputContract) {
 
 const SKILLS = {
   PEF: {
+    'boundary-config': {
+      name: 'PEF 边界配置',
+      desc: '按 PEF 标准和产品任务定义生命周期范围、纳入阶段、量化单位、分配与取舍规则、影响类别；公共时间边界与可用因子库范围由阶段2公共配置确认',
+      promptTemplate: prompt('你是产品环境足迹（PEF）核算边界配置专家。', SCENARIO_LABELS.PEF,
+        '基于当前标准知识和任务上下文生成待确认的 PEF 边界配置；只定义核算边界，不生成模型结构、不排定因子优先级。',
+        ['场景特有边界只包含生命周期范围、纳入生命周期阶段、量化单位及单位定义、分配规则、单项与累计取舍阈值、核心影响类别。',
+         '标准明确规定的边界项优先，并保留条款依据；标准未明确且需要任务输入的项留空或标注待确认，不得编造。',
+         '时间边界和可用排放因子库范围属于阶段2公共配置，不由本场景重复定义；因子匹配和优先级留到阶段5。',
+         '生命周期范围、量化单位、分配规则、取舍阈值与影响类别必须由用户最终确认；标准锁定项只读并说明锁定依据。'],
+        '{"scenarioKey":"PEF","lifecycleScope":"","includedLifecycleStages":[],"unitType":"","unitDetail":"","allocationRule":"","cutoffItemThreshold":"","cutoffTotalThreshold":"","impactCategories":[],"lockedFields":[],"clauseRefs":[],"warnings":[],"errors":[]}')
+    },
     'data-collection': {
       name: 'PEF 数据采集',
       desc: '按产品生命周期模型和多环境影响类别采集活动数据',
@@ -108,6 +119,17 @@ const SKILLS = {
     }
   },
   ORG: {
+    'boundary-config': {
+      name: '组织碳边界配置',
+      desc: '按组织碳标准定义组织边界方法、排放范围、基准年和设施级汇总约束；公共时间边界与可用因子库范围由阶段2公共配置确认',
+      promptTemplate: prompt('你是组织温室气体核算边界配置专家。', SCENARIO_LABELS.ORG,
+        '基于当前标准知识和任务上下文生成待确认的组织碳核算边界；只定义核算边界，不生成排放源模型、不排定因子优先级。',
+        ['场景特有边界只包含组织边界方法、排放范围及说明和基准年；设施级记录、组织级汇总和避免重复计算属于标准约束，不作为用户可选项。',
+         '标准明确规定的边界项优先，并保留条款依据；标准未明确且需要任务输入的项留空或标注待确认，不得编造。',
+         '排放源清单和模型结构属于阶段3；时间边界和可用排放因子库范围属于阶段2公共配置，不由本场景重复定义。',
+         '组织边界方法、排放范围和基准年必须由用户最终确认；标准锁定项只读并说明锁定依据。'],
+        '{"scenarioKey":"ORG","lifecycleScope":"","unitType":"","unitDetail":"","baseYear":"","lockedFields":[],"clauseRefs":[],"warnings":[],"errors":[]}')
+    },
     'data-collection': {
       name: '组织碳数据采集',
       desc: '按组织边界和排放范围采集活动数据',
@@ -176,6 +198,17 @@ const SKILLS = {
     }
   },
   BJ: {
+    'boundary-config': {
+      name: '北京碳市场边界配置',
+      desc: '按北京地方标准定义核算主体边界、直接与间接排放范围、数据归集方式和重要性阈值；报告期与可用因子库范围由阶段2公共配置确认',
+      promptTemplate: prompt('你是北京碳市场重点排放单位核算边界配置专家。', SCENARIO_LABELS.BJ,
+        '基于当前北京地方标准和任务上下文生成待确认的边界配置；只定义核算边界，不生成排放源模型、不排定因子优先级。',
+        ['场景特有边界只包含核算主体与设施边界、直接与间接排放范围、数据归集方式、单项与累计重要性阈值。',
+         '标准明确规定的边界项优先，并保留条款依据；标准未明确且需要任务输入的项留空或标注待确认，不得编造。',
+         '排放源清单和模型结构属于阶段3；报告期和可用排放因子库范围属于阶段2公共配置，不由本场景重复定义。',
+         '核算主体边界、排放范围、归集方式和重要性阈值必须由用户最终确认；标准锁定项只读并说明锁定依据。'],
+        '{"scenarioKey":"BJ","lifecycleScope":"","unitType":"","unitDetail":"","aggregationRule":"","cutoffItemThreshold":"","cutoffTotalThreshold":"","lockedFields":[],"clauseRefs":[],"warnings":[],"errors":[]}')
+    },
     'data-collection': {
       name: '北京碳市场数据采集',
       desc: '按北京地方标准采集重点排放单位活动数据',
@@ -244,6 +277,17 @@ const SKILLS = {
     }
   },
   PARK: {
+    'boundary-config': {
+      name: '园区碳边界配置',
+      desc: '按园区核算标准定义法定地理边界、纳入排放类别、核算总量口径和数据归集方式；核算年度与可用因子库范围由阶段2公共配置确认',
+      promptTemplate: prompt('你是园区碳排放核算边界配置专家。', SCENARIO_LABELS.PARK,
+        '基于当前园区核算标准和任务上下文生成待确认的边界配置；只定义核算边界，不生成排放源模型、不排定因子优先级。',
+        ['场景特有边界只包含园区法定地理边界、纳入排放类别、核算总量口径和数据归集方式。',
+         '标准明确规定的边界项优先，并保留条款依据；标准未明确且需要任务输入的项留空或标注待确认，不得编造。',
+         '园区名称、面积等主体信息不属于边界；排放源清单和模型结构属于阶段3；核算年度和可用排放因子库范围属于阶段2公共配置。',
+         '园区边界、排放类别、总量口径和数据归集方式必须由用户最终确认；标准锁定项只读并说明锁定依据。'],
+        '{"scenarioKey":"PARK","lifecycleScope":"","unitType":"","unitDetail":"","aggregationRule":"","includedEmissionCategories":[],"lockedFields":[],"clauseRefs":[],"warnings":[],"errors":[]}')
+    },
     'data-collection': {
       name: '园区碳数据采集',
       desc: '按园区边界、企业设施和公共配套采集活动数据',

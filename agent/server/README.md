@@ -93,6 +93,16 @@ npm run serve          # 前端 → http://localhost:8080（/api 自动转发到
 | GET | `/api/chat/quick-questions` | 快捷问题（5 条） |
 | POST | `/api/chat/send` | body `{ agentId, content, model }` → `{ id, content, data, taskId, taskStatus }` |
 | GET | `/api/chat/messages?agentId=` | 会话历史（前端暂未使用，为接真实模型预留） |
+| * | `/api/resources` | 资源台账（组织资源、企业信息、产品与物料、佐证材料、企业因子、SOP、组织模板等）**已在用** |
+| * | `/api/enterprise-entities` | 企业主体信息 |
+| * | `/api/accounting` | 核算任务 + 报告档案（`report-archive`）**已在用** |
+| * | `/api/assets` | 资产/佐证材料相关 |
+| * | `/api/standards` | 政策标准库 |
+| * | `/api/knowledge` | 知识库（政策标准、排放因子、单元过程、平台模板等） |
+| * | `/api/smart-reports` | 智慧报告任务与工作区快照（GET/POST/PUT/DELETE）**已在用** |
+| * | `/api/ai` | 大模型网关（润色/扩写/精简/重写），密钥仅存服务端 |
+
+> 「已在用」= `src/api/` 对应模块已被 `src/pages` 下的页面真实 import。`agents / tasks / notifications / chat` 四组目前页面零引用，仅 `scripts/smoke.js` 自证，属预留层。
 
 ## 六、数据表
 
@@ -104,6 +114,15 @@ npm run serve          # 前端 → http://localhost:8080（/api 自动转发到
 | `conversation` / `message` | 聊天会话与消息，为接入真实模型预留上下文 |
 | `chat_quick_question` / `chat_reply` | 快捷问题、各智能体回复模板 |
 | `meta` | `seed_version` / `seeded_at` |
+| `org_resource` / `enterprise_info` / `enterprise_product` | 组织资源、企业主体、产品与物料（自产产品 / 外购原辅料 / 包装材料） |
+| `evidence_material` | 佐证材料库（带来源哈希与被引用留痕） |
+| `accounting_task` / `report_archive` | 核算任务、报告与档案中心归档 |
+| `product_sop` / `org_accounting_template` / `platform_template` | 产品 SOP 库、组织模板库、平台模板库 |
+| `enterprise_factor` | 企业因子库（企业实测/自定义因子，带检测凭证、有效期、适用边界） |
+| `policy_standard` / `knowledge_item` | 政策标准库、知识库条目（排放因子、单元过程等） |
+| `smart_report` | 智慧报告任务与工作区快照（`payload` 存 JSON） |
+
+> 共 **22 张表**，以 `schema.sql` 为唯一真相。
 
 > 字段命名：库里用 snake_case，接口返回时转成 camelCase（前端原有命名），转换写在 `routes/*.js` 的 `toXxx()` 里。
 
@@ -134,7 +153,7 @@ npm run serve          # 前端 → http://localhost:8080（/api 自动转发到
 
 当前只接了「智能体 / 任务 / 告警 / 聊天」四组接口。项目里还有大量**页面内硬编码数据**，它们不是 HTTP mock，需要单独评估：
 
-- `src/pages/zcip/report-submission/views/ReportSubmissionCenter.vue`（1 万余行，`RS_SEED` + localStorage）
+- `src/pages/zcip/report-submission/views/ReportSubmissionCenter.vue`（11098 行；主报告列表与在线填报快照走 `RS_REPORTS_KEY = 'rs_reports_v1'`，但工作区快照已接 `/api/smart-reports`、档案已接 `/api/accounting`）
 - `src/pages/zcip/*/accounting/mock/data.js`（5 个场景，各约 95KB，约 50 个 `mock*` 常量）
 - `src/utils/policyStandardService.js`（政策标准库，localStorage + `SEED_VERSION=16`）
 

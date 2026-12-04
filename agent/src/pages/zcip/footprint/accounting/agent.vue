@@ -195,10 +195,11 @@
                 </el-select>
               </div>
               <!-- 标准固定的阶段清单（只读展示，不等同于生命周期范围锁定） -->
-              <div v-if="stdStagesFixed && stdStageNames.length" class="boundary-edit-row boundary-stages-row">
+              <div v-if="boundaryIncludedStageNames.length" class="boundary-edit-row boundary-stages-row">
                 <span class="boundary-edit-label">纳入阶段</span>
-                <span class="boundary-stages-text">{{ stdStageNames.join(' · ') }}</span>
-                <el-tag size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
+                <span class="boundary-stages-text">{{ boundaryIncludedStageNames.join(' · ') }}</span>
+                <el-tag v-if="stdStagesFixed" size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
+                <el-tag v-else size="mini" type="warning" effect="plain" class="boundary-locked-tag">场景默认</el-tag>
               </div>
               <!-- 2. 量化单位 -->
               <div class="boundary-edit-row">

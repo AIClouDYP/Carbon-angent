@@ -11078,11 +11078,21 @@ export default {
 .doc-mode-btn i { margin-right: 3px; font-size: 13px; }
 .doc-mode-btn { padding: 4px 14px; font-size: 13px; }
 
+
+/* 统一工作台交互规范：排期规则工具栏 / 卡片 / 筛选 / 操作 */
+.rs-calendar-intro { display:flex; align-items:center; gap:6px; padding:8px 10px; margin:0 0 8px; border-radius:8px; background:var(--rs-color-bg); color:#64748b; font-size:13px; }
+.rs-cal-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.rs-cal-add-btn { height:32px; border-radius:6px; padding:0 14px; }
+.rs-cal-toolbar .rs-early-btn { height:32px; padding:0 10px; border-radius:6px; border:1px solid #e4e7ed; background:#fff; }
+.rs-cal-toolbar .rs-early-btn.active { color:var(--rs-color); border-color:var(--rs-color-border); background:var(--rs-color-bg); }
+.rs-filter-tags { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+.rs-cal-freq-select .el-input__inner { height:32px; line-height:32px; border-radius:6px; }
+.rs-cal-card { border:1px solid #e4e7ed; border-radius:10px; padding:14px 16px; margin-bottom:10px; background:#fff; transition:border-color .2s, box-shadow .2s; }
+.rs-cal-card:hover { border-color:var(--rs-color); box-shadow:0 4px 12px rgba(0,103,254,.1); background:#fff; }
+.rs-cal-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.rs-cal-dept { font-size:13px; font-weight:600; color:#1e293b; }
+.rs-cal-name { font-size:14px; font-weight:600; color:#1e293b; line-height:1.6; }
+.rs-cal-row { font-size:13px; color:#64748b; line-height:1.8; }
+.rs-cal-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:6px; margin-top:10px; padding-top:8px; border-top:1px solid #f1f5f9; }
+.rs-cal-actions .rs-early-btn { height:28px; padding:0 8px; border-radius:6px; }
 </style>
-
-
-
-
-
-
-

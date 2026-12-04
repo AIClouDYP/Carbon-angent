@@ -150,42 +150,33 @@
       <!-- 右栏：历史自评项目列表（固定窄栏） -->
       <aside class="cd-sidebar cd-sidebar-list">
         <div class="cd-tabs-header">
-          <div class="cd-tab active">
-            <i class="el-icon-folder-opened"></i><span>历史自评</span>
-          </div>
+          <div class="cd-tab active"><i class="el-icon-folder-opened"></i><span>历史自评</span></div>
         </div>
         <div class="cd-tab-content">
           <el-empty v-if="taskList.length === 0" description="暂无历史项目" :image-size="80"></el-empty>
           <div v-for="task in sortedTaskList" :key="task.id" class="cd-task-card" @click="continueTask(task)">
-            <div class="cd-tc-top">
-              <div class="cd-tc-icon" :style="{ backgroundColor: task.status === 'completed' ? '#52c41a' : '#0067FE' }">
-                <i :class="task.status === 'completed' ? 'el-icon-circle-check' : 'el-icon-loading'"></i>
-              </div>
-              <div class="cd-tc-info">
-                <div class="cd-tc-name">{{ task.factoryName }}</div>
-                <div class="cd-tc-meta">
-                  <el-tag size="mini" :type="getTaskStatusType(task.status)" effect="dark">{{ getTaskStatusLabel(task.status) }}</el-tag>
-                  <span class="cd-tc-standard">
-                    <span :style="{ color: task.caseType === 'computing' ? '#8B5CF6' : '#0067FE', fontWeight: 600 }">{{ task.caseType === 'computing' ? '算力设施' : '制造型' }}</span>
-                    · {{ task.baselineYear || '2025' }}年度自评
-                  </span>
-                </div>
-              </div>
-              <div @click.stop>
-                <el-popconfirm title="确定删除该任务？" confirm-button-text="删除" cancel-button-text="取消" @confirm="deleteTask(task.id)">
-                  <i slot="reference" class="el-icon-delete cd-tc-delete"></i>
-                </el-popconfirm>
-              </div>
+            <div class="cd-tc-head">
+              <span class="cd-tc-dot" :class="task.status === 'completed' ? 'is-done' : 'is-running'"></span>
+              <span class="cd-tc-name" :title="task.factoryName">{{ task.factoryName }}</span>
+              <el-tag size="mini" effect="plain" :type="getTaskStatusType(task.status)">{{ getTaskStatusLabel(task.status) }}</el-tag>
+              <el-dropdown trigger="click" @command="cmd => cmd === 'delete' && deleteTask(task.id)" @click.native.stop>
+                <span class="cd-tc-more" @click.stop><i class="el-icon-more"></i></span>
+                <el-dropdown-menu slot="dropdown"><el-dropdown-item command="delete" icon="el-icon-delete">删除任务</el-dropdown-item></el-dropdown-menu>
+              </el-dropdown>
             </div>
-            <div class="cd-tc-bottom">
-              <span class="cd-tc-phase">{{ getPhaseName(task.currentStepIndex) }}</span>
-              <el-progress :percentage="Math.round(task.currentStepIndex / 3 * 100)" :stroke-width="4" :show-text="false" :color="task.status === 'completed' ? '#52c41a' : '#0067FE'" style="flex:1;margin-left:6px;"></el-progress>
+            <div class="cd-tc-fields">
+              <div class="cd-tc-field"><span>年度</span>{{ task.baselineYear || '2025' }} 年</div>
+              <div class="cd-tc-field"><span>主体</span>{{ task.caseType === 'computing' ? '算力设施' : '制造型' }}</div>
+              <div class="cd-tc-field"><span>阶段</span>{{ getPhaseName(task.currentStepIndex) }}</div>
             </div>
-            <div class="cd-tc-time">{{ task.updatedAt }}</div>
+            <div class="cd-tc-foot">
+              <el-progress :percentage="Math.round(task.currentStepIndex / 3 * 100)" :stroke-width="4" :show-text="false" :color="task.status === 'completed' ? '#67C23A' : '#0067FE'"></el-progress>
+              <span>{{ Math.round(task.currentStepIndex / 3 * 100) }}%</span>
+              <small>{{ task.updatedAt }}</small>
+            </div>
           </div>
         </div>
-      </aside>
-    </div>
+      </aside>    </div>
 
     <!-- ===== 任务对话模式（两栏：对话框 + 任务详情） ===== -->
     <div v-if="pageMode === 'task-active'" class="task-active-mode">

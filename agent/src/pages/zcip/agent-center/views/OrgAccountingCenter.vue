@@ -46,13 +46,13 @@
 
     <!-- 右侧联动面板 -->
     <template #right-panel>
-      <org-right-panel
-        :right-panel="rightPanel"
+      <unified-task-panel
         :tasks="tasks"
         @enter-task="enterTask"
         @start-create="startCreateTask"
         @delete-task="deleteTask"
-      />
+        period-label="期间" />
+
     </template>
 
     <!-- 标题栏右侧操作区 -->
@@ -101,7 +101,7 @@
 const ORG_DATA_VERSION = '2026-10-29.3'
 
 import AgentAppLayout from './components/AgentAppLayout.vue'
-import OrgRightPanel from './components/OrgRightPanel.vue'
+import UnifiedTaskPanel from './components/UnifiedTaskPanel.vue'
 import OnboardingGuide from '../components/OnboardingGuide.vue'
 import { chatWithAi } from '@/api/ai'
 import { listEnterpriseEntities } from '@/api/resources'
@@ -111,7 +111,7 @@ export default {
   name: 'OrgAccountingCenter',
   components: {
     AgentAppLayout,
-    OrgRightPanel,
+    UnifiedTaskPanel,
     OnboardingGuide
   },
   data() {
@@ -205,7 +205,7 @@ export default {
       return this.estimatedTokens >= 1000 ? (this.estimatedTokens / 1000).toFixed(1) + 'k tokens' : this.estimatedTokens + ' tokens'
     }
   },
-  mounted() {
+  async mounted() {
     // 数据版本检查：版本变化则清除旧缓存，确保演示数据与代码一致
     try {
       if (localStorage.getItem('org_data_ver') !== ORG_DATA_VERSION) {
@@ -215,9 +215,8 @@ export default {
       }
     } catch (e) { /* ignore */ }
 
-    // 企业信息与任务均以后端为准
-    this.loadEnterprise()
-    this.loadTasks()
+    // 企业信息与任务均以后端为准；先完成加载再生成欢迎语，避免状态统计为 0
+    await Promise.all([this.loadEnterprise(), this.loadTasks()])
     // 任务页返回工作台时使用 replace，组件可能被复用；路由变化后强制刷新后端列表。
     this._orgTaskRefreshOff = this.$router.afterEach((to, from) => {
       if (to.path === '/agent-center/apps/org-accounting' && (from.path !== to.path || to.query.refresh)) this.loadTasks()

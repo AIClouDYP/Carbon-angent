@@ -46,13 +46,12 @@
 
     <!-- 右侧联动面板 -->
     <template #right-panel>
-      <org-right-panel
-        :right-panel="rightPanel"
+      <unified-task-panel
         :tasks="tasks"
         @enter-task="enterTask"
         @start-create="startCreateTask"
         @delete-task="deleteTask"
-      />
+        period-label="核算年度" />
     </template>
 
     <!-- 标题栏右侧操作区 -->
@@ -101,16 +100,17 @@
 const ORG_DATA_VERSION = '2026-11-04.1'
 
 import AgentAppLayout from '@/pages/zcip/agent-center/views/components/AgentAppLayout.vue'
-import OrgRightPanel from '@/pages/zcip/agent-center/views/components/OrgRightPanel.vue'
+import UnifiedTaskPanel from '@/pages/zcip/agent-center/views/components/UnifiedTaskPanel.vue'
 import OnboardingGuide from '@/pages/zcip/agent-center/components/OnboardingGuide.vue'
 import { chatWithAi } from '@/api/ai'
 import { listEnterpriseEntities } from '@/api/resources'
+import { listAccountingTasks, deleteAccountingTask } from '@/api/accounting'
 
 export default {
   name: 'BeijingCarbonCenter',
   components: {
     AgentAppLayout,
-    OrgRightPanel,
+    UnifiedTaskPanel,
     OnboardingGuide
   },
   data() {
@@ -204,7 +204,7 @@ export default {
       return this.estimatedTokens >= 1000 ? (this.estimatedTokens / 1000).toFixed(1) + 'k tokens' : this.estimatedTokens + ' tokens'
     }
   },
-  mounted() {
+  async mounted() {
     // 数据版本检查：版本变化则清除旧缓存，确保演示数据与代码一致
     try {
       if (localStorage.getItem('bj_data_ver') !== ORG_DATA_VERSION) {
@@ -215,8 +215,10 @@ export default {
     } catch (e) { /* ignore */ }
 
     // 企业信息与任务均以后端为准
-    this.loadEnterprise()
-    this.loadTasks()
+    await Promise.all([this.loadEnterprise(), this.loadTasks()])
+    this._bjTaskRefreshOff = this.$router.afterEach((to, from) => {
+      if (to.path === '/agent-center/apps/beijing-carbon' && (from.path !== to.path || to.query.refresh)) this.loadTasks()
+    })
 
     // 首次访问自动弹出新手引导
     try {
@@ -226,6 +228,9 @@ export default {
     } catch (e) { /* ignore */ }
 
     this.pushWelcomeMessage()
+  },
+  beforeDestroy() {
+    if (this._bjTaskRefreshOff) this._bjTaskRefreshOff()
   },
   methods: {
     // 进入核算详情界面

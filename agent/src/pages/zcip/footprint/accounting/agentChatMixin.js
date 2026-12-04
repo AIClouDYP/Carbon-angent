@@ -207,7 +207,7 @@ export default {
         }
       }
     },
-    saveStageSnapshot() {
+    async saveStageSnapshot() {
       if (!this.currentTaskId) return
       const task = this.taskList.find(t => t.id === this.currentTaskId)
       if (!task) return
@@ -224,6 +224,7 @@ export default {
       task.stageSnapshot = {
         currentStepIndex: this.currentStepIndex,
         selectedStandard: this.selectedStandard,
+        standardName: task.standardName || this.getStandardName(this.selectedStandard) || '',
         selectedUnit: this.selectedUnit,
         boundarySubStep: this.boundarySubStep,
         boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
@@ -261,6 +262,7 @@ export default {
         messages: JSON.parse(JSON.stringify(this.messages || []))
       }
       this.persistTaskList()
+      try { await this.syncTasksToBackend() } catch (e) { /* snapshot save retries */ }
     },
     restoreStageSnapshot(snapshot) {
       if (!snapshot) return
@@ -324,11 +326,21 @@ export default {
       var queryTaskId = this.$route.query.taskId ? decodeURIComponent(this.$route.query.taskId) : ''
       if (queryTaskId) {
         var existTask = this.taskList.find(t => t.id === queryTaskId)
+        if (!existTask) {
+          for (var retry = 0; retry < 3 && !existTask; retry++) {
+            await new Promise(resolve => setTimeout(resolve, 350))
+            try { await this.loadTasksFromBackend() } catch (e) { /* retry */ }
+            existTask = this.taskList.find(t => t.id === queryTaskId)
+          }
+        }
         if (existTask) {
           await this.continueTask(existTask)
           this.$nextTick(() => { this.scrollToBottom() })
           return
         }
+        this.$message.error('刚创建的任务暂未同步，请返回任务列表后重新进入')
+        this.pageMode = 'task-active'
+        return
       }
       // 检查是否有SOP继承数据
       let inheritData = null
@@ -532,6 +544,8 @@ export default {
         if (this.currentTaskId === task.id) this.selectedStandard = task.standard
         attachDependencySnapshot(task, 'PCF', { productName: task.productName, standardCode: task.standard })
         this.persistTaskList()
+        task.backendSynced = true
+        try { await updateAccountingTask(task.id, { ...task, scenarioCode: 'PCF' }) } catch (e) { /* snapshot save retries */ }
         return match
       } catch (e) {
         this.$message.warning('标准自动匹配失败：' + (e.message || '请检查标准库服务'))
@@ -651,8 +665,12 @@ export default {
       var taskFlag = this.currentTaskId ? ('?taskId=' + encodeURIComponent(this.currentTaskId)) : ''
       this.$router.push('/agent-center/apps/carbon-accounting' + taskFlag).catch(() => {})
     },
-    goBackToUpper() {
-      this.saveStageSnapshot()
+    async goBackToUpper() {
+      try {
+        await this.saveStageSnapshot()
+      } catch (e) {
+        // 返回不被同步失败阻塞；顶层 standard 仍可供工作台展示。
+      }
       var taskFlag = this.currentTaskId ? ('?taskId=' + encodeURIComponent(this.currentTaskId)) : ''
       this.$router.push('/agent-center/apps/carbon-accounting' + taskFlag).catch(() => {})
     },

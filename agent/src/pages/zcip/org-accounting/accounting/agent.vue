@@ -190,7 +190,7 @@
                     <el-option label="范围1+2" value="scope12"></el-option>
                     <el-option label="范围1+2+3" value="scope123"></el-option>
                   </el-select>
-                  <el-input v-model="boundaryConfig.unitDetail" size="mini" class="boundary-edit-detail" readonly title="按选定范围自动生成"></el-input>
+                  <div class="boundary-edit-detail-text" title="按选定范围自动生成">{{ boundaryConfig.unitDetail }}</div>
                 </div>
               </div>
               <!-- ③ 基准年 -->
@@ -199,25 +199,6 @@
                 <el-date-picker v-model="boundaryConfig.baseYear" type="year" value-format="yyyy"
                   placeholder="选择核算基准年" size="mini" class="boundary-edit-control" style="width: 140px;">
                 </el-date-picker>
-              </div>
-              <!-- ④ 数据所属期 -->
-              <div class="boundary-edit-row">
-                <span class="boundary-edit-label">数据所属期</span>
-                <el-date-picker v-model="boundaryDateRange" type="daterange" size="mini" class="boundary-edit-control"
-                  range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期"
-                  value-format="yyyy-MM-dd" format="yyyy-MM-dd" :clearable="false"
-                  :picker-options="periodPickerOptions"
-                  @change="onBoundaryPeriodChange"></el-date-picker>
-              </div>
-              <!-- ⑤ 重要性阈值（按标准自动确定，可调整时保留用户值） -->
-              <div class="boundary-edit-row">
-                <span class="boundary-edit-label">重要性阈值</span>
-                <div class="boundary-edit-group">
-                  <span class="boundary-edit-prefix">单项 &lt;</span>
-                  <el-input v-model="boundaryConfig.cutoffItemThreshold" size="mini" class="boundary-edit-cutoff" @input="onBoundaryEdit('cutoffItemThreshold')"></el-input>
-                  <span class="boundary-edit-prefix">累计 ≤</span>
-                  <el-input v-model="boundaryConfig.cutoffTotalThreshold" size="mini" class="boundary-edit-cutoff" @input="onBoundaryEdit('cutoffTotalThreshold')"></el-input>
-                </div>
               </div>
             </boundary-stage-panel>
           </div>
@@ -1060,9 +1041,7 @@
             </div>
             <div class="report-meta-grid">
               <div class="meta-row"><span class="meta-lbl">合并方法</span><span class="meta-val">{{ lifecycleScopeLabel }}</span></div>
-              <div class="meta-row"><span class="meta-lbl">核算范围</span><span class="meta-val">{{ unitTypeLabel }}</span></div>
-              <div class="meta-row"><span class="meta-lbl">重要性阈值</span><span class="meta-val">{{ boundaryConfig.cutoffThreshold }}（单项&lt;{{ boundaryConfig.cutoffItemThreshold }}，累计≤{{ boundaryConfig.cutoffTotalThreshold }}）</span></div>
-            </div>
+              <div class="meta-row"><span class="meta-lbl">核算范围</span><span class="meta-val">{{ unitTypeLabel }}</span></div>            </div>
           </div>
 
           <!-- ★ 第三章：排放源清单与排放量汇总 + 饼图+堆叠柱状图 -->
@@ -1241,7 +1220,7 @@
             <div class="disclaimer-body">
               <ol class="disclaimer-list">
                 <li><b>数据来源与准确性</b>：本报告所引用的活动数据及排放因子均来源于企业实测记录、行业标准数据库及公开发布的官方统计数据。系统已尽合理努力确保数据的准确性与完整性，但不对数据源的实时更新及潜在偏差承担保证责任。</li>
-                <li><b>核算边界限制</b>：本报告遵循 {{ selectedStandard }} 规范设定核算边界，采用 {{ boundaryConfig.cutoffThreshold }} 重要性阈值。被取舍的微量排放源（单项 < {{ boundaryConfig.cutoffItemThreshold }}）虽对总结果影响有限，但不代表其对特定环境影响类别无贡献。</li>
+                <li><b>核算边界限制</b>：本报告遵循 {{ selectedStandard }} 规范设定核算边界；重要性或实质性判断按照所适用标准及组织定义执行。</li>
                 <li><b>排放因子时效性</b>：排放因子数据引用截止日期为 {{ boundaryConfig.timeBoundary || '2024-01-01 - 2024-12-31' }}，因子版本更新可能导致数值差异。建议定期复核因子库版本，及时更新引用。</li>
                 <li><b>不确定性声明</b>：采用误差传播法（IPCC 方法1）量化结果表明，在 {{ uncertaintyParams.confidenceLevel }}% 置信水平下，排放总量的不确定度范围为 {{ confidenceIntervalText }} tCO₂e。实际值可能在此区间内波动，决策时应考虑不确定度影响。</li>
                 <li><b>适用范围</b>：本报告仅适用于 {{ boundaryConfig.unitDetail }} 范围内的组织温室气体排放核算结果，不可直接用于其他组织、其他区域或其他时间周期的碳排放比较。</li>

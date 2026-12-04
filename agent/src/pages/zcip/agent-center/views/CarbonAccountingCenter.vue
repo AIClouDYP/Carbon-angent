@@ -39,19 +39,25 @@
 
     <!-- 右侧联动面板 -->
     <template #right-panel>
-      <carbon-right-panel
-        :right-panel="rightPanel"
-        :tasks="tasks"
-        :conversations="conversations"
-        :products="enterpriseProducts"
-        :sops="productSOPs"
-        @tab-switch="onTabSwitch"
-        @enter-task="enterTask"
-        @delete-task="deleteTask"
-        @start-create="startCreateTask"
-        @quick-calc="quickCalcWithSOP"
-        @go-to-product-library="goToProductLibrary"
-      />
+      <div class="unified-right-tabs">
+        <div class="unified-right-tabbar">
+          <button :class="{ active: rightPanel === 'tasks' }" @click="rightPanel = 'tasks'"><i class="el-icon-s-order"></i>任务列表</button>
+          <button :class="{ active: rightPanel === 'products' }" @click="rightPanel = 'products'"><i class="el-icon-s-goods"></i>企业产品库</button>
+        </div>
+        <unified-task-panel
+          v-if="rightPanel === 'tasks'"
+          :tasks="tasks"
+          @enter-task="enterTask"
+          @start-create="startCreateTask"
+          @delete-task="deleteTask"
+        />
+        <unified-product-panel
+          v-else
+          :products="enterpriseProducts"
+          @quick-calc="quickCalcWithSOP"
+          @go-to-product-library="goToProductLibrary"
+        />
+      </div>
     </template>
 
     <!-- 标题栏右侧操作区 -->
@@ -97,7 +103,8 @@
 
 <script>
 import AgentAppLayout from './components/AgentAppLayout.vue'
-import CarbonRightPanel from './components/CarbonRightPanel.vue'
+import UnifiedTaskPanel from './components/UnifiedTaskPanel.vue'
+import UnifiedProductPanel from './components/UnifiedProductPanel.vue'
 import OnboardingGuide from '../components/OnboardingGuide.vue'
 import { listAccountingTasks, createAccountingTask, deleteAccountingTask } from '@/api/accounting'
 import { chatWithAi } from '@/api/ai'
@@ -108,7 +115,8 @@ export default {
   name: 'CarbonAccountingCenter',
   components: {
     AgentAppLayout,
-    CarbonRightPanel,
+    UnifiedTaskPanel,
+    UnifiedProductPanel,
     OnboardingGuide
   },
   data() {
@@ -226,6 +234,7 @@ export default {
   beforeDestroy() {
     window.removeEventListener('cfp-products-changed', this._onProductsChanged)
     window.removeEventListener('cfp-tasks-changed', this._onTasksChanged)
+    if (typeof this._routeRefreshOff === 'function') this._routeRefreshOff()
   },
   async mounted() {
     // 企业产品以产品库后端接口为数据源，localStorage 仅作为离线缓存。
@@ -248,6 +257,12 @@ export default {
     // 任务详情页任务增删改后实时刷新
     this._onTasksChanged = () => { this.loadCfpTasks() }
     window.addEventListener('cfp-tasks-changed', this._onTasksChanged)
+    // 任务详情与工作台复用同一页签；返回时组件可能被复用，需重新读取后端。
+    this._routeRefreshOff = this.$router.afterEach((to, from) => {
+      var isWorkbench = to.path === '/agent-center/apps/carbon-accounting'
+      var isDetail = from.path === '/footprint/accounting/agent'
+      if (isWorkbench && isDetail) this.loadCfpTasks()
+    })
 
     // 首次访问自动弹出新手引导
     try {
@@ -280,10 +295,11 @@ export default {
           var archived = !!(t.stageSnapshot && t.stageSnapshot.isReportArchived)
           var stepIdx = typeof t.currentStepIndex === 'number' ? t.currentStepIndex : 0
           var standardCode = t.standard || (t.stageSnapshot && t.stageSnapshot.selectedStandard) || ''
-          var standardName = t.standardName || standardCode
+          var standardName = t.standardName || (t.stageSnapshot && t.stageSnapshot.standardName) || standardCode
           return {
             id: t.id,
             name: t.productName || '未命名任务',
+            standard: standardName,
             product: standardName,
             standardCode: standardCode,
             productCategory: t.productCategory || '',
@@ -365,13 +381,11 @@ export default {
     startCreateTask(input) {
       const matched = this.findProductInInput(input)
       this.newTask = { name: '', productId: '', product: '', sopId: null }
-      this.messages.push({ role: 'agent', text: '', time: '刚刚', type: 'form' })
       if (matched) {
         this.onProductSelect(matched.id)
         this.messages.push({ role: 'agent', text: '已从您的输入识别产品「' + matched.name + '」，请确认后创建任务。', time: '刚刚', type: 'text' })
-      } else {
-        this.messages.push({ role: 'agent', text: '请填写以下信息，创建新的碳足迹核算任务：', time: '刚刚', type: 'text' })
       }
+      this.messages.push({ role: 'agent', text: '', time: '刚刚', type: 'form' })
     },
     async submitCreate() {
       if (!this.newTask.productId || !this.selectedProduct) {
@@ -422,18 +436,15 @@ export default {
       if (this.newTask.sopId) {
         this.writeSopInheritance()
         this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '（已关联SOP，将自动继承模型配置）。进入任务后将匹配核算标准，正在进入九阶段核算流程...', time: '刚刚', type: 'text' })
-        this.rightPanel = 'tasks'
-        var self = this
-        setTimeout(function() {
-          self.enterTaskWithCreate(task)
-          self.newTask = { name: '', productId: '', product: '', sopId: null }
-        }, 800)
       } else {
-        this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '。进入任务后将根据产品自动匹配核算标准。', time: '刚刚', type: 'text' })
-        this.rightPanel = 'tasks'
-        this.newTask = { name: '', productId: '', product: '', sopId: null }
-        this.$message.success('任务创建成功')
+        this.messages.push({ role: 'agent', text: '已创建核算任务' + task.name + '，产品：' + task.product + '。进入任务后将根据产品自动匹配核算标准，正在进入九阶段核算流程...', time: '刚刚', type: 'text' })
       }
+      this.rightPanel = 'tasks'
+      var self = this
+      setTimeout(function() {
+        self.enterTaskWithCreate(task)
+        self.newTask = { name: '', productId: '', product: '', sopId: null }
+      }, 800)
     },
     showCmdHint() {
       this.messages.push({ role: 'agent', text: '常用指令：<br/>• "新建任务" — 创建核算任务<br/>• "查看进度" — 查询任务状态<br/>• "异常处理" — 查看异常任务', time: '官方建议', type: 'text' })
@@ -765,4 +776,10 @@ export default {
   font-family: inherit;
 }
 .token-counter i { font-size: 13px; color: #E6A23C; }
+
+.unified-right-tabs { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.unified-right-tabbar { height: 44px; flex-shrink: 0; display: flex; gap: 4px; padding: 5px; background: rgba(255,255,255,.72); border: 1px solid var(--border-color,#e4e7ed); border-bottom: 0; border-radius: 12px 12px 0 0; }
+.unified-right-tabbar button { flex: 1; border: 0; border-radius: 7px; background: transparent; color: #64748b; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; }
+.unified-right-tabbar button.active { background: #fff; color: #0067FE; font-weight: 600; box-shadow: 0 1px 4px rgba(15,23,42,.08); }
+.unified-right-tabs > .unified-task-panel, .unified-right-tabs > .unified-product-panel { flex: 1; min-height: 0; border-radius: 0 0 12px 12px; }
 </style>

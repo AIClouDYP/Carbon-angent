@@ -396,7 +396,14 @@ import { listAccountingTasks } from '@/api/accounting'
       }
       return map[v] || v || '—'
     },
-    /** 标准规定的阶段名称清单（标准未配置 modelConfig.stages 时回落通用 5 阶段） */
+    /** 阶段2展示的纳入阶段：优先当前边界配置，标准固定阶段时以标准为准 */
+    boundaryIncludedStageNames() {
+      const configured = Array.isArray(this.boundaryConfig && this.boundaryConfig.includedLifecycleStages)
+        ? this.boundaryConfig.includedLifecycleStages.filter(Boolean)
+        : []
+      if (this.stdStagesFixed && this.stdStageNames.length) return this.stdStageNames
+      return configured.length ? configured : this.stdStageNames
+    },
     stdStageNames() {
       const cfg = this.selectedStandardConfig || {}
       const mc = cfg.modelConfig || {}

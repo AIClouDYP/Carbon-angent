@@ -5,6 +5,7 @@ import { attachDependencySnapshot, recordDependencyAccess } from '@/utils/scenar
 import { readExcelFile, recognizeSourcesFromRows, isExcelFile } from '@/utils/excelSourceRecognizer'
 import { listStandards } from '@/api/standards'
 import { listEnterpriseEntities } from '@/api/resources'
+import { normalizeTimespaceRegion, hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
 import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
 ﻿export default {
   data() {
@@ -149,12 +150,9 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       baseYear: '2024',                 // 核算基准年（字符串，el-date-picker type=year 要求）
         unitType: 'scope123',            // 核算范围口径
         unitDetail: '覆盖范围1（直接排放）、范围2（外购能源间接）、范围3（价值链其他间接）',
-        allocationRule: 'facility',      // 数据归集方式
-        cutoffThreshold: '1%/5%',
-        cutoffItemThreshold: '1%',
-        cutoffTotalThreshold: '5%',
         timeBoundary: '2025-01-01 - 2025-12-31',
-        elecFactorMode: 'regular'
+        elecFactorMode: 'regular',
+        region: ''
       },
       elecFactorMode: 'regular',
       // ===== 多轮澄清 =====
@@ -166,7 +164,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
             { key: 'lifecycle', question: '请确认核算核算范围范围：\n* **运营控制权法**：原材料获取+生产制造+运输分销+产品使用+报废回收\n* **财务控制权法**：原材料获取+生产制造\n* **股权比例法**：仅生产制造', field: 'lifecycleScope', options: ['运营控制权法', '财务控制权法', '股权比例法'] },
             { key: 'unit', question: '请确认核算单位：\n* **核算范围口径**：按产品核算范围（如1辆汽车）\n* **参考单位**：按物理单位（如1kg产品）', field: 'unitType', options: ['核算范围口径', '参考单位'] },
             { key: 'allocation', question: '请确认数据归集：\n* **质量分配**：按产品质量比例分配\n* **经济分配**：按产品经济价值分配\n* **物理分配**：按物理量分配', field: 'allocationRule', options: ['质量分配', '经济分配', '物理分配'] },
-            { key: 'cutoff', question: '请确认重要性阈值：\n* **1%/5%规则**：单项<1%且累计<5%可忽略\n* **自定义阈值**：请说明具体阈值', field: 'cutoffThreshold', options: ['1%/5%规则', '自定义阈值'] }
           ]
         },
         dataCollection: {
@@ -191,7 +188,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       showCmdPanel: false,
       phases: [
         { key: 'POLICY_ANALYSIS', name: '政策标准', label: '依据', icon: 'el-icon-reading', desc: '核算标准选择与政策条款解析', version: '3.10', releaseDate: '2023-11', standards: ['14067', '24067', 'ISO', 'GB/T', '环境足迹', '2021/2279'] },
-        { key: 'CALCULATION_BOUNDARY', name: '核算边界', label: '边界', icon: 'el-icon-set-up', desc: '核算范围范围、量化单位、分配与重要性阈值' },
+        { key: 'CALCULATION_BOUNDARY', name: '核算边界', label: '边界', icon: 'el-icon-set-up', desc: '核算范围、量化单位、基准年与边界规则' },
         { key: 'CALCULATION_MODEL', name: '排放源清单', label: '清单', icon: 'el-icon-s-grid', desc: '工艺拓扑构建与排放源建模' },
         { key: 'ACTIVITY_DATA', name: '活动数据', label: '数据', icon: 'el-icon-s-data', desc: '多源活动数据并发采集' },
         { key: 'CALCULATION_FACTORS', name: '排放因子', label: '因子', icon: 'el-icon-connection', desc: '排放因子库自动匹配绑定' },
@@ -244,19 +241,17 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         if (field === 'lifecycleScope') return Boolean(cfg.scopeFixedValue)
         if (field === 'unitType') return Boolean(bt.allowedUnitTypes && bt.allowedUnitTypes.length === 1)
         if (field === 'allocationRule') return Boolean(bt.allocationRule)
-        if (field === 'cutoffItemThreshold') return Boolean(bt.cutoffItemThreshold)
-        if (field === 'cutoffTotalThreshold') return Boolean(bt.cutoffTotalThreshold)
         return false
       }
     },
-    accountingBoundaryCutoffItemRecommendation() {
-      return ((this.selectedStandardConfig || {}).boundaryTemplate || {}).cutoffItemThreshold || this.boundaryConfig.cutoffItemThreshold
-    },
-    accountingBoundaryCutoffTotalRecommendation() {
-      return ((this.selectedStandardConfig || {}).boundaryTemplate || {}).cutoffTotalThreshold || this.boundaryConfig.cutoffTotalThreshold
-    }
   },
   computed: {
+    /** 当前组织区域是否具备分时分区电力因子（由企业地址归一化到省/市）。 */
+    hasTimespaceFactorForRegion() {
+      const info = this.enterpriseInfo || {}
+      const regionName = (this.boundaryConfig && this.boundaryConfig.region) || info.location || ''
+      return hasTimespaceFactorForRegion(regionName)
+    },
 
     /** 阶段6：整体数据质量评估 */
     qualityAssessment() {
@@ -672,11 +667,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     },
     unitTypeLabel() {
       const map = { scope12: '范围1+2', scope123: '范围1+2+3', full: '全口径（含类别1~6）' }
-      return map[this.boundaryConfig.unitType] || this.boundaryConfig.unitType
-    },
-    allocationRuleLabel() {
-      const map = { facility: '设施直接归集', dept: '按部门分摊', hq: '总部统一归集' }
-      return map[this.boundaryConfig.allocationRule] || this.boundaryConfig.allocationRule
+      return map[this.boundaryConfig.unitType] || '范围1+2+3'
     },
     boundarySummaryItems() {
       const b = this.boundaryConfig
@@ -685,7 +676,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         { label: '基准年', value: this.boundaryConfig.baseYear ? this.boundaryConfig.baseYear + ' 年' : '—', set: this.boundarySubStep >= 2 },
         { label: '量化单位', value: this.unitTypeLabel + (b.unitDetail ? '：' + b.unitDetail : ''), set: this.boundarySubStep >= 2 },
 
-        { label: '重要性阈值', value: b.cutoffThreshold + '（单项<' + b.cutoffItemThreshold + '，累计≤' + b.cutoffTotalThreshold + ')', set: this.boundarySubStep >= 5 },
         { label: '时间边界', value: b.timeBoundary, set: this.boundarySubStep >= 6 }
       ]
     },
@@ -2082,6 +2072,21 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const ghg = list.find(s => s.code === 'GHG Protocol')
       return (ghg || list[0] || {}).code || ''
     },
+    /** 阶段2 电力因子精度切换。分时分区仅在当前区域有数据时允许。 */
+    onElecFactorModeChange(val) {
+      if (val === 'timespace' && !this.hasTimespaceFactorForRegion) {
+        this.$message.warning('当前区域暂无分时分区电碳因子数据，请继续使用常规电网平均因子')
+        this.elecFactorMode = 'regular'
+        this.boundaryConfig.elecFactorMode = 'regular'
+        return
+      }
+      this.elecFactorMode = val
+      this.boundaryConfig.elecFactorMode = val
+      if (val === 'timespace' && this.selectedFactorLibs.indexOf('elec-ts') === -1) {
+        this.selectedFactorLibs.push('elec-ts')
+      }
+      this.saveStageSnapshot()
+    },
     async loadEnterpriseInfo() {
       try {
         const res = await listEnterpriseEntities()
@@ -2090,6 +2095,10 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         this.currentEnterprise = row.name
         this.currentIndustry = row.industry || this.currentIndustry
         this.enterpriseInfo = row
+        if (row.location) {
+          const region = normalizeTimespaceRegion(row.location)
+          if (region) this.boundaryConfig.region = region.name
+        }
       } catch (e) {
         console.error('[enterprise] load failed', e && e.message)
       }
@@ -2202,8 +2211,8 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       // 应用到配置
       if (currentStep.field && this.boundaryConfig.hasOwnProperty(currentStep.field)) {
         const valueMap = {
-          'lifecycleScope': { '运营控制权法': 'cradle-to-grave', '财务控制权法': 'cradle-to-gate', '股权比例法': 'gate-to-gate' },
-          'unitType': { '核算范围口径': 'declaration', '参考单位': 'reference' },
+          'lifecycleScope': { '运营控制权法': 'operational', '财务控制权法': 'financial', '股权比例法': 'equity' },
+          'unitType': { '范围1+2': 'scope12', '范围1+2+3': 'scope123' },
           'allocationRule': { '质量分配': 'mass', '经济分配': 'economic', '物理分配': 'physical' }
         }
         const mappedValue = valueMap[currentStep.field] ? valueMap[currentStep.field][answer] : answer
@@ -2438,8 +2447,8 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       // 构建 CSV 内容：边界配置 + 各阶段排放源的活动数据/排放因子/排放量
       const b = this.boundaryConfig
       const headerRow = [
-        '核算标准', '核算范围范围', '量化单位', '数据归集',
-        '重要性阈值(单项)', '重要性阈值(累计)', '时间边界',
+        '核算标准', '核算范围范围', '量化单位',
+        '时间边界',
         '阶段', '排放源', '类型', '物料名称',
         '活动数据', '活动数据单位', '排放因子', '排放因子单位', '排放量(tCO₂e)'
       ]
@@ -2447,8 +2456,8 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       // 1) 边界配置信息行（留空阶段列）
       rows.push([
         this.selectedStandard, this.lifecycleScopeLabel,
-        this.unitTypeLabel + '：' + b.unitDetail, this.allocationRuleLabel,
-        b.cutoffItemThreshold, b.cutoffTotalThreshold, b.timeBoundary,
+        this.unitTypeLabel + '：' + b.unitDetail,
+        b.timeBoundary,
         '', '', '', '', '', '', '', '', ''
       ])
       // 2) 各阶段各过程各输入输出行
@@ -2623,7 +2632,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       this.boundaryConfig.lifecycleScope = 'operational'
       this.boundaryConfig.unitType = 'scope123'
       this.boundaryConfig.unitDetail = '覆盖范围1（直接排放）、范围2（外购能源间接）、范围3（价值链其他间接）'
-      this.boundaryConfig.allocationRule = 'facility'
       // 数据所属期自动继承核算期间（阶段1 只读展示）
       if (this.periodRange && this.periodRange.length === 2) {
         this.boundaryConfig.timeBoundary = this.periodRange[0] + ' - ' + this.periodRange[1]
@@ -2857,10 +2865,10 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       return map[val] || '质量分配'
     },
     onProcAllocationChange(proc) {
-      if (proc.allocation !== this.boundaryConfig.allocationRule) {
+      if (proc.allocation !== (this.boundaryConfig.allocationRule || 'mass')) {
         // 数据归集与全局不一致，自动生成备注
         if (!proc.allocationRemark) {
-          this.$set(proc, 'allocationRemark', `全局规则为${this.allocationRuleLabel}，本过程改为${this.getAllocationLabel(proc.allocation)}`)
+          this.$set(proc, 'allocationRemark', `全局规则为${this.getAllocationLabel(this.boundaryConfig.allocationRule || 'mass')}，本过程改为${this.getAllocationLabel(proc.allocation)}`)
         } else {
           // 已有备注，更新规则名称部分
           this.$set(proc, 'allocationRemark', proc.allocationRemark.replace(/本过程改为.*$/, `本过程改为${this.getAllocationLabel(proc.allocation)}`))
@@ -3718,7 +3726,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const defaults = getBoundaryDefaults('ORG')
       if (defaults && defaults.template) {
         const tpl = defaults.template
-        ;['lifecycleScope', 'unitType', 'unitDetail', 'allocationRule', 'timeBoundary'].forEach(field => {
+        ;['lifecycleScope', 'unitType', 'unitDetail', 'baseYear', 'includedEmissionCategories', 'timeBoundary', 'availableFactorLibraries'].forEach(field => {
           if (tpl[field]) this.$set(this.boundaryConfig, field, tpl[field])
         })
         this.boundarySourceMeta = { ...defaults.sourceMeta, appliedAt: new Date().toLocaleString('zh-CN') }
@@ -3730,16 +3738,30 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       if (!cfg || !this.boundaryConfig) return
       const bt = cfg.boundaryTemplate || {}
       if (cfg.scopeFixedValue) this.$set(this.boundaryConfig, 'lifecycleScope', cfg.scopeFixedValue)
-      if (bt.unitType) this.$set(this.boundaryConfig, 'unitType', bt.unitType)
+      if (bt.unitType) this.$set(this.boundaryConfig, 'unitType', this.normalizeOrgScope(bt.unitType))
       if (bt.unitDetail) this.$set(this.boundaryConfig, 'unitDetail', bt.unitDetail)
-      if (bt.allocationRule) this.$set(this.boundaryConfig, 'allocationRule', bt.allocationRule)
-      if (bt.cutoffItemThreshold) this.$set(this.boundaryConfig, 'cutoffItemThreshold', bt.cutoffItemThreshold)
-      if (bt.cutoffTotalThreshold) this.$set(this.boundaryConfig, 'cutoffTotalThreshold', bt.cutoffTotalThreshold)
+      if (bt.baseYear) this.$set(this.boundaryConfig, 'baseYear', bt.baseYear)
+      if (bt.includedEmissionCategories) this.$set(this.boundaryConfig, 'includedEmissionCategories', bt.includedEmissionCategories.slice())
+      if (bt.availableFactorLibraries) this.$set(this.boundaryConfig, 'availableFactorLibraries', bt.availableFactorLibraries.slice())
       if (bt.timeBoundary) this.$set(this.boundaryConfig, 'timeBoundary', bt.timeBoundary)
       if (bt.lifecycleScope && !cfg.scopeFixedValue) this.$set(this.boundaryConfig, 'lifecycleScope', bt.lifecycleScope)
       if (this.boundarySourceMeta) {
         this.boundarySourceMeta = { ...this.boundarySourceMeta, standardCode: cfg.code, standardName: cfg.name }
       }
+    },
+    normalizeOrgScope(value) {
+      const map = {
+        scope12: 'scope12',
+        scope123: 'scope123',
+        declaration: 'scope123',
+        functional: 'scope123',
+        reference: 'scope123',
+        '范围1+2': 'scope12',
+        '范围1+范围2': 'scope12',
+        '范围1+2+3': 'scope123',
+        '范围1+范围2+范围3': 'scope123'
+      }
+      return map[String(value || '').trim()] || 'scope123'
     },
     onBoundaryEdit(field) {
       // 核算范围变化 → 自动生成说明（说明只读，不允许手工编辑）
@@ -3747,10 +3769,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         this.boundaryConfig.unitDetail = this.boundaryConfig.unitType === 'scope12'
           ? '覆盖范围1（直接排放）、范围2（外购能源间接），范围3 暂不纳入'
           : '覆盖范围1（直接排放）、范围2（外购能源间接）、范围3（价值链其他间接）'
-      }
-      // 更新重要性阈值汇总值
-      if (field === 'cutoffItemThreshold' || field === 'cutoffTotalThreshold') {
-        this.boundaryConfig.cutoffThreshold = this.boundaryConfig.cutoffItemThreshold + '/' + this.boundaryConfig.cutoffTotalThreshold
       }
     },
     /** 阶段2 修改数据所属期 → 同步 periodRange / 任务名 / 任务卡片 */

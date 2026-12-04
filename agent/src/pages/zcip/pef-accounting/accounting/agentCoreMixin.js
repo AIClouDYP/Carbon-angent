@@ -2,6 +2,7 @@ import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
 import { loadPefStandardsForAgent, ensureSeed, loadStandardsForScenarioFromBackend, getBoundaryDefaults } from '@/utils/policyStandardService'
 import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
+import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
 ﻿export default {
   data() {
     return {
@@ -101,6 +102,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         unitType: 'declaration',
         unitDetail: '1台6.5MW陆上风电机组（叶轮直径171m，轮毂高度110m，设计寿命20年）',
         allocationRule: 'mass',
+        includedLifecycleStages: ['原材料获取阶段', '生产制造阶段', '运输分销阶段', '产品使用阶段', '报废回收阶段'],
         cutoffThreshold: '1%/5%',
         cutoffItemThreshold: '1%',
         cutoffTotalThreshold: '5%',
@@ -2162,7 +2164,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const defaults = getBoundaryDefaults('PEF')
       if (defaults && defaults.template) {
         const tpl = defaults.template
-        ;['lifecycleScope', 'unitType', 'unitDetail', 'allocationRule', 'timeBoundary'].forEach(field => {
+        ;['lifecycleScope', 'includedLifecycleStages', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'impactCategories', 'timeBoundary', 'availableFactorLibraries'].forEach(field => {
           if (tpl[field]) this.$set(this.boundaryConfig, field, tpl[field])
         })
         this.boundarySourceMeta = { ...defaults.sourceMeta, appliedAt: new Date().toLocaleString('zh-CN') }
@@ -2177,6 +2179,9 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       if (bt.unitType) this.$set(this.boundaryConfig, 'unitType', bt.unitType)
       if (bt.unitDetail) this.$set(this.boundaryConfig, 'unitDetail', bt.unitDetail)
       if (bt.allocationRule) this.$set(this.boundaryConfig, 'allocationRule', bt.allocationRule)
+      if (bt.includedLifecycleStages) this.$set(this.boundaryConfig, 'includedLifecycleStages', bt.includedLifecycleStages.slice())
+      if (bt.impactCategories) this.$set(this.boundaryConfig, 'impactCategories', bt.impactCategories.slice())
+      if (bt.availableFactorLibraries) this.$set(this.boundaryConfig, 'availableFactorLibraries', bt.availableFactorLibraries.slice())
       if (bt.cutoffItemThreshold) this.$set(this.boundaryConfig, 'cutoffItemThreshold', bt.cutoffItemThreshold)
       if (bt.cutoffTotalThreshold) this.$set(this.boundaryConfig, 'cutoffTotalThreshold', bt.cutoffTotalThreshold)
       if (bt.timeBoundary) this.$set(this.boundaryConfig, 'timeBoundary', bt.timeBoundary)
@@ -2184,6 +2189,27 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       if (this.boundarySourceMeta) {
         this.boundarySourceMeta = { ...this.boundarySourceMeta, standardCode: cfg.code, standardName: cfg.name }
       }
+    },
+    /** 当前区域是否有可用的分时分区电力因子。 */
+    hasTimespaceFactorForRegion() {
+      const regionName = (this.boundaryConfig && this.boundaryConfig.region) || this.timespaceRegionName() || ''
+      return hasTimespaceFactorForRegion(regionName)
+    },
+    /** 切换电力因子精度，并写入任务快照。 */
+    onElecFactorModeChange(val) {
+      if (val === 'timespace' && !this.hasTimespaceFactorForRegion) {
+        this.$message.warning('当前区域暂无分时分区电碳因子数据，请继续使用常规电网平均因子')
+        this.elecFactorMode = 'regular'
+        this.boundaryConfig.elecFactorMode = 'regular'
+        return
+      }
+      this.elecFactorMode = val
+      this.boundaryConfig.elecFactorMode = val
+      if (val === 'timespace' && this.selectedFactorLibs.indexOf('elec-ts') === -1) this.selectedFactorLibs.push('elec-ts')
+      this.saveStageSnapshot()
+    },
+    timespaceRegionName() {
+      return (this.$route && this.$route.query && this.$route.query.productLocation) || (this.boundaryConfig && this.boundaryConfig.productionLocation) || ''
     },
     onBoundaryEdit(field) {
       // 更新取舍规则汇总值
