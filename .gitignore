@@ -10,6 +10,7 @@
 !/.gitignore
 !/README.md
 !/.github/
+!/scripts/
 
 # ===== 依赖 =====
 node_modules/

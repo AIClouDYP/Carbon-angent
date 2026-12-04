@@ -89,7 +89,7 @@ docs/
 
 ## 四、硬性约定
 
-1. **文档先行**：无文档变更不提交页面代码；commit message 引用文档章节号；
+1. **文档配对（机器强制）**：暂存区出现 `agent/src/**` 改动时，`agent/docs/**` 必须同时有改动，否则 Git 钩子拒绝提交；仅文案/样式/注释类改动在 commit message 里写 `[docs-skip]` 豁免；
 2. **实现边界**：页面规格描述目标页面行为；当前完成度、演示承载和技术偏差统一登记在 `实现状态/`。界面不得用伪造结果或虚假流程终点冒充真实能力；
 3. **粒度**：按功能页面（路由）记录；跨页面的业务流程写在该模块主文档的“页面流转”节；
 4. **拆分阈值**：单个 md 超过 500 行时按子视图拆分为同文件夹下多个 md，并在模块索引节登记；
@@ -102,6 +102,23 @@ docs/
    5. 改变“前端原型、模拟解析、不接大模型、不接后端”的边界。
 
    只调整颜色、间距、字号可不展开记录；影响交互结构、可见文案、状态展示或滚动行为时仍需补充。文档与代码冲突时以代码为准，并立即修正文档。
+
+7. **提交信息带角色前缀**：标题格式 `<角色>: <说明>`，角色取 `planner` / `designer` / `dev` / `test` / `docs` / `chore` 之一，由 commit-msg 钩子校验。
+   - `planner:` 只落决策（改 `业务设计/`），不动代码；`designer:` 只落规格（改 `页面规格/`）；`dev:` 落代码并回填 `实现状态/`；`test:` 落 `测试验证/`。
+   - 这样「先规划后开发」可被查证：`git log --grep="^planner:"` 能列出全部决策提交。
+
+8. **改动类型决定作业顺序（三条道）**：
+
+   | 道 | 适用 | 顺序 |
+   |---|---|---|
+   | A 规格先行 | 新增/改动业务规则、页面结构、交互、状态机 | 业务设计 → 页面规格 → 代码 → 实现状态 → 测试验证 |
+   | B 代码优先、文档追认 | 修 bug、性能、技术债，或文档已明显落后于现实 | 代码 → **当次回填** 实现状态 → 测试验证 |
+   | C 免流程 | 文案、样式微调、注释 | 只提交代码（commit message 带 `[docs-skip]`） |
+
+   B 道不是逃逸口：它是唯一能防止「文档先行」退化成「编文档」的机制，代价是必须当次回填，不许挂账。
+   若 `业务设计/` 与代码实现冲突，以 `业务设计/` 为准并同步改代码（B 道的反向使用）。
+
+9. **钩子安装**：新克隆仓库后跑一次 `npm run hooks:install`；希望 AI 会话在任意工作目录下也受约束，跑 `npm run hooks:install:global`（写入 `core.hooksPath`，仅对本仓库路径生效）。临时绕过用 `git commit --no-verify`。
 
 ## 五、业务契约索引
 
@@ -129,20 +146,24 @@ docs/
 
 | 模块 | 页面文档 | 路由 |
 |---|---|---|
-| report-submission | [智慧报告工作台](页面规格/报告报送/智慧报告工作台.md) | /#/智能体中心/apps/report-submission |
-| footprint | [产品碳足迹工作台 + 任务详情](页面规格/产品碳足迹/产品碳足迹工作台.md) | /#/智能体中心/apps/carbon-accounting |
-| footprint | [产品碳足迹任务详情（九阶段核算）](页面规格/产品碳足迹/产品碳足迹工作台.md) | /#/产品碳足迹/accounting/agent |
-| footprint | 数据采集 | /#/产品碳足迹/accounting/data-collection |
-| pef-accounting | [产品环境足迹工作台](页面规格/产品环境足迹/产品环境足迹工作台.md) | /#/智能体中心/apps/pef-accounting |
-| org-accounting | [组织碳核算工作台](页面规格/组织碳/组织碳工作台.md) | /#/组织碳/accounting/agent |
-| park-accounting | [园区碳核算工作台](页面规格/园区碳/园区碳工作台.md) | /#/园区碳/accounting/agent |
-| beijing-carbon | [北京碳市场工作台](页面规格/北京碳市场/北京碳市场工作台.md) | /#/北京碳市场/accounting/agent |
-| zero-carbon-factory | [零碳工厂申报工作台](页面规格/零碳工厂/零碳工厂工作台.md) | /#/智能体中心/apps/zero-carbon-factory |
+| report-submission | [智慧报告工作台](页面规格/报告报送/智慧报告工作台.md) | /#/agent-center/apps/report-submission |
+| footprint | [产品碳足迹工作台 + 任务详情](页面规格/产品碳足迹/产品碳足迹工作台.md) | /#/agent-center/apps/carbon-accounting |
+| footprint | [产品碳足迹任务详情（九阶段核算）](页面规格/产品碳足迹/产品碳足迹工作台.md) | /#/footprint/accounting/agent |
+| footprint | 数据采集 | /#/footprint/accounting/data-collection |
+| pef-accounting | [产品环境足迹工作台](页面规格/产品环境足迹/产品环境足迹工作台.md) | /#/agent-center/apps/pef-accounting |
+| pef-accounting | 产品环境足迹任务详情（九阶段核算） | /#/pef-accounting/accounting/agent |
+| org-accounting | [组织碳核算工作台](页面规格/组织碳/组织碳工作台.md) | /#/agent-center/apps/org-accounting |
+| org-accounting | 组织碳任务详情（九阶段核算） | /#/org-accounting/accounting/agent |
+| park-accounting | [园区碳核算工作台](页面规格/园区碳/园区碳工作台.md) | /#/park-accounting/workspace |
+| park-accounting | 园区碳任务详情（九阶段核算） | /#/park-accounting/accounting/stages9 |
+| beijing-carbon | [北京碳市场工作台](页面规格/北京碳市场/北京碳市场工作台.md) | /#/agent-center/apps/beijing-carbon |
+| beijing-carbon | 北京碳任务详情（九阶段核算） | /#/beijing-carbon/accounting/agent |
+| zero-carbon-factory | [零碳工厂申报工作台](页面规格/零碳工厂/零碳工厂工作台.md) | /#/agent-center/apps/zero-carbon-factory |
 | zero-carbon-factory | [任务编排（六阶段）](页面规格/零碳工厂/任务编排.md) | （工作台任务模式内） |
 | green-factory | [绿色工厂自评价](页面规格/绿色工厂/绿色工厂自评价.md) | /#/绿色工厂/agent |
-| agent-center | [智能体中心 + 资源库群](页面规格/智能体中心/智能体中心.md)（多视图模块，按模块汇总记录；各视图清单见该文档第 3 节） | /#/智能体中心/* |
-| agent-center | [Skill 管理](页面规格/智能体中心/Skill管理.md) | /#/智能体中心/apps/skill-management |
-| agent-center | [政策标准库](页面规格/智能体中心/政策标准库.md) | /#/智能体中心/apps/standards-library |
+| agent-center | [智能体中心 + 资源库群](页面规格/智能体中心/智能体中心.md)（多视图模块，按模块汇总记录；各视图清单见该文档第 3 节） | /#/agent-center/* |
+| agent-center | [Skill 管理](页面规格/智能体中心/Skill管理.md) | /#/agent-center/apps/skill-management |
+| agent-center | [政策标准库](页面规格/智能体中心/政策标准库.md) | /#/agent-center/apps/standards-library |
 | report-submission | [报送任务编排详情](页面规格/报告报送/任务编排.md) | （工作台任务模式内） |
 | report-submission | [公共支撑联系](页面规格/报告报送/公共支撑联系.md)（阶段 × 支撑的引用关系视图） | （跨页面文档） |
 

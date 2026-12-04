@@ -1,0 +1,4 @@
+#!/bin/sh
+# 提交信息校验（planner/designer/dev/test/docs/chore 前缀）
+ROOT="$(git rev-parse --show-toplevel)"
+node "$ROOT/scripts/git-hooks/strip-msg-edit.js" "$1"

@@ -1,0 +1,6 @@
+#!/bin/sh
+# 文档配对检查：agent/src/** 有改动则 agent/docs/** 也必须有改动
+# 在 prepare-commit-msg 阶段执行——此刻 commit message 已真实写入且尚未提交。
+# 临时绕过：git commit --no-verify
+ROOT="$(git rev-parse --show-toplevel)"
+node "$ROOT/scripts/git-hooks/run-docs-check.js" "$1" "$2"

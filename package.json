@@ -7,6 +7,8 @@
     "start:bg": "npm --prefix agent run start:bg",
     "stop:bg": "npm --prefix agent run stop:bg",
     "serve": "npm --prefix agent run serve",
-    "server": "npm --prefix agent run server"
+    "server": "npm --prefix agent run server",
+    "hooks:install": "node scripts/git-hooks/install.js",
+    "hooks:install:global": "node scripts/git-hooks/install.js --global"
   }
 }
