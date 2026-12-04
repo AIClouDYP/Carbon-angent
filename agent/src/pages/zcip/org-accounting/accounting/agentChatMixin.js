@@ -654,6 +654,8 @@ export default {
         selectedUnit: this.selectedUnit,
         boundarySubStep: this.boundarySubStep,
         boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+        selectedFactorLibs: JSON.parse(JSON.stringify(this.selectedFactorLibs || [])),
+        elecFactorMode: this.elecFactorMode,
         isModelBuilt: this.isModelBuilt,
         validationStep: this.validationStep,
         validationActiveTab: this.validationActiveTab,
@@ -680,6 +682,16 @@ export default {
       this.selectedUnit = snapshot.selectedUnit || 'scope123'
       this.boundarySubStep = snapshot.boundarySubStep || 0
       this.boundaryConfig = snapshot.boundaryConfig ? JSON.parse(JSON.stringify(snapshot.boundaryConfig)) : this.boundaryConfig
+      if (Array.isArray(snapshot.selectedFactorLibs)) {
+        this.selectedFactorLibs = JSON.parse(JSON.stringify(snapshot.selectedFactorLibs))
+        ;(this.factorDatabases || []).forEach(lib => {
+          lib.selected = Boolean(lib.required || this.selectedFactorLibs.includes(lib.id || lib.key))
+        })
+      }
+      if (snapshot.elecFactorMode) {
+        this.elecFactorMode = snapshot.elecFactorMode
+        this.$set(this.boundaryConfig, 'elecFactorMode', snapshot.elecFactorMode)
+      }
       this.boundaryConfig.unitType = this.normalizeOrgScope(this.boundaryConfig.unitType)
       this.selectedUnit = this.normalizeOrgScope(this.selectedUnit)
       // 旧快照可能缺 baseYear（新增字段），补齐默认值

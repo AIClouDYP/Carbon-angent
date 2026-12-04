@@ -1704,8 +1704,9 @@ import { listAccountingTasks } from '@/api/accounting'
         this.handleSend()
       })
     },
-    handleArchiveReport() {
+    async handleArchiveReport() {
       this.isReportArchived = true
+      await this.saveStageSnapshot()
       this.$message.success('碳足迹核算报告已成功归档至企业碳资产库！')
     },
     handleExportReport(format) {

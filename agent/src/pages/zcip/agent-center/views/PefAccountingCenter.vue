@@ -198,7 +198,9 @@ export default {
           var snapshot = item.stageSnapshot || {}
           var standardCode = item.standard || snapshot.selectedStandard || ''
           var standardName = item.standardName || snapshot.standardName || standardCode
-          return { id: item.id, name: item.productName || item.name, standard: standardName, product: standardName, standardCode: standardCode, status: item.status === 'completed' ? '已完成' : '运行中', progress: Math.min(100, Math.round(((Number(item.currentStepIndex) || 0) + 1) / 9 * 100)), currentStage: '阶段' + ((Number(item.currentStepIndex) || 0) + 1) + '·进行中', updateTime: item.updatedAt || item.createdAt, taskId: item.id }
+          var archived = !!snapshot.isReportArchived
+          var stepIndex = Number(item.currentStepIndex) || 0
+          return { id: item.id, name: item.productName || item.name, standard: standardName, product: item.productName || item.name, standardCode: standardCode, status: archived ? '已归档' : (item.status === 'completed' ? '已完成' : '运行中'), progress: Math.min(100, Math.round((stepIndex + 1) / 9 * 100)), currentStage: '阶段' + (stepIndex + 1) + '·' + (archived ? '报告已归档' : '进行中'), updateTime: item.updatedAt || item.createdAt, taskId: item.id, isReportArchived: archived }
         })
       } catch (e) { this.tasks = [] }
     },
@@ -321,6 +323,25 @@ export default {
     showCmdHint() {
       this.messages.push({ role: 'agent', text: '常用指令：<br/>• "新建任务" — 创建核算任务<br/>• "查看进度" — 查询任务状态<br/>• "异常处理" — 查看异常任务', time: '官方建议', type: 'text' })
     },
+    async deleteTask(task) {
+      if (!task || !task.id) return
+      if (task.isReportArchived) {
+        this.$message.warning('报告已归档，任务不可删除')
+        return
+      }
+      try {
+        await this.$confirm('确定删除任务「' + task.name + '」吗？删除后不可恢复。', '删除任务', {
+          confirmButtonText: '删除',
+          cancelButtonText: '取消',
+          type: 'warning'
+        })
+        await deleteAccountingTask(task.id)
+        await this.loadTasksFromBackend()
+        this.$message.success('任务已删除')
+      } catch (e) {
+        if (e !== 'cancel' && e !== 'close') this.$message.error('任务删除失败：' + (e.message || '请稍后重试'))
+      }
+    },
     enterTask(task) {
       var inheritFlag = ''
       var productFlag = ''
@@ -337,6 +358,7 @@ export default {
       if (task && task.productCategory) productFlag += '&productCategory=' + encodeURIComponent(task.productCategory)
       if (task && task.productSpecs) productFlag += '&productSpecs=' + encodeURIComponent(task.productSpecs)
       if (task && task.productLocation) productFlag += '&productLocation=' + encodeURIComponent(task.productLocation)
+      if (task && task.standardCode) productFlag += '&standardCode=' + encodeURIComponent(task.standardCode)
       if (this.$router) this.$router.push('/pef-accounting/accounting/agent?direct=true' + inheritFlag + productFlag + taskFlag)
     },
     onProductSelect(productId) {

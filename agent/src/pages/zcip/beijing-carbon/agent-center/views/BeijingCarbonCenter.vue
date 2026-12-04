@@ -274,21 +274,27 @@ export default {
       const STEPS = ['阶段1·政策标准', '阶段2·核算边界', '阶段3·核算模型', '阶段4·活动数据', '阶段5·排放因子',
         '阶段6·数据校验', '阶段7·排放计算', '阶段8·排放分析', '阶段9·排放报告']
       const step = Number(t.currentStepIndex) || 0
+      const archived = !!(t.stageSnapshot && t.stageSnapshot.isReportArchived)
       const statusMap = { 'in-progress': '运行中', 'completed': '已完成', 'error': '异常' }
       return {
         id: t.id,
         name: t.productName || t.name || '年度二氧化碳排放核算',
         periodText: t.periodText || '',
         standard: t.standard || '',
-        status: statusMap[t.status] || t.status || '运行中',
+        status: archived ? '已归档' : (statusMap[t.status] || t.status || '运行中'),
         currentStepIndex: step,
         currentStage: t.currentStage || STEPS[step] || STEPS[0],
-        updateTime: t.updatedAt || t.createdAt || ''
+        updateTime: t.updatedAt || t.createdAt || '',
+        isReportArchived: archived
       }
     },
     /** 删除任务 */
     deleteTask(task) {
       if (!task || !task.id) return
+      if (task.isReportArchived) {
+        this.$message.warning('报告已归档，任务不可删除')
+        return
+      }
       this.$confirm('确定删除任务「' + task.name + '」？删除后不可恢复。', '删除确认', {
         confirmButtonText: '删除',
         cancelButtonText: '取消',

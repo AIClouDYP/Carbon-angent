@@ -444,7 +444,7 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
         { label: '分配规则', value: this.allocationRuleLabel, set: this.boundarySubStep >= 3 },
         { label: '取舍规则', value: b.cutoffThreshold + '（单项<' + b.cutoffItemThreshold + '，累计≤' + b.cutoffTotalThreshold + ')', set: this.boundarySubStep >= 4 },
         { label: '时间边界', value: b.timeBoundary, set: this.boundarySubStep >= 5 },
-        { label: '影响类别', value: this.selectedImpactCategories.length + '个类别（' + this.selectedImpactCategories.map(c => c.name).join('、') + '）', set: true }
+        { label: '核心指标', value: this.selectedImpactCategories.length + '个核心指标（全部' + this.impactCategories.length + '类参与计算）', set: true }
       ]
     },
     carbonFootprintUnitLabel() {
@@ -1480,6 +1480,7 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
     },
     handleArchiveReport() {
       this.isReportArchived = true
+      this.saveStageSnapshot()
       this.$message.success('环境足迹核算报告已成功归档至企业碳资产库！')
     },
     handleExportReport(format) {

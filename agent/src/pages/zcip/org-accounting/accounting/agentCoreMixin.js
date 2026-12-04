@@ -2341,16 +2341,9 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         this.handleSend()
       })
     },
-    handleArchiveReport() {
+    async handleArchiveReport() {
       this.isReportArchived = true
-      // 归档后更新任务状态为已完成，并回写任务列表
-      const task = this.taskList.find(t => t.id === this.currentTaskId)
-      if (task) {
-        task.status = 'completed'
-        task.currentStepIndex = this.currentStepIndex
-        task.updatedAt = this.formatTaskTime()
-        this.persistTaskList()
-      }
+      await this.saveStageSnapshot()
       this.$message.success('核算报告已成功归档，任务标记为已完成')
     },
     handleExportReport(format) {

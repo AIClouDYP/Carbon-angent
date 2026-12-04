@@ -599,14 +599,14 @@
                         <span class="aet-col-name" style="background:#f5f7fa">名称</span>
                         <span class="aet-col-val" style="background:#f5f7fa">活动数据</span>
                         <span class="aet-col-unit" style="background:#f5f7fa">单位</span>
-                        <span v-for="cat in selectedImpactCategories" :key="'h-' + cat.id" class="aet-col-cat"
+                        <span v-for="cat in impactCategories" :key="'h-' + cat.id" class="aet-col-cat"
                           :title="cat.name">{{ cat.abbr || cat.name }}</span>
                       </div>
                       <div v-for="inp in proc.inputs" :key="inp.name" class="aet-row aet-input-row is-clickable" @click="onActivityRowClick(inp, proc, 'input')">
                         <span class="aet-col-name"><i v-if="inp.verified" class="el-icon-circle-check aet-verified-icon"></i>{{ inp.name }}</span>
                         <span class="aet-col-val"><input class="aet-input" v-model="inp.value" /></span>
                         <span class="aet-col-unit">{{ inp.unit }}</span>
-                        <span v-for="cat in selectedImpactCategories" :key="'i-' + cat.id" class="aet-col-cat">
+                        <span v-for="cat in impactCategories" :key="'i-' + cat.id" class="aet-col-cat">
                           {{ catFactor(inp, cat.id) }}
                         </span>
                       </div>
@@ -620,14 +620,14 @@
                         <span class="aet-col-name" style="background:#f5f7fa">名称</span>
                         <span class="aet-col-val" style="background:#f5f7fa">活动数据</span>
                         <span class="aet-col-unit" style="background:#f5f7fa">单位</span>
-                        <span v-for="cat in selectedImpactCategories" :key="'h-' + cat.id" class="aet-col-cat"
+                        <span v-for="cat in impactCategories" :key="'h-' + cat.id" class="aet-col-cat"
                           :title="cat.name">{{ cat.abbr || cat.name }}</span>
                       </div>
                       <div v-for="out in proc.outputs" :key="out.name" class="aet-row aet-output-row is-clickable" @click="onActivityRowClick(out, proc, 'output')">
                         <span class="aet-col-name"><i v-if="out.verified" class="el-icon-circle-check aet-verified-icon"></i>{{ out.name }}</span>
                         <span class="aet-col-val"><input class="aet-input" v-model="out.value" /></span>
                         <span class="aet-col-unit">{{ out.unit }}</span>
-                        <span v-for="cat in selectedImpactCategories" :key="'o-' + cat.id" class="aet-col-cat">
+                        <span v-for="cat in impactCategories" :key="'o-' + cat.id" class="aet-col-cat">
                           {{ catFactor(out, cat.id) }}
                         </span>
                       </div>
@@ -1412,7 +1412,7 @@
                   </div>
                 <!-- 多类别环境影响结果矩阵（PEF） -->
                 <div v-if="impactMatrixData.length > 1" class="impact-matrix-section">
-                  <div class="impact-matrix-title">多类别环境影响结果矩阵（{{ selectedImpactCategories.length }} 个类别 × {{ impactMatrixData[0].stageNames.length }} 个生命周期阶段）</div>
+                  <div class="impact-matrix-title">多类别环境影响结果矩阵（{{ impactMatrixData.length }} 个类别 × {{ impactMatrixData[0].stageNames.length }} 个生命周期阶段）</div>
                   <table class="impact-matrix-table">
                     <thead>
                       <tr>
@@ -1751,7 +1751,7 @@ export default {
     // 数据清单行点击：把该行数据读入对话，引导确认/修改
     onActivityRowClick(item, proc, dir) {
       this.activeActivityRow = { item, proc, dir }
-      const cats = (this.selectedImpactCategories || []).map(c => {
+      const cats = (this.impactCategories || []).map(c => {
         const v = this.catFactor ? this.catFactor(item, c.id) : (item.factor || '—')
         return `${c.abbr || c.name} ${v}`
       }).join(' / ')
@@ -1788,7 +1788,7 @@ export default {
       const row = this.activeActivityRow
       if (!row) return
       const libs = (this.factorDatabases || []).filter(l => l.selected).map(l => `${l.shortName || l.name} ${l.version || ''}`)
-      const cats = (this.selectedImpactCategories || []).map(c =>
+      const cats = (this.impactCategories || []).map(c =>
         `* ${c.name}：${this.catFactor ? this.catFactor(row.item, c.id) : (row.item.factor || '—')} ${c.unit || ''}`
       ).join('\n')
       this.messages.push({

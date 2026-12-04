@@ -214,7 +214,7 @@ export default {
       // 打包所有阶段状态数据到快照
       task.currentStepIndex = this.currentStepIndex
       task.updatedAt = new Date().toLocaleString('zh-CN')
-      task.status = this.currentStepIndex >= 8 ? 'completed' : 'in-progress'
+      task.status = this.isReportArchived ? 'completed' : 'in-progress'
       // 顶层字段供工作台任务卡片直接读取；快照仍是完整阶段状态的唯一来源。
       if (this.selectedStandard) {
         task.standard = this.selectedStandard
@@ -228,6 +228,8 @@ export default {
         selectedUnit: this.selectedUnit,
         boundarySubStep: this.boundarySubStep,
         boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+        selectedFactorLibs: JSON.parse(JSON.stringify(this.selectedFactorLibs || [])),
+        elecFactorMode: this.elecFactorMode,
         isModelBuilt: this.isModelBuilt,
         validationStep: this.validationStep,
         validationActiveTab: this.validationActiveTab,
@@ -272,6 +274,16 @@ export default {
       this.selectedUnit = snapshot.selectedUnit || 'declaration'
       this.boundarySubStep = snapshot.boundarySubStep || 0
       this.boundaryConfig = snapshot.boundaryConfig ? JSON.parse(JSON.stringify(snapshot.boundaryConfig)) : this.boundaryConfig
+      if (Array.isArray(snapshot.selectedFactorLibs)) {
+        this.selectedFactorLibs = JSON.parse(JSON.stringify(snapshot.selectedFactorLibs))
+        ;(this.factorDatabases || []).forEach(lib => {
+          lib.selected = Boolean(lib.required || this.selectedFactorLibs.includes(lib.id || lib.key))
+        })
+      }
+      if (snapshot.elecFactorMode) {
+        this.elecFactorMode = snapshot.elecFactorMode
+        this.$set(this.boundaryConfig, 'elecFactorMode', snapshot.elecFactorMode)
+      }
       this.isModelBuilt = snapshot.isModelBuilt || false
       this.validationStep = snapshot.validationStep || 0
       this.validationActiveTab = snapshot.validationActiveTab || 'validation'

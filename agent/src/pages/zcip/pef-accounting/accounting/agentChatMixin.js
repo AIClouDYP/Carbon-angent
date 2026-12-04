@@ -212,13 +212,15 @@ export default {
       // 打包所有阶段状态数据到快照
       task.currentStepIndex = this.currentStepIndex
       task.updatedAt = new Date().toLocaleString('zh-CN')
-      task.status = this.currentStepIndex >= 8 ? 'completed' : 'in-progress'
+      task.status = this.isReportArchived ? 'completed' : 'in-progress'
       task.stageSnapshot = {
         currentStepIndex: this.currentStepIndex,
         selectedStandard: this.selectedStandard,
         selectedUnit: this.selectedUnit,
         boundarySubStep: this.boundarySubStep,
         boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+        selectedFactorLibs: JSON.parse(JSON.stringify(this.selectedFactorLibs || [])),
+        elecFactorMode: this.elecFactorMode,
         isModelBuilt: this.isModelBuilt,
         validationStep: this.validationStep,
         validationActiveTab: this.validationActiveTab,
@@ -245,6 +247,16 @@ export default {
       this.selectedUnit = snapshot.selectedUnit || 'declaration'
       this.boundarySubStep = snapshot.boundarySubStep || 0
       this.boundaryConfig = snapshot.boundaryConfig ? JSON.parse(JSON.stringify(snapshot.boundaryConfig)) : this.boundaryConfig
+      if (Array.isArray(snapshot.selectedFactorLibs)) {
+        this.selectedFactorLibs = JSON.parse(JSON.stringify(snapshot.selectedFactorLibs))
+        ;(this.factorDatabases || []).forEach(lib => {
+          lib.selected = Boolean(lib.required || this.selectedFactorLibs.includes(lib.id || lib.key))
+        })
+      }
+      if (snapshot.elecFactorMode) {
+        this.elecFactorMode = snapshot.elecFactorMode
+        this.$set(this.boundaryConfig, 'elecFactorMode', snapshot.elecFactorMode)
+      }
       this.isModelBuilt = snapshot.isModelBuilt || false
       this.validationStep = snapshot.validationStep || 0
       this.validationActiveTab = snapshot.validationActiveTab || 'validation'
@@ -317,10 +329,11 @@ export default {
       }
       // 产品名优先级：SOP继承 > query参数 > 默认值
       var queryProductName = this.$route.query.productName ? decodeURIComponent(this.$route.query.productName) : ''
+      var queryStandardCode = this.$route.query.standardCode ? decodeURIComponent(this.$route.query.standardCode) : ''
       const task = {
         id: id,
         productName: inheritData ? inheritData.productName : (queryProductName || '产品环境足迹核算'),
-        standard: inheritData ? inheritData.standard : '',
+        standard: inheritData ? inheritData.standard : queryStandardCode,
         sopId: inheritData ? inheritData.sopId : null,
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
@@ -337,6 +350,7 @@ export default {
       this.currentTaskId = id
       this.tlDialogStep = 'welcome'
       this.resetSession()
+      if (queryStandardCode) this.selectedStandard = queryStandardCode
 
       if (inheritData && inheritData.modelSnapshot) {
         // 恢复模型快照，跳过阶段0/1直接到阶段2

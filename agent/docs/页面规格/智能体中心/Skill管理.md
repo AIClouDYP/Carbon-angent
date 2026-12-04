@@ -1,8 +1,8 @@
 # Skill 管理（Skill Management）
 
 > 所属菜单：运维管理 → Skill 管理
-> 页面路由：`/智能体中心/apps/skill-management`
-> 代码位置：`src/pages/zcip/智能体中心/views/SkillManagement.vue`、`src/pages/zcip/智能体中心/data/skillPrompts.js`
+> 页面路由：`/agent-center/apps/skill-management`
+> 代码位置：`src/pages/zcip/agent-center/views/SkillManagement.vue`、`src/pages/zcip/agent-center/data/skillPrompts.js`
 > 原型边界：不接后端、不执行真实大模型；页面只维护 Prompt 模板，业务页始终按固定编排读取对应 Skill 配置。
 
 ## 1. 业务场景定位

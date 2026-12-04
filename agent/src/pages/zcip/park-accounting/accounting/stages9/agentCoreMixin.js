@@ -8,6 +8,7 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
   data() {
     return {
       inputText: '',
+      elecFactorMode: 'regular',
       isReportArchived: false,
       isSopPublished: false,
       reportViewMode: 'report', // 'report'|'traceability'|'verification'
@@ -4052,6 +4053,7 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
     },
     handleArchiveReport() {
       this.isReportArchived = true
+      this.saveStageSnapshot()
       this.$message.success('碳足迹核算报告已成功归档至企业碳资产库！')
     },
     handleExportReport(format) {
