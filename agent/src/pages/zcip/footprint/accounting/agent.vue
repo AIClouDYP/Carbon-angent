@@ -172,7 +172,8 @@
               :factor-options="availableFactorLibs()"
               :standard-code="selectedStandard"
               :elec-factor-mode="elecFactorMode"
-              :timespace-available="hasTimespaceFactorForRegion"
+              :elec-factor-granularity="elecFactorGranularity"`r`n              :show-granularity="true"
+              :timespace-available="hasTimespaceFactorForRegion()"
               :show-quick-add="true"
               :show-mc-sample="true"
               :mc-sample-size.sync="boundaryConfig.mcSampleSize"
@@ -180,6 +181,7 @@
               @select-all="selectAllFactorLibs"
               @quick-add="openEnterpriseFactorQuickAdd"
               @elec-mode-change="onElecFactorModeChange"
+              @elec-granularity-change="onElecFactorGranularityChange"
             >
               <!-- 1. 生命周期范围（只有标准明确给出 scopeFixedValue 时才固定） -->
               <div class="boundary-edit-row">
@@ -1495,6 +1497,7 @@
       <div slot="footer"><el-button size="small" @click="showEnterpriseFactorQuickAdd = false">取消</el-button><el-button size="small" type="primary" @click="saveQuickEnterpriseFactor">确认并保存到企业因子库</el-button></div>
     </el-dialog>
 
+    <electricity-factor-granularity-dialog :visible.sync="showElecGranularityDialog" :value="pendingElecGranularity" @input="pendingElecGranularity = $event" @confirm="confirmElecGranularityEnable" @cancel="cancelElecGranularityEnable"></electricity-factor-granularity-dialog>
     <!-- 分时分区市电活动数据详情弹窗 -->
     <!-- 说明：powerFactorCompare 由 computed 提供 -->
     <el-dialog
@@ -1525,52 +1528,22 @@
           </div>
         </div>
 
-        <!-- 日期跳转 + 当日用电 -->
-        <div class="ts-dlg-datebar">
+        <div v-if="elecFactorGranularity === 'hour'" class="ts-dlg-datebar">
           <span class="ts-dlg-datebar-label">选择日期</span>
           <el-button size="mini" icon="el-icon-arrow-left" @click="tsPrevDay">前一天</el-button>
-          <el-date-picker
-            v-model="tsDetailDate"
-            type="date"
-            size="mini"
-            value-format="yyyy-MM-dd"
-            :picker-options="{
-              disabledDate(time) {
-                return false
-              }
-            }"
-            style="width: 150px;"
-            @change="onTsDateChange">
-          </el-date-picker>
+          <el-date-picker v-model="tsDetailDate" type="date" size="mini" value-format="yyyy-MM-dd" style="width: 150px;" @change="onTsDateChange"></el-date-picker>
           <el-button size="mini" @click="tsNextDay">后一天<i class="el-icon-arrow-right el-icon--right"></i></el-button>
           <span class="ts-dlg-weekday">{{ weekdayOf(tsDetailDate) }}</span>
-          <span class="ts-dlg-daybar-kwh">
-            当日用电 <b>{{ tsDetailData.dayKwh.toLocaleString() }}</b> kWh
-          </span>
+          <span class="ts-dlg-daybar-kwh">当日用电 <b>{{ (tsDetailData.dayKwh || 0).toLocaleString() }}</b> kWh</span>
         </div>
 
-        <!-- ===== 24 小时明细表（时段 / 用电量 / 排放因子 / 数据来源）===== -->
-        <div class="ts-dlg-table-wrap">
+        <div v-if="elecFactorGranularity === 'hour'" class="ts-dlg-table-wrap">
           <table class="ts-dlg-table">
-            <thead>
-              <tr>
-                <th style="width: 140px;">时段</th>
-                <th style="width: 140px;">用电量(kWh)</th>
-                <th style="width: 160px;">排放因子(kgCO₂e/kWh)</th>
-                <th>数据来源</th>
-              </tr>
-            </thead>
+            <thead><tr><th style="width: 140px;">时段</th><th style="width: 140px;">用电量(kWh)</th><th style="width: 160px;">排放因子(kgCO₂e/kWh)</th><th>数据来源</th></tr></thead>
             <tbody>
               <tr v-for="r in tsDetailData.rows" :key="r.hour" :class="{ 'ts-dlg-row-stopped': r.stopped }">
                 <td class="ts-dlg-td-hour">{{ r.hourLabel }}</td>
-                <td class="ts-dlg-td-num">
-                  <el-input
-                    size="mini"
-                    class="ts-dlg-kwh-input"
-                    :value="r.kwh"
-                    @change="onTsHourKwhChange(r, $event)">
-                  </el-input>
-                </td>
+                <td class="ts-dlg-td-num"><el-input size="mini" class="ts-dlg-kwh-input" :value="r.kwh" @change="onTsHourKwhChange(r, $event)"></el-input></td>
                 <td class="ts-dlg-td-num">{{ r.factor ? r.factor.toFixed(4) : '—' }}</td>
                 <td class="ts-dlg-td-src">{{ r.dataSource }}</td>
               </tr>
@@ -1578,6 +1551,20 @@
           </table>
         </div>
 
+        <div v-else class="ts-dlg-table-wrap">
+          <table class="ts-dlg-table">
+            <thead><tr><th style="width: 150px;">{{ elecFactorGranularity === 'month' ? '月份' : '日期' }}</th><th style="width: 150px;">用电量(kWh)</th><th style="width: 170px;">排放因子(kgCO₂e/kWh)</th><th style="width: 150px;">排放量(kgCO₂e)</th><th>数据来源</th></tr></thead>
+            <tbody>
+              <tr v-for="r in tsDetailData.rows" :key="r.period">
+                <td class="ts-dlg-td-hour">{{ r.period }}</td>
+                <td class="ts-dlg-td-num">{{ (r.kwh || 0).toLocaleString() }}</td>
+                <td class="ts-dlg-td-num">{{ r.factor ? r.factor.toFixed(4) : '—' }}</td>
+                <td class="ts-dlg-td-num">{{ (r.emission || 0).toLocaleString() }}</td>
+                <td class="ts-dlg-td-src">{{ r.dataSource }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <!-- 佐证材料 -->
         <div class="ts-dlg-evidence">
           <div class="ts-ev-header">
@@ -1651,7 +1638,7 @@
 
         <div class="ts-dlg-foot-tip">
           <i class="el-icon-info"></i>
-          电碳因子按企业所在区域（{{ tsRegion() }}）从分时分区电碳因子库逐小时取值，随发电结构日内波动而变化；
+          电碳因子按企业所在区域（{{ tsRegion() }}）从分时分区电碳因子库按{{ elecFactorGranularity === 'month' ? '月度' : (elecFactorGranularity === 'day' ? '日度' : '小时') }}取值；
           停产时段电量为 0 但仍保留记录。
         </div>
       </div>
@@ -1751,14 +1738,15 @@ import StandardKnowledge from '@/pages/zcip/common/StandardKnowledge.vue'
 import StageOnePanel from '@/pages/zcip/common/StageOnePanel.vue'
 import BoundaryStagePanel from '@/pages/zcip/common/BoundaryStagePanel.vue'
 import FactorLibraryField from '@/pages/zcip/common/FactorLibraryField.vue'
+import ElectricityFactorGranularityDialog from '@/pages/zcip/common/ElectricityFactorGranularityDialog.vue'
 import agentCoreMixin from './agentCoreMixin'
 import agentChatMixin from './agentChatMixin'
-import { isTimespaceElec, buildDayDetail, daysBetween, calcPeriodWeightedFactor } from '@/utils/timespaceElec'
+import { isTimespaceElec, buildDayDetail, buildDayPeriodDetail, buildMonthPeriodDetail, daysBetween, calcPeriodWeightedFactor } from '@/utils/timespaceElec'
 import { normalizeRegion } from '@/utils/regionDict'
 
 export default {
   name: 'CarbonFootprintAgent',
-  components: { AgentIcon, StandardKnowledge, StageOnePanel, BoundaryStagePanel, FactorLibraryField },
+  components: { AgentIcon, StandardKnowledge, StageOnePanel, BoundaryStagePanel, FactorLibraryField, ElectricityFactorGranularityDialog },
   mixins: [agentCoreMixin, agentChatMixin],
   data() {
     return {
@@ -1778,7 +1766,9 @@ export default {
       // 分时电量修改记录（按工序名索引）
       tsAuditMap: {},
       // 修改记录面板展开态
-      tsAuditExpanded: false
+      tsAuditExpanded: false,
+      showElecGranularityDialog: false,
+      pendingElecGranularity: ''
     }
   },
   created() {
@@ -2138,23 +2128,29 @@ export default {
       this.tsDetailVisible = true
       this.refreshTsDayDetail()
     },
-    /** 刷新当日 24 小时明细 */
+    /** 刷新当前任务冻结粒度的电力明细。 */
     refreshTsDayDetail() {
-      if (!this.tsDetailItem || !this.tsDetailDate) return
-      // 兼容：value 可能是字符串、数字或 undefined
-      const raw = this.tsDetailItem.value
-      const num = Number(raw)
+      if (!this.tsDetailItem) return
+      const num = Number(this.tsDetailItem.value)
       const totalKwh = Number.isFinite(num) && num > 0 ? num : 0
-      this.tsDetailData = buildDayDetail({
-        procName: this.tsDetailProc,
-        date: this.tsDetailDate,
-        totalKwh,
-        days: this.tsDaysCount(),
-        region: this.tsRegion()
-      })
-      // 记录原始当日用电，用于手动调整后的偏差提示
-      if (this.tsDetailData) {
-        this.tsDetailData.origDayKwh = this.tsDetailData.dayKwh
+      const p = this.tsPeriod()
+      const level = this.elecFactorGranularity || 'hour'
+      if (level === 'month') {
+        const detail = buildMonthPeriodDetail({ procName: this.tsDetailProc, startDate: p.start, endDate: p.end, totalKwh, region: this.tsRegion() })
+        this.tsDetailData = { ...detail, rows: detail.rows.map(row => ({ ...row, period: row.period })) }
+      } else if (level === 'day') {
+        const detail = buildDayPeriodDetail({ procName: this.tsDetailProc, startDate: p.start, endDate: p.end, totalKwh, region: this.tsRegion() })
+        this.tsDetailData = { ...detail, rows: detail.rows.map(row => ({ ...row, period: row.period })) }
+      } else {
+        if (!this.tsDetailDate) this.tsDetailDate = p.start
+        this.tsDetailData = buildDayDetail({
+          procName: this.tsDetailProc,
+          date: this.tsDetailDate,
+          totalKwh,
+          days: this.tsDaysCount(),
+          region: this.tsRegion()
+        })
+        if (this.tsDetailData) this.tsDetailData.origDayKwh = this.tsDetailData.dayKwh
       }
       this._tsDevWarned = false
     },
@@ -2320,49 +2316,78 @@ export default {
     // 切换电力因子精度（选分时分区时提示电量数据要求）
     onElecFactorModeChange(val) {
       if (val === 'timespace') {
-        // 前置校验：分时分区库须覆盖企业所在省市
         if (!this.hasTimespaceFactorForRegion) {
           this.$message.warning(`分时分区电碳因子库暂无「${this.tsRegion()}」的因子数据，无法启用分时分区模式`)
           this.elecFactorMode = 'regular'
+          this.$set(this.boundaryConfig, 'elecFactorMode', 'regular')
           return
         }
-        this.$confirm(
-          '<div style="line-height:1.8">' +
-          '<b>启用分时分区电碳因子前，请确认电量数据充足：</b><br><br>' +
-          '<b>1. 时间粒度</b>：电量数据须为<b>小时级</b>（每一条用电记录对应具体日期与小时），' +
-          '与分时因子的小时分辨率一一对应；仅有月度/年度汇总电量无法用于分时匹配。<br>' +
-          '<b>2. 工序粒度</b>：电力须按<b>具体生产工序（单元过程）</b>分别记录，不可按全厂汇总；' +
-          '不同工序的用电时刻不同，须分别匹配对应时段因子。<br>' +
-          '<b>3. 电力分项与完整性</b>：每个工序的市电、绿电、光伏等不同电力类型应分别记录，' +
-          '不可合并为单一总电量；核算期内各工序各时段的电量数据应连续无缺失。<br><br>' +
-          '<span style="color:#E6A23C">若电量数据不足，建议保持「常规」模式，采用所选因子库的区域电网平均因子。</span>' +
-          '</div>',
-          '启用分时分区电碳因子的数据要求',
-          {
-            dangerouslyUseHTMLString: true,
-            confirmButtonText: '数据充足，启用',
-            cancelButtonText: '暂不启用',
-            type: 'warning',
-            distinguishCancelAndClose: true
-          }
-        ).then(() => {
-          const lib = (this.factorDatabases || []).find(l => l.id === 'elec-ts')
-          if (lib) lib.selected = true
-          if (this.selectedFactorLibs.indexOf('elec-ts') === -1) this.selectedFactorLibs.push('elec-ts')
-          this.$message.success('已启用分时分区电碳因子，请确保阶段四电量数据按时刻与区域采集')
-        }).catch(() => {
-          this.elecFactorMode = 'regular'
-          const lib = (this.factorDatabases || []).find(l => l.id === 'elec-ts')
-          if (lib) lib.selected = false
-          const i = this.selectedFactorLibs.indexOf('elec-ts')
-          if (i > -1) this.selectedFactorLibs.splice(i, 1)
-        })
-      } else {
-        const lib = (this.factorDatabases || []).find(l => l.id === 'elec-ts')
-        if (lib) lib.selected = false
-        const i = this.selectedFactorLibs.indexOf('elec-ts')
-        if (i > -1) this.selectedFactorLibs.splice(i, 1)
+        this.pendingElecGranularity = this.elecFactorGranularity || ''
+        this.showElecGranularityDialog = true
+        return
       }
+      this.elecFactorMode = 'regular'
+      this.$set(this.boundaryConfig, 'elecFactorMode', 'regular')
+      this.elecFactorGranularity = ''
+      this.$set(this.boundaryConfig, 'elecFactorGranularity', '')
+      this.elecFactorSelection = null
+      this.$set(this.boundaryConfig, 'elecFactorSelection', null)
+      const lib = (this.factorDatabases || []).find(l => l.id === 'elec-ts')
+      if (lib) lib.selected = false
+      const i = this.selectedFactorLibs.indexOf('elec-ts')
+      if (i > -1) this.selectedFactorLibs.splice(i, 1)
+    },
+    confirmElecGranularityEnable(granularity) {
+      if (['month', 'day', 'hour'].indexOf(granularity) === -1) {
+        this.$message.warning('请选择月度、日度或小时粒度')
+        return
+      }
+      this.elecFactorMode = 'timespace'
+      this.elecFactorGranularity = granularity
+      this.$set(this.boundaryConfig, 'elecFactorMode', 'timespace')
+      this.$set(this.boundaryConfig, 'elecFactorGranularity', granularity)
+      this.elecFactorSelection = { mode: 'timespace', granularity, region: this.tsRegion(), sourceLibraryId: 'ELEC-TS', frozen: true }
+      this.$set(this.boundaryConfig, 'elecFactorSelection', JSON.parse(JSON.stringify(this.elecFactorSelection)))
+      const lib = (this.factorDatabases || []).find(l => l.id === 'elec-ts')
+      if (lib) lib.selected = true
+      if (this.selectedFactorLibs.indexOf('elec-ts') === -1) this.selectedFactorLibs.push('elec-ts')
+      this.tsWeightedCache = {}
+      this.showElecGranularityDialog = false
+      this.$message.success('已冻结分时分区粒度：' + ({ month: '月度', day: '日度', hour: '小时' }[granularity]))
+    },
+    cancelElecGranularityEnable() {
+      this.elecFactorMode = 'regular'
+      this.$set(this.boundaryConfig, 'elecFactorMode', 'regular')
+      this.elecFactorGranularity = ''
+      this.$set(this.boundaryConfig, 'elecFactorGranularity', '')
+      this.elecFactorSelection = null
+      this.$set(this.boundaryConfig, 'elecFactorSelection', null)
+      const lib = (this.factorDatabases || []).find(l => l.id === 'elec-ts')
+      if (lib) lib.selected = false
+      const i = this.selectedFactorLibs.indexOf('elec-ts')
+      if (i > -1) this.selectedFactorLibs.splice(i, 1)
+      this.showElecGranularityDialog = false
+    },    /** 阶段 2：选择分时分区电碳因子粒度并冻结到任务配置。 */
+    onElecFactorGranularityChange(val) {
+      if (this.elecFactorMode !== 'timespace') {
+        this.$message.warning('请先将电力因子精度切换为分时分区')
+        return
+      }
+      if (['month', 'day', 'hour'].indexOf(val) === -1) {
+        this.$message.warning('请选择月度、日度或小时粒度')
+        return
+      }
+      this.elecFactorGranularity = val
+      this.$set(this.boundaryConfig, 'elecFactorGranularity', val)
+      this.elecFactorSelection = {
+        mode: 'timespace',
+        granularity: val,
+        region: this.tsRegion(),
+        sourceLibraryId: 'ELEC-TS',
+        frozen: true
+      }
+      this.$set(this.boundaryConfig, 'elecFactorSelection', JSON.parse(JSON.stringify(this.elecFactorSelection)))
+      this.tsWeightedCache = {}
     },
     requiredFactorLibs() {
       return this.availableFactorLibs().filter(l => l.required).map(l => l.key)

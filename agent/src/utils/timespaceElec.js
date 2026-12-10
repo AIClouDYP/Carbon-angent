@@ -268,6 +268,72 @@ export function buildDayDetail(opts) {
   }
 }
 
+/** 生成核算期内按日的电量与因子明细（日度粒度）。 */
+export function buildDayPeriodDetail(opts = {}) {
+  const { procName, startDate, endDate, totalKwh, region } = opts
+  const days = daysBetween(startDate, endDate)
+  const start = new Date(startDate + 'T00:00:00')
+  const rows = []
+  let sumKwh = 0
+  let weighted = 0
+  for (let i = 0; i < days; i++) {
+    const date = new Date(start)
+    date.setDate(date.getDate() + i)
+    const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    const daily = buildDayDetail({ procName, date: dateStr, totalKwh, days, region })
+    rows.push({ period: dateStr, kwh: daily.dayKwh, factor: daily.avgFactor, emission: daily.dayEmission, dataSource: '日电量台账', factorSource: '分时分区电碳因子库（日度）' })
+    sumKwh += daily.dayKwh
+    weighted += daily.dayKwh * daily.avgFactor
+  }
+  return { rows, totalKwh: Math.round(sumKwh * 100) / 100, avgFactor: sumKwh > 0 ? Math.round((weighted / sumKwh) * 10000) / 10000 : 0 }
+}
+
+/** 生成核算期内按月的电量与因子明细（月度粒度）。 */
+export function buildMonthPeriodDetail(opts = {}) {
+  const { procName, startDate, endDate, totalKwh, region } = opts
+  const start = new Date(startDate + 'T00:00:00')
+  const end = new Date(endDate + 'T00:00:00')
+  const rows = []
+  let sumKwh = 0
+  let weighted = 0
+  const cursor = new Date(start.getFullYear(), start.getMonth(), 1)
+  const totalDays = daysBetween(startDate, endDate)
+  while (cursor <= end) {
+    const month = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`
+    const monthStart = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
+    const monthEnd = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0)
+    const overlapStart = monthStart < start ? start : monthStart
+    const overlapEnd = monthEnd > end ? end : monthEnd
+    const days = daysBetween(`${overlapStart.getFullYear()}-${String(overlapStart.getMonth() + 1).padStart(2, '0')}-${String(overlapStart.getDate()).padStart(2, '0')}`, `${overlapEnd.getFullYear()}-${String(overlapEnd.getMonth() + 1).padStart(2, '0')}-${String(overlapEnd.getDate()).padStart(2, '0')}`)
+    const kwh = Math.round((totalKwh / Math.max(totalDays, 1)) * days * 100) / 100
+    const mid = new Date(cursor.getFullYear(), cursor.getMonth(), 15)
+    const daily = buildDayDetail({ procName, date: `${mid.getFullYear()}-${String(mid.getMonth() + 1).padStart(2, '0')}-15`, totalKwh, days: totalDays, region })
+    const factor = daily.avgFactor
+    rows.push({ period: month, kwh, factor, emission: Math.round(kwh * factor * 100) / 100, dataSource: '月度电费账单', factorSource: '分时分区电碳因子库（月度）' })
+    sumKwh += kwh
+    weighted += kwh * factor
+    cursor.setMonth(cursor.getMonth() + 1)
+  }
+  return { rows, totalKwh: Math.round(sumKwh * 100) / 100, avgFactor: sumKwh > 0 ? Math.round((weighted / sumKwh) * 10000) / 10000 : 0 }
+}
+/** 按冻结粒度构建电力活动数据详情行（供各核算场景共用）。 */
+export function buildGranularityDetail(opts = {}) {
+  const level = opts.granularity || 'hour'
+  const totalKwh = Number(opts.totalKwh) || 0
+  if (level === 'month') {
+    return buildMonthPeriodDetail({ ...opts, totalKwh })
+  }
+  if (level === 'day') {
+    return buildDayPeriodDetail({ ...opts, totalKwh })
+  }
+  const date = opts.date || String(opts.startDate || '').slice(0, 10)
+  const daily = buildDayDetail({ ...opts, date, totalKwh, days: daysBetween(opts.startDate, opts.endDate) })
+  return {
+    rows: daily.rows.map(row => ({ period: date, ...row, dataSource: row.dataSource, factorSource: '分时分区电碳因子库（小时）' })),
+    totalKwh: daily.dayKwh,
+    avgFactor: daily.avgFactor
+  }
+}
 /** 区域名归一为省份名（用于对照因子查找） */
 function fallbackProvince(regionName) {
   const r = normalizeRegion(regionName)

@@ -38,7 +38,7 @@
       </div>
       <div class="boundary-edit-row boundary-factor-row">
         <span class="boundary-edit-label">排放因子库</span>
-        <factor-library-field :value="factorLibs" :options="factorOptions" :standard-code="standardCode" :elec-factor-mode="elecFactorMode" :timespace-available="timespaceAvailable" :show-quick-add="showQuickAdd" @input="$emit('update:factorLibs', $event)" @select-all="$emit('select-all', $event)" @elec-mode-change="$emit('elec-mode-change', $event)" @quick-add="$emit('quick-add')"></factor-library-field>
+        <factor-library-field :value="factorLibs" :options="factorOptions" :standard-code="standardCode" :elec-factor-mode="elecFactorMode" :elec-factor-granularity="elecFactorGranularity" :show-granularity="showGranularity" :available-granularities="availableGranularities" :timespace-available="timespaceAvailable" :show-quick-add="showQuickAdd" @input="$emit('update:factorLibs', $event)" @select-all="$emit('select-all', $event)" @elec-mode-change="$emit('elec-mode-change', $event)" @elec-granularity-change="$emit('elec-granularity-change', $event)" @quick-add="$emit('quick-add')"></factor-library-field>
       </div>
     </div>
   </div>
@@ -57,6 +57,9 @@ export default {
     factorOptions: { type: Array, default: () => [] },
     standardCode: { type: String, default: '' },
     elecFactorMode: { type: String, default: 'regular' },
+    elecFactorGranularity: { type: String, default: '' },
+    showGranularity: { type: Boolean, default: false },
+    availableGranularities: { type: Array, default: () => ['month', 'day', 'hour'] },
     timespaceAvailable: { type: Boolean, default: false },
     showQuickAdd: { type: Boolean, default: false },
     showMcSample: { type: Boolean, default: false },

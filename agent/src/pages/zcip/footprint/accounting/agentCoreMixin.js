@@ -66,6 +66,8 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       ],
       // 电力因子精度：regular=常规电网平均 | timespace=分时分区
       elecFactorMode: 'regular',
+      elecFactorGranularity: '',
+      elecFactorSelection: null,
       pageMode: 'task-active', // 'task-active'=任务详情（九阶段）模式；原 'task-list' 页内任务列表模式已回退（任务列表/选品属工作台页面）
       taskList: [], // 历史任务列表（localStorage持久化）
       currentTaskId: null, // 当前活跃任务ID
@@ -1220,6 +1222,9 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         return '时间边界包含无法识别的日期，请重新选择。'
       }
       if (start > end) return '时间边界的开始日期不能晚于结束日期，请调整后再继续。'
+      if (this.elecFactorMode === 'timespace' && !this.elecFactorGranularity) {
+        return '已选择分时分区电力因子，请继续确定月度、日度或小时粒度。'
+      }
       return null
     },
 
@@ -2425,6 +2430,9 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       }
       this.modelStages = JSON.parse(JSON.stringify(sop.snapshot.modelStages || []))
       this.boundaryConfig = sop.snapshot.boundaryConfig ? JSON.parse(JSON.stringify(sop.snapshot.boundaryConfig)) : this.boundaryConfig
+      this.elecFactorMode = this.boundaryConfig.elecFactorMode || 'regular'
+      this.elecFactorGranularity = this.boundaryConfig.elecFactorGranularity || ''
+      this.elecFactorSelection = this.boundaryConfig.elecFactorSelection || null
       this.selectedUnit = sop.snapshot.selectedUnit || this.selectedUnit
       this.modelSourceType = 'sop'
       this.stage3CreateMode = 'sop'

@@ -26,12 +26,16 @@
         <el-option label="常规（电网平均）" value="regular"></el-option>
         <el-option label="分时分区" value="timespace"></el-option>
       </el-select>
+      <el-select v-if="showGranularity && elecFactorMode === 'timespace'" :value="elecFactorGranularity" size="mini" class="factor-library-granularity-select" @input="$emit('elec-granularity-change', $event)">
+        <el-option v-for="item in granularityOptions" :key="item.value" :label="item.label" :value="item.value" :disabled="item.disabled"></el-option>
+      </el-select>
       <span class="factor-library-precision-hint" :class="{ 'is-warn': elecFactorMode === 'timespace' }">
         <template v-if="!timespaceAvailable">当前区域暂无分时分区电碳因子数据，采用常规电网平均因子</template>
-        <template v-else-if="elecFactorMode === 'timespace'">按小时与区域取值，要求活动数据具备小时级、工序级电量记录</template>
+        <template v-else-if="elecFactorMode === 'timespace'">阶段 2 确定粒度后冻结；详情按{{ granularityLabel }}电量与因子展示</template>
         <template v-else>采用所选因子库的区域电网平均因子，仅需电量总量数据</template>
       </span>
     </div>
+  </div>
   </div>
 </template>
 <script>
@@ -42,11 +46,26 @@ export default {
     options: { type: Array, default: () => [] },
     standardCode: { type: String, default: '' },
     elecFactorMode: { type: String, default: 'regular' },
+    elecFactorGranularity: { type: String, default: '' },
+    showGranularity: { type: Boolean, default: false },
+    availableGranularities: { type: Array, default: () => ['month', 'day', 'hour'] },
     timespaceAvailable: { type: Boolean, default: false },
     showQuickAdd: { type: Boolean, default: false }
   },
   computed: {
-    requiredCount() { return this.options.filter(lib => lib.required).length }
+    requiredCount() { return this.options.filter(lib => lib.required).length },
+    granularityOptions() {
+      const available = Array.isArray(this.availableGranularities) ? this.availableGranularities : []
+      return [
+        { value: 'month', label: '月度' },
+        { value: 'day', label: '日度' },
+        { value: 'hour', label: '小时' }
+      ].map(item => ({ ...item, disabled: available.length > 0 && available.indexOf(item.value) === -1 }))
+    },
+    granularityLabel() {
+      const hit = this.granularityOptions.find(item => item.value === this.elecFactorGranularity)
+      return hit ? hit.label : '所选'
+    }
   },
   methods: {
     isTimespace(lib) { return Boolean(lib && (lib.id === 'elec-ts' || lib.key === 'elec-ts' || lib.timespace === true)) }
@@ -71,6 +90,7 @@ export default {
 .factor-library-precision { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #f0f3f8; flex-wrap: wrap; }
 .factor-library-precision-label { font-size: 13px; color: #606266; flex: none; }
 .factor-library-precision-select { width: 180px !important; flex: 0 0 180px; }
+.factor-library-granularity-select { width: 120px !important; flex: 0 0 120px; }\n.factor-library-granularity-select { width: 120px !important; flex: 0 0 120px; }
 .factor-library-precision-hint { flex: 1; min-width: 220px; font-size: 12px; line-height: 1.5; color: #94a3b8; }
 .factor-library-precision-hint.is-warn { color: #b45309; }
 </style>

@@ -230,6 +230,8 @@ export default {
         boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
         selectedFactorLibs: JSON.parse(JSON.stringify(this.selectedFactorLibs || [])),
         elecFactorMode: this.elecFactorMode,
+        elecFactorGranularity: this.elecFactorGranularity,
+        elecFactorSelection: JSON.parse(JSON.stringify(this.elecFactorSelection || null)),
         isModelBuilt: this.isModelBuilt,
         validationStep: this.validationStep,
         validationActiveTab: this.validationActiveTab,
@@ -280,10 +282,15 @@ export default {
           lib.selected = Boolean(lib.required || this.selectedFactorLibs.includes(lib.id || lib.key))
         })
       }
-      if (snapshot.elecFactorMode) {
-        this.elecFactorMode = snapshot.elecFactorMode
-        this.$set(this.boundaryConfig, 'elecFactorMode', snapshot.elecFactorMode)
+      this.elecFactorMode = snapshot.elecFactorMode || (snapshot.boundaryConfig && snapshot.boundaryConfig.elecFactorMode) || 'regular'
+      this.elecFactorGranularity = snapshot.elecFactorGranularity || (snapshot.boundaryConfig && snapshot.boundaryConfig.elecFactorGranularity) || ''
+      this.elecFactorSelection = snapshot.elecFactorSelection || (snapshot.boundaryConfig && snapshot.boundaryConfig.elecFactorSelection) || null
+      if (this.elecFactorMode === 'timespace' && this.elecFactorGranularity) {
+        this.elecFactorSelection = this.elecFactorSelection || { mode: 'timespace', granularity: this.elecFactorGranularity, region: this.boundaryConfig.region || '', sourceLibraryId: 'ELEC-TS', frozen: true }
       }
+      this.$set(this.boundaryConfig, 'elecFactorMode', this.elecFactorMode)
+      this.$set(this.boundaryConfig, 'elecFactorGranularity', this.elecFactorGranularity)
+      this.$set(this.boundaryConfig, 'elecFactorSelection', this.elecFactorSelection)
       this.isModelBuilt = snapshot.isModelBuilt || false
       this.validationStep = snapshot.validationStep || 0
       this.validationActiveTab = snapshot.validationActiveTab || 'validation'
