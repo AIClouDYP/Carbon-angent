@@ -1,6 +1,7 @@
 const fs = require('fs')
 const path = require('path')
 const { toJson, nowText } = require('../db')
+const gwpStore = require('../services/gwpStore')
 
 function load(name) {
   return require(path.join(__dirname, name))
@@ -37,6 +38,28 @@ function seedKnowledge(db) {
       factorLibraryCount++
       factorCount += (item.factors || []).length
     })
+  }
+  // 分时分区电碳因子：库元数据校准 + 旧小时记录一次性迁移。
+  const tsRow = db.prepare("SELECT * FROM knowledge_item WHERE library_key='factors' AND id='ELEC-TS'").get()
+  const tsSeed = factors.find(item => item.id === 'ELEC-TS')
+  if (tsRow && tsSeed) {
+    const tsPayload = JSON.parse(tsRow.payload || '{}')
+    const oldRecords = Array.isArray(tsPayload.records) ? tsPayload.records : []
+    const hasRecords = db.prepare('SELECT COUNT(*) AS c FROM electricity_factor_record WHERE library_id=?').get('ELEC-TS').c > 0
+    if (oldRecords.length && !hasRecords) {
+      const electricityStore = require('../services/electricityFactorStore')
+      electricityStore.importRecords(db, { libraryId: 'ELEC-TS', mode: 'replace', records: oldRecords })
+    }
+    const nextPayload = { ...tsPayload, ...tsSeed, records: [], tsSummary: null }
+    db.prepare('UPDATE knowledge_item SET name=?,category=?,version=?,status=?,source=?,payload=?,updated_at=? WHERE id=? AND library_key=?').run(tsSeed.name, tsSeed.type, tsSeed.version, tsSeed.status, tsSeed.publisher, toJson(nextPayload), now, 'ELEC-TS', 'factors')
+    factorLibraryCount++
+  }  // GWP 参数库：数据库是唯一数据源，但种子升级后必须能自动覆盖旧数据。
+  // 否则库里会长期停留在历史版本（曾出现库里 10 条、代码已 42 条的分叉）。
+  // 仅在「库不存在」或「库版本与种子版本不一致」时执行全量覆盖。
+  const gwpLib = gwpStore.readLibrary(db)
+  const gwpSeed = gwpStore.loadSeed()
+  if (!gwpLib || gwpLib.version !== gwpSeed.version || (gwpLib.factors || []).length !== (gwpSeed.factors || []).length) {
+    gwpStore.syncFromSeed(db)
   }
   return { templateCount, processCount, factorLibraryCount, factorCount }
 }

@@ -309,6 +309,7 @@
 
 <script>
 import { loadPlatformTemplates } from '../data/platformTemplates'
+import { loadFormulas, standardOf } from '../data/formulaService'
 import TemplateSectionsPreview from '../components/TemplateSectionsPreview.vue'
 import { PLATFORM_TEMPLATE_TYPES, withPlatformTemplateTaxonomy } from '@/utils/assetReferenceContract'
 import { listPlatformTemplates, createPlatformTemplate, updatePlatformTemplate, deletePlatformTemplate } from '@/api/assets'
@@ -385,12 +386,17 @@ export default {
       const start = (this.currentPage - 1) * this.pageSize
       return this.filteredTemplates.slice(start, start + this.pageSize)
     },
-    // 公式库中已有的标准编号（口径规则集引用公式库时可选）
+    // 公式库中已有对应标准引用的标准编号（口径规则集引用公式库时可选）
+    // 经 formulaService 取数：localStorage 为空时回落种子库，避免首屏误报「标准不存在」
     formulaStandards() {
       try {
-        const saved = localStorage.getItem('cfp_formula_library')
-        const list = saved ? JSON.parse(saved) : []
-        return [...new Set(list.map(f => f.appliedStandard).filter(Boolean))]
+        const list = loadFormulas()
+        const set = new Set()
+        list.forEach(f => {
+          const s = standardOf(f)
+          if (s) set.add(s)
+        })
+        return [...set]
       } catch (e) { return [] }
     },
     // 详情弹窗：口径规则集解析（引用声明 → 关联公式库统计公式条数）
@@ -402,9 +408,8 @@ export default {
       let count = 0
       if (std) {
         try {
-          const saved = localStorage.getItem('cfp_formula_library')
-          const list = saved ? JSON.parse(saved) : []
-          count = list.filter(f => f.appliedStandard === std && f.status === '启用').length
+          const list = loadFormulas()
+          count = list.filter(f => standardOf(f) === std && f.status === '启用').length
         } catch (e) { /* ignore */ }
       }
       return { name: c.name || '—', formulaStandard: std, factorVersion: c.factorVersion || '', formulaCount: count }

@@ -1523,6 +1523,8 @@ export default {
           timestamp: new Date().toLocaleTimeString('zh-CN')
         })
         this.$message.info('已登记材料，请人工审核后填报')
+        // 阶段6：补充材料登记后按统一口径重算，并留痕
+        this.recalcEmissionsAfterSupplement()
         this.saveStageSnapshot()
         this.scrollToBottom()
         return
@@ -1562,6 +1564,8 @@ export default {
         })
       } finally {
         this.isTyping = false
+        // 阶段6：补充材料解析后按统一口径重算，并留痕
+        this.recalcEmissionsAfterSupplement()
         this.scrollToBottom()
         this.saveStageSnapshot()
       }
@@ -1586,7 +1590,8 @@ export default {
         geography: '地理代表性校验',
         dqr: 'DQR校验'
       }[type] || '数据校验'
-    },    // 右侧校验面板：全部校验项处理完毕后，点击按钮直接进入阶段七
+    },
+    // 右侧校验面板：全部校验项处理完毕后，点击按钮直接进入阶段七
     finishValidation() {
       const unresolved = this.validationItems.filter(v => v.status !== 'resolved' && v.status !== 'skipped')
       if (unresolved.length) {
@@ -1608,6 +1613,8 @@ export default {
       this.stage6FocusFlowId = ''
       this.currentStepIndex = 6
       this.validationStep = 5
+      // 阶段6：校验确认后按统一口径重算（保证阶段7 读到的 baseValue 是最新的）
+      this.recalcEmissionsAfterSupplement()
       this.runStage7Calculation()
     },
     getFileIcon(name) {

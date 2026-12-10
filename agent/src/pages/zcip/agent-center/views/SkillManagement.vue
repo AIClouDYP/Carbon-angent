@@ -180,17 +180,86 @@
               @input="onBoundaryPromptInput"
             ></el-input>
             <div class="boundary-editor-hint">
-              <template v-if="isModelSkill">可直接修改材料识别、层级、过程来源、建模规则与输出契约。{{standardCode}} 等变量由运行时填充。</template><template v-else-if="hasScenarioSkillOverrides">可直接修改该场景的阶段目标、执行要求、职责边界和输出契约。{{standardCode}} 等变量由运行时填充。</template><template v-else>可直接修改场景说明、边界要求、JSON 默认值和固化规则。{{standardCode}} 由运行时填充。</template>
+              <template v-if="isModelSkill">可直接修改材料识别、层级、过程来源、建模规则、排放源配置JSON与输出契约。{{standardCode}} 等变量由运行时填充。</template><template v-else-if="hasScenarioSkillOverrides">可直接修改该场景的阶段目标、执行要求、职责边界和输出契约。{{standardCode}} 等变量由运行时填充。</template><template v-else>可直接修改场景说明、边界要求、JSON 默认值和固化规则。{{standardCode}} 由运行时填充。</template>
             </div>
             <div class="boundary-editor-actions">
               <el-button size="small" @click="resetBoundaryScenario">恢复本场景默认</el-button>
               <el-button size="small" type="primary" @click="saveBoundaryScenario">保存本场景</el-button>
             </div>
 
-            <details v-if="!isModelSkill" class="boundary-json-details">
+            <details v-if="!isModelSkill && !isFactorMatchingSkill" class="boundary-json-details">
               <summary>查看从 Prompt 中读取的结构化默认边界</summary>
               <pre>{{ boundaryJsonPreview }}</pre>
             </details>
+          </div>
+        </div>
+        <!-- 因子匹配 Skill 专属：关键词 → 因子绑定（factorPriority 的结构化部分） -->
+        <div v-if="isFactorMatchingSkill" class="detail-section factor-binding-section">
+          <div class="section-title">
+            <span>关键词 → 因子绑定</span>
+            <small>确定性召回：Prompt 之外的第一道物料映射，优先级小于上表 Prompt 中的语义判断</small>
+          </div>
+          <el-alert type="info" :closable="false" style="margin-bottom: 10px;">
+            <template slot="title">
+              <i class="el-icon-info"></i>
+              规则只引用因子（factorId），因子值 / 单位 / 来源库运行时从排放因子库现取，避免副本与因子库不一致。
+              优先级越小越先匹配；关键词为正则表达式（如「铝|铸铝」）。
+            </template>
+          </el-alert>
+          <div class="binding-toolbar">
+            <el-button size="mini" type="primary" icon="el-icon-plus" @click="addBindingRule">新增绑定</el-button>
+            <el-button size="mini" icon="el-icon-refresh" @click="resetBindingRules">恢复默认</el-button>
+            <span class="binding-tip">共 {{ bindingRules.length }} 条</span>
+          </div>
+          <el-table :data="bindingRules" border size="small" style="width: 100%;">
+            <el-table-column label="优先级" width="80" align="center">
+              <template slot-scope="{ row }">
+                <el-input-number v-model="row.priority" :min="1" size="mini" controls-position="right" style="width: 72px;"></el-input-number>
+              </template>
+            </el-table-column>
+            <el-table-column label="规则名称" width="130">
+              <template slot-scope="{ row }"><el-input v-model="row.name" size="mini" placeholder="如：铝/铸铝"></el-input></template>
+            </el-table-column>
+            <el-table-column label="关键词(正则)" width="120">
+              <template slot-scope="{ row }"><el-input v-model="row.pattern" size="mini" placeholder="如：铝|铸铝"></el-input></template>
+            </el-table-column>
+            <el-table-column label="绑定因子" min-width="230">
+              <template slot-scope="{ row }">
+                <el-select
+                  v-model="row.factorId"
+                  size="mini"
+                  filterable
+                  clearable
+                  placeholder="从排放因子库选择"
+                  style="width: 100%;"
+                  :loading="factorOptionsLoading"
+                >
+                  <el-option
+                    v-for="opt in factorOptions"
+                    :key="opt.factorId"
+                    :label="opt.factorId + ' · ' + opt.name + '（' + (opt.factorValue || '—') + ' ' + (opt.factorUnit || '') + '）'"
+                    :value="opt.factorId"
+                  ></el-option>
+                </el-select>
+                <div v-if="row.factorId && !factorOptionMap[row.factorId]" class="binding-broken">
+                  <i class="el-icon-warning-outline"></i> 因子库中不存在或已停用，匹配时转人工确认
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="置信度" width="80" align="center">
+              <template slot-scope="{ row }">
+                <el-input-number v-model="row.confidence" :min="0" :max="1" :step="0.01" :precision="2" size="mini" controls-position="right" style="width: 72px;"></el-input-number>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="60" align="center" fixed="right">
+              <template slot-scope="{ row }">
+                <el-button type="text" size="mini" style="color: #f56c6c;" @click="removeBindingRule(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div class="binding-actions">
+            <span class="binding-hint">提示：场景拆分的因子（如北京履约指定因子）请在该场景的规则中另行绑定，场景路由本身由代码维护。</span>
+            <el-button size="small" type="primary" @click="saveBindingRules">保存绑定</el-button>
           </div>
         </div>
       </div>
@@ -204,6 +273,9 @@ import { DEFAULT_SKILLS } from '../data/skillPrompts'
 import { BOUNDARY_SCENARIOS, getEditableBoundaryTemplate, getDefaultBoundaryTemplate, saveBoundaryOverride, resetBoundaryOverride, loadBoundaryOverrides } from '../data/boundaryConfig'
 import { MODEL_SKILL_SCENARIOS, getEditableModelSkillTemplate, getDefaultModelSkillTemplate, saveModelSkillOverride, resetModelSkillOverride, loadModelSkillOverrides } from '../data/modelSkillConfig'
 import { getDefaultScenarioSkillConfig, getEditableScenarioSkillConfig, saveScenarioSkillOverride, resetScenarioSkillOverride, loadScenarioSkillOverrides } from '../data/skillScenarioPrompts'
+import { loadMatchingRules, saveMatchingRules, resetMatchingRules } from '@/utils/factorMatchingService'
+import { loadUnifiedFactors } from '@/utils/factorDataContract'
+import { listKnowledgeItems } from '@/api/knowledge'
 
 export default {
   name: 'SkillManagement',
@@ -227,6 +299,10 @@ export default {
       scenarioOverrideKeys: [],
       currentPage: 1,
       pageSize: 10,
+      bindingRules: [],
+      factorOptions: [],
+      factorOptionsLoading: false,
+      factorLibReady: false,
       skills: DEFAULT_SKILLS.map(s => JSON.parse(JSON.stringify(s)))
     }
   },
@@ -249,6 +325,16 @@ export default {
     },
     isModelSkill() {
       return Boolean(this.detailSkill && (this.detailSkill.id === 'model-material-parsing' || this.detailSkill.id === 'model-construction'))
+    },
+    /** 因子匹配 Skill：承载 Prompt + 关键词→因子绑定（factorPriority） */
+    isFactorMatchingSkill() {
+      return Boolean(this.detailSkill && this.detailSkill.id === 'factor-matching')
+    },
+    /** 因子下拉索引：用于判断规则引用的因子是否仍然有效（不存在/已停用则提示失效） */
+    factorOptionMap() {
+      const map = {}
+      this.factorOptions.forEach(opt => { map[opt.factorId] = opt })
+      return map
     },
     activeScenarioList() {
       if (this.hasScenarioSkillOverrides) return this.modelScenarios.filter(s => s.key !== 'PCF')
@@ -283,6 +369,10 @@ export default {
     openDetail(row) {
       this.detailSkill = row
       this.showDetailDrawer = true
+      if (this.isFactorMatchingSkill) {
+        this.openBindingRules()
+        return
+      }
       if (this.isScenarioPrompt) {
         const firstKey = this.hasScenarioSkillOverrides ? 'PEF' : 'PCF'
         this.boundaryActiveScenario = firstKey
@@ -317,9 +407,131 @@ export default {
       this.boundaryTemplate.modified = true
       this.refreshBoundaryJsonPreview()
     },
+    validateOrgSourcePrompt(prompt) {
+      if (!this.isModelSkill || this.boundaryActiveScenario !== 'ORG') return true
+      const text = String(prompt || '')
+      const marker = '【排放源配置JSON】'
+      const start = text.indexOf(marker)
+      if (start < 0) return true
+      const fenceStart = text.indexOf('```json', start)
+      const fenceEnd = fenceStart >= 0 ? text.indexOf('```', fenceStart + 7) : -1
+      if (fenceStart < 0 || fenceEnd < 0) {
+        this.$message.error('排放源配置JSON 缺少 ```json 代码块')
+        return false
+      }
+      try {
+        const parsed = JSON.parse(text.slice(fenceStart + 7, fenceEnd).trim())
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid root')
+        if (!parsed.sourceMaster || !parsed.standardMapping) {
+          this.$message.error('排放源配置JSON 必须包含 sourceMaster 和 standardMapping')
+          return false
+        }
+      } catch (e) {
+        this.$message.error('排放源配置JSON 格式错误，请检查括号、引号和逗号')
+        return false
+      }
+      return true
+    },
     closeDetail() {
       this.boundaryTemplate = null
       this.showDetailDrawer = false
+    },
+    // ============ 因子匹配 Skill：关键词 → 因子绑定 ============
+    /** 确保因子库已从后端加载（幂等；只补缓存，失败沿用本地并给出提示） */
+    async ensureFactorLibrary() {
+      if (this.factorOptions.length) return
+      this.factorOptionsLoading = true
+      try {
+        const res = await listKnowledgeItems('factors')
+        const list = (res && res.data) || []
+        if (list.length) {
+          const { saveFactorDatabases } = await import('@/utils/factorDataContract')
+          saveFactorDatabases(list)
+          this.factorLibReady = true
+        }
+      } catch (e) {
+        this.factorLibReady = false
+      } finally {
+        this.refreshFactorOptions()
+        this.factorOptionsLoading = false
+      }
+    },
+    refreshFactorOptions() {
+      const seen = {}
+      this.factorOptions = loadUnifiedFactors({ includeGwp: true })
+        .filter(f => f.factorId && f.factorId !== '')
+        .filter(f => {
+          if (seen[f.factorId]) return false
+          seen[f.factorId] = true
+          return true
+        })
+        .map(f => ({
+          factorId: f.factorId,
+          name: f.name,
+          factorValue: f.factorValue,
+          factorUnit: f.factorUnit,
+          libraryId: f.sourceLibraryId
+        }))
+    },
+    openBindingRules() {
+      this.bindingRules = loadMatchingRules().map(rule => ({
+        id: rule.id,
+        name: rule.name,
+        pattern: rule.pattern,
+        priority: rule.priority,
+        factorId: rule.factorId,
+        confidence: rule.confidence,
+        sceneFactorIds: rule.scenarioFactorIds || {}
+      }))
+      this.ensureFactorLibrary()
+    },
+    addBindingRule() {
+      this.bindingRules.push({
+        id: 'custom-' + Date.now().toString().slice(-6),
+        name: '新绑定',
+        pattern: '',
+        priority: this.bindingRules.length + 1,
+        factorId: '',
+        confidence: 0.90,
+        sceneFactorIds: {}
+      })
+    },
+    removeBindingRule(row) {
+      const idx = this.bindingRules.indexOf(row)
+      if (idx > -1) this.bindingRules.splice(idx, 1)
+    },
+    saveBindingRules() {
+      for (const rule of this.bindingRules) {
+        if (!rule.name || !rule.pattern || !rule.factorId) {
+          this.$message.warning('规则「' + (rule.name || '未绑定') + '」缺少必填项（名称 / 关键词 / 绑定因子）')
+          return
+        }
+        try { new RegExp(rule.pattern) } catch (e) {
+          this.$message.warning('规则「' + rule.name + '」的关键词正则不合法：' + e.message)
+          return
+        }
+      }
+      // 保存前把场景覆盖对象转回纯 factorId 引用（只落盘引用，不落盘因子值）
+      const payload = this.bindingRules.map(rule => ({
+        id: rule.id,
+        name: rule.name,
+        pattern: rule.pattern,
+        priority: rule.priority,
+        factorId: rule.factorId,
+        confidence: rule.confidence,
+        scenarioFactorIds: rule.sceneFactorIds || {},
+        regionFactorIds: rule.regionFactorIds || {}
+      }))
+      const ok = saveMatchingRules(payload)
+      this.$message[ok ? 'success' : 'error'](ok ? '因子匹配规则已保存，运行时按因子库现取因子值' : '保存失败，请检查浏览器存储权限')
+    },
+    resetBindingRules() {
+      this.$confirm('确定恢复默认规则吗？当前配置将丢失。', '恢复确认', { type: 'warning' })
+        .then(() => {
+          resetMatchingRules()
+          this.openBindingRules()
+          this.$message.success('已恢复默认规则')
+        }).catch(() => {})
     },
     saveBoundaryScenario() {
       if (!this.boundaryTemplate) return
@@ -333,6 +545,7 @@ export default {
         return
       }
       if (this.isModelSkill) {
+        if (!this.validateOrgSourcePrompt(this.boundaryTemplate.promptTemplate)) return
         const okModel = saveModelSkillOverride(this.detailSkill.id, this.boundaryActiveScenario, this.boundaryTemplate)
         if (!okModel) { this.$message.error('保存失败，请检查浏览器存储权限'); return }
         this.boundaryTemplate = getEditableModelSkillTemplate(this.detailSkill.id, this.boundaryActiveScenario)
@@ -462,7 +675,7 @@ export default {
         boundaryConfig: '{ lifecycleScope: "cradle-to-grave", ... }',
         activityData: '[{ name: "钢材", value: 620, unit: "kg" }]',
         factorPriority: '["cpcd", "ecoinvent"]',
-        emissionResult: '{ total: 72.35, unit: "kgCO2e" }',
+        emissionResult: '{ total: 72.35, unit: "kgCO₂e" }',
         productName: '燃油汽车 ICE-A160'
       }
       Object.keys(sampleData).forEach(key => {
@@ -766,4 +979,10 @@ export default {
 .boundary-json-details summary { cursor: pointer; color: #0067FE; }
 .boundary-json-details pre { max-height: 220px; overflow: auto; padding: 10px; background: #f5f7fa; border-radius: 6px; font-size: 13px; }
 .boundary-inline-note { margin-top: 12px; padding: 8px 10px; border-radius: 6px; background: #fff8e6; color: #b88230; font-size: 13px; }
+.factor-binding-section { margin-top: 18px; }
+.binding-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.binding-tip { color: #909399; font-size: 13px; }
+.binding-broken { margin-top: 3px; color: #f56c6c; font-size: 12px; }
+.binding-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.binding-hint { color: #909399; font-size: 12px; line-height: 1.5; }
 </style>

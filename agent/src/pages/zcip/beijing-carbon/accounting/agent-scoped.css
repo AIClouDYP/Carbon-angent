@@ -7018,3 +7018,153 @@ src-formula-icon {
   min-height: 0 !important;
   overflow-y: auto !important;
 }
+
+/* ===== 阶段2：纳入类别（分类卡片） ===== */
+.boundary-edit-row.boundary-classification-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px;
+}
+.boundary-classification-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.boundary-classification-scheme {
+  font-size: 12px;
+  color: #64748b;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+}
+.boundary-classification-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: #0067fe;
+  font-weight: 600;
+}
+.boundary-classification-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.boundary-classification-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-height: 38px;
+  padding: 9px 11px;
+  border: 1px solid #dbe4ef;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+.boundary-classification-chip span {
+  white-space: normal;
+  word-break: break-word;
+}
+.boundary-classification-chip i {
+  margin-top: 1px;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+.boundary-classification-chip:hover {
+  border-color: #7fb8ff;
+  background: #f7fbff;
+}
+.boundary-classification-chip.is-active {
+  border-color: #0067fe;
+  background: #eef6ff;
+  color: #0b4fb3;
+}
+.boundary-classification-chip.is-active i {
+  color: #0067fe;
+}
+@media (max-width: 900px) {
+  .boundary-classification-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ===== 阶段2：标准约束字段（只读展示，与产品碳足迹一致） ===== */
+.boundary-locked-value {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  background: #f5f7fa;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  color: #606266;
+  font-size: 13px;
+  font-weight: 500;
+}
+.boundary-locked-tag {
+  margin-left: 8px;
+}
+.boundary-locked-long {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  height: auto;
+  min-height: 28px;
+  padding: 5px 10px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.boundary-locked-detail {
+  flex: 1;
+  margin-left: 10px;
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+
+/* ===== 阶段6 页签1：底部操作栏（配合 val-tab-fixed 三段式布局） ===== */
+.val-fixed-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
+}
+.val-bar-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #e6a23c;
+}
+.val-bar-tip.is-done {
+  color: #67c23a;
+}
+.val-fixed-bar .el-button {
+  margin-left: auto;
+}
+.val-edit-empty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px dashed #d9ecff;
+  border-radius: 6px;
+  background: #f5f9ff;
+  color: #606266;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.val-edit-empty i {
+  color: #409eff;
+  font-size: 15px;
+}

@@ -1,0 +1,2732 @@
+<template>
+  <div class="resource-library-page formula-library-v2-page">
+    <!-- 页头 -->
+    <div class="page-header">
+      <div class="header-left">
+        <h2 class="page-title"><i class="el-icon-s-operation"></i> 核算公式库</h2>
+        <div class="page-desc">
+          碳核算规则中心 —— 统一管理计算口径、变量契约和版本：由计算引擎执行，由任务快照保证结果可复现。
+        </div>
+      </div>
+      <div class="header-right">
+        <el-tag size="mini" effect="plain" type="info">设计版 · 数据本地</el-tag>
+        <el-popover placement="bottom-end" width="430" trigger="click" popper-class="flow-guide-pop">
+          <div class="flow-guide">
+            <div class="fg-title"><i class="el-icon-magic-stick"></i> 加一条公式，只要四步</div>
+            <ol class="fg-steps">
+              <li>
+                <b>建公式族</b> —— 左侧目录标题旁「新建公式族」，或点一个
+                <span class="fg-chip is-gap">缺口</span> 的「补公式族」。族只记业务语义（场景/对象/指标/单位），不含公式。
+              </li>
+              <li>
+                <b>建版本草稿</b> —— 进「公式目录」选中这个指标，点右上角
+                <span class="fg-chip">新建版本草稿</span>；老指标要改公式，就在时间轴上点
+                <span class="fg-chip">基于此版本新建草稿</span>。老公式会自动带过来，只改要改的。
+              </li>
+              <li>
+                <b>写公式 + 补契约</b> —— 弹窗里写表达式（如 <code>AR * NCV * EF</code>），再补每个变量的
+                <b>单位和来源</b>；点「从表达式补全」可自动把用到的变量补进契约表。右侧体检全绿再保存。
+              </li>
+              <li>
+                <b>发布</b> —— 保存后是草稿，在时间轴点
+                <span class="fg-chip">发布</span>；被闸门拦住时会告诉你差什么。发布后不可改，要改就再来一轮。
+              </li>
+            </ol>
+            <div class="fg-foot">
+              记住一条线：<b>族 → 版本 → 草稿 → 发布</b>。发布后的公式只能新建版本改，单位和来源永远跟着版本走。
+            </div>
+          </div>
+          <el-button slot="reference" size="mini" icon="el-icon-magic-stick">怎么加公式？</el-button>
+        </el-popover>
+        <el-button size="mini" icon="el-icon-refresh" @click="load">刷新数据</el-button>
+      </div>
+    </div>
+
+    <!-- 顶部概览：数字同时是待处理快速入口 -->
+    <div class="overview-bar">
+      <div class="overview-items">
+      <div class="ov-item">
+        <div class="ov-num">{{ families.length }}</div>
+        <div class="ov-label">公式族</div>
+      </div>
+      <div class="ov-item">
+        <div class="ov-num">{{ versions.length }}</div>
+        <div class="ov-label">公式版本</div>
+      </div>
+      <button type="button" class="ov-item is-ok" :class="{ 'is-clickable': true, 'is-active': processingFilter === 'published' }" @click="setProcessingFilter('published')">
+        <div class="ov-num">{{ statusCount.published }}</div>
+        <div class="ov-label">已发布版本</div>
+      </button>
+      <button type="button" class="ov-item is-warn" :class="{ 'is-clickable': true, 'is-active': processingFilter === 'draft' }" @click="setProcessingFilter('draft')">
+        <div class="ov-num">{{ statusCount.draft }}</div>
+        <div class="ov-label">待发草稿</div>
+      </button>
+      <button type="button" class="ov-item is-warn" :class="{ 'is-clickable': true, 'is-active': processingFilter === 'unverified' }" @click="setProcessingFilter('unverified')">
+        <div class="ov-num">{{ unverifiedCount }}</div>
+        <div class="ov-label">待核对</div>
+      </button>
+      <button type="button" class="ov-item is-muted" :class="{ 'is-clickable': true, 'is-active': processingFilter === 'retired' }" @click="setProcessingFilter('retired')">
+        <div class="ov-num">{{ statusCount.retired }}</div>
+        <div class="ov-label">已停用</div>
+      </button>
+      <div class="ov-divider"></div>
+      <button type="button" class="ov-item is-danger" :class="{ 'is-clickable': true, 'is-active': processingFilter === 'blocked' }" @click="setProcessingFilter('blocked')">
+        <div class="ov-num">{{ gateBlockedCount }}</div>
+        <div class="ov-label">被闸门拦住</div>
+      </button>
+      <button type="button" class="ov-item is-danger" :class="{ 'is-clickable': true, 'is-active': processingFilter === 'gap' }" @click="setProcessingFilter('gap')">
+        <div class="ov-num">{{ coverage.summary.gap }}</div>
+        <div class="ov-label">公式缺口</div>
+      </button>
+      </div>
+    </div>
+
+    <div v-if="processingFilter !== 'all'" class="processing-bar">
+      <span class="processing-title"><i class="el-icon-s-operation"></i> 正在处理：{{ processingMeta.label }}（{{ processingFamilyCount }} 个指标）</span>
+      <span class="processing-hint">{{ processingMeta.hint }}</span>
+      <el-button type="text" size="mini" icon="el-icon-close" @click="setProcessingFilter('all')">清除筛选</el-button>
+    </div>
+
+    <!-- 单工作区：目录 + 公式族与版本 -->
+    <div class="view-body catalog-body">
+      <div class="catalog-left">
+        <div class="pane-title">
+          <i class="el-icon-guide"></i>
+          <span>公式目录</span>
+        </div>
+        <el-input
+          v-model="catalogSearch"
+          placeholder="搜索指标 / 族编码 / 标准编号"
+          prefix-icon="el-icon-search"
+          size="mini"
+          clearable
+          class="catalog-search"
+        ></el-input>
+        <div class="tree-scroll">
+          <el-tree
+            ref="catalogTree"
+            :data="catalogTree"
+            node-key="id"
+            highlight-current
+            :props="treeProps"
+            :filter-node-method="filterCatalogNode"
+            :expand-on-click-node="false"
+            :default-expanded-keys="defaultExpanded"
+            @node-click="onCatalogNodeClick"
+          >
+            <span class="tree-node" slot-scope="{ node, data }">
+              <i :class="data.icon || treeLevelIcon(data.level)" class="tree-icon"></i>
+              <span class="tree-label" :class="{ 'is-indicator': data.level === 'indicator' }">{{ node.label }}</span>
+              <el-button
+                v-if="data.level === 'scenario' && data.canAddObjectType"
+                class="tree-add-object"
+                type="text"
+                size="mini"
+                icon="el-icon-plus"
+                title="新增计算对象类型"
+                @click.stop="openObjectTypeEditorFor(data)"
+              ></el-button>
+              <span v-for="tag in (data.statusTags || [])" :key="tag" class="tree-status" :class="'is-' + statusTagType(tag)">{{ tag }}</span>
+              <span class="tree-tag" v-if="data.level === 'object'">{{ data.count }}</span>
+              <span
+                v-if="data.level === 'indicator'"
+                class="tree-unit"
+              >{{ data.unit }}</span>
+            </span>
+          </el-tree>
+        </div>
+      </div>
+
+      <div class="catalog-right">
+        <!-- 场景工作区：计算对象类型列表 -->
+        <div v-if="selectedScenarioCode && !selectedObjectType && !selectedFamily && !selectedObjectNode" class="object-type-panel">
+          <div class="obj-hero">
+            <div class="obj-hero-main">
+              <div class="obj-icon"><i class="el-icon-office-building"></i></div>
+              <div>
+                <div class="obj-name">{{ selectedScenarioLabel || scenarioName(selectedScenarioCode) }}</div>
+                <div class="obj-code">场景 · 计算对象类型 {{ scenarioObjectTypes.length }} 个</div>
+              </div>
+            </div>
+            <div class="obj-hero-ops">
+              <el-button size="mini" type="primary" icon="el-icon-plus" @click="openObjectTypeEditor">新增计算对象类型</el-button>
+            </div>
+          </div>
+          <div class="panel-section">
+            <div class="panel-section-title"><i class="el-icon-folder-opened"></i> 计算对象类型 <span class="panel-section-hint">点击左侧对象类型节点，管理其具体排放源、参数和指标</span></div>
+            <el-table :data="scenarioObjectTypes" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有计算对象类型，请先新增">
+              <el-table-column label="对象类型" min-width="210"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.objectTypeCode }}</code></template></el-table-column>
+              <el-table-column label="指标数" width="100"><template slot-scope="{ row }">{{ families.filter(f => f.scenario === row.scenario && f.object === row.objectCode && !f.reuseOf).length }}</template></el-table-column>
+              <el-table-column label="状态" width="100"><template slot-scope="{ row }"><el-tag size="mini" type="success" effect="plain">{{ row.status === 'active' ? '启用' : row.status }}</el-tag></template></el-table-column>
+            </el-table>
+          </div>
+        </div>
+
+        <!-- 对象类型工作区：具体排放源、计算参数、计算指标分组展示 -->
+        <div v-if="selectedObjectType" class="object-type-panel">
+          <div class="obj-hero">
+            <div class="obj-hero-main">
+              <div class="obj-icon"><i class="el-icon-collection-tag"></i></div>
+              <div>
+                <div class="obj-name">{{ selectedObjectType.name }}</div>
+                <div class="obj-code">{{ selectedObjectType.objectTypeCode }} · {{ objectName(selectedObjectType.objectCode) }}</div>
+              </div>
+            </div>
+            <div class="obj-hero-ops">
+              <el-tag size="mini" :type="objectTypeStatusTagType" effect="plain">{{ selectedObjectType.isReuseGroup ? '引用通用口径' : objectTypeStatusName }}</el-tag>
+              <template v-if="!selectedObjectType.isReuseGroup">
+                <el-button size="mini" icon="el-icon-edit-outline" @click="openObjectTypeEdit(selectedObjectType)">编辑</el-button>
+                <el-button size="mini" :type="selectedObjectType.status === 'retired' ? 'success' : 'warning'" plain @click="toggleObjectTypeStatus(selectedObjectType)">{{ selectedObjectType.status === 'retired' ? '启用' : '停用' }}</el-button>
+                <el-button size="mini" type="danger" plain icon="el-icon-delete" @click="deleteObjectType(selectedObjectType)">删除</el-button>
+              </template>
+            </div>
+          </div>
+          <div class="obj-stat-grid">
+            <div><b>{{ objectTypeSources.length }}</b><span>具体排放源</span></div>
+            <div><b>{{ objectTypeParamGroups.length }}</b><span>计算参数组</span></div>
+            <div><b>{{ objectTypeFamilies.length }}</b><span>计算指标</span></div>
+            <div><b>{{ objectTypeBindings.length }}</b><span>绑定关系</span></div>
+          </div>
+
+          <div class="panel-section obj-section">
+            <div class="panel-section-title">
+              <i class="el-icon-collection"></i> 具体排放源
+              <span class="panel-section-hint">只保存实例参数与绑定，不复制公式</span>
+              <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openSourceObjectEditor(selectedObjectType)">新增排放源</el-button>
+            </div>
+            <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源">
+              <el-table-column label="对象" min-width="150"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code></template></el-table-column>
+              <el-table-column label="活动数据口径" min-width="210"><template slot-scope="{ row }"><code>{{ row.activityBasis || '—' }}</code></template></el-table-column>
+              <el-table-column label="因子匹配" min-width="180"><template slot-scope="{ row }"><code>{{ row.factorMatch || '—' }}</code></template></el-table-column>
+              <el-table-column label="绑定计算指标" min-width="210"><template slot-scope="{ row }"><code>{{ bindingOfSource(row.sourceObjectCode).familyCode || '未绑定' }}</code></template></el-table-column>
+              <el-table-column label="参数组版本" width="150"><template slot-scope="{ row }"><span>{{ bindingOfSource(row.sourceObjectCode).paramGroupVersion || '—' }}</span></template></el-table-column>
+            </el-table>
+          </div>
+
+          <div class="panel-section obj-section">
+            <div class="panel-section-title">
+              <i class="el-icon-set-up"></i> 计算参数
+              <span class="panel-section-hint">参数组版本供多个计算指标复用</span>
+            </div>
+            <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算参数组">
+              <el-table-column label="参数组" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
+              <el-table-column label="量纲" width="120" prop="dimension"></el-table-column>
+              <el-table-column label="字段契约" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
+              <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" type="success" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
+            </el-table>
+          </div>
+
+          <div class="panel-section obj-section">
+            <div class="panel-section-title">
+              <i class="el-icon-data-line"></i> 计算指标
+              <span class="panel-section-hint">从左侧目录点击指标，进入公式编辑</span>
+              <el-button v-if="!selectedObjectType.isReuseGroup" size="mini" type="primary" plain icon="el-icon-plus" @click="openFamilyEditorForObjectType">新增计算指标</el-button>
+            </div>
+            <el-table :data="objectTypeFamilies" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算指标">
+              <el-table-column label="指标" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.indicator }}</span><code class="obj-table-code">{{ row.indicatorCode || '—' }}</code></template></el-table-column>
+              <el-table-column label="计算指标 / 公式族" min-width="230"><template slot-scope="{ row }"><span>{{ row.name }}</span><code class="obj-table-code">{{ row.familyCode }}</code></template></el-table-column>
+              <el-table-column label="方法" width="120"><template slot-scope="{ row }">{{ methodName(row.method) }}</template></el-table-column>
+              <el-table-column label="单位" width="120" prop="unit"></el-table-column>
+              <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="familyStatusType(row.familyStatus)" effect="plain">{{ row.familyStatus }}</el-tag></template></el-table-column>
+            </el-table>
+            <div class="obj-section-foot">计算指标节点已同步到左侧对象类型下；请在左侧点击指标节点编辑公式。</div>
+          </div>
+        </div>
+
+        <!-- 目录中间节点：对象类型组 / 计算对象 -->
+        <div v-else-if="selectedObjectNode" class="object-type-panel">
+          <div class="obj-hero">
+            <div class="obj-hero-main">
+              <div class="obj-icon"><i :class="selectedObjectNode.level === 'objectTypeGroup' ? 'el-icon-collection-tag' : 'el-icon-folder-opened'"></i></div>
+              <div>
+                <div class="obj-name">{{ selectedObjectNode.label }}</div>
+                <div class="obj-code">{{ selectedObjectNode.level === 'objectTypeGroup' ? '对象类型分组' : '计算对象' }} · {{ selectedObjectNode.children.length }} 个下级节点</div>
+              </div>
+            </div>
+            <div class="obj-hero-ops"><el-tag size="mini" type="info" effect="plain">目录节点</el-tag></div>
+          </div>
+          <div class="panel-section">
+            <div class="panel-section-title"><i class="el-icon-guide"></i> 下级节点 <span class="panel-section-hint">点击左侧下级节点查看详情</span></div>
+            <div class="obj-node-list">
+              <div v-for="item in selectedObjectNode.children" :key="item.id" class="obj-node-item">
+                <i :class="item.icon || treeLevelIcon(item.level)"></i>
+                <span>{{ item.label }}</span>
+                <el-tag v-if="item.level === 'indicator'" size="mini" type="info" effect="plain">计算指标</el-tag>
+                <el-tag v-else size="mini" type="info" effect="plain">计算对象</el-tag>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 未选中 -->
+        <div v-else-if="loadError" class="empty-state is-error">
+          <i class="el-icon-warning-outline"></i>
+          <p>公式库加载失败</p>
+          <span>{{ loadError }}</span>
+          <el-button size="mini" type="primary" icon="el-icon-refresh" @click="load">重新加载</el-button>
+        </div>
+        <div v-else-if="!selectedFamily" class="empty-state">
+          <i class="el-icon-guide"></i>
+          <p>请选择左侧树节点</p>
+          <span>选择场景下的计算对象类型或计算指标，右侧将显示对应工作区</span>
+        </div>
+
+        <!-- 虚位：需求有、公式还没有 -->
+        <div v-else-if="selectedFamily.isPlaceholder" class="placeholder-panel">
+          <div class="ph-head">
+            <el-tag size="mini" type="danger" effect="plain">需求缺口</el-tag>
+            <span class="ph-title">{{ selectedFamily.demand.indicatorName }}</span>
+            <span class="ph-unit">{{ selectedFamily.demand.indicatorUnit }}</span>
+          </div>
+          <div class="ph-grid">
+            <div class="ph-field"><label>场景</label><span>{{ scenarioName(selectedFamily.demand.scenario) }}</span></div>
+            <div class="ph-field"><label>边界</label><span>{{ boundaryName(selectedFamily.demand.boundary) }}</span></div>
+            <div class="ph-field"><label>对象</label><span>{{ objectName(selectedFamily.demand.object) }}</span></div>
+            <div class="ph-field"><label>方法</label><span>{{ methodName(selectedFamily.demand.method) }}</span></div>
+            <div class="ph-field is-wide"><label>标准版本</label><span>{{ selectedFamily.demand.standardVersion }}</span></div>
+            <div class="ph-field is-wide"><label>计算键</label><code class="mono">{{ selectedFamily.demand.key }}</code></div>
+          </div>
+          <div class="ph-note">
+            <i class="el-icon-warning-outline"></i>
+            这条需求在库里没有对应公式族：目录里保留虚位而不是隐藏，是为了让「标准里有、系统里没有」一眼可见。
+          </div>
+          <div class="ph-actions">
+            <el-button type="primary" size="small" icon="el-icon-plus" @click="createFamilyForDemand">① 基于此需求新建公式族</el-button>
+            <span class="ph-actions-tip">建族之后回到这里，用「② 新建版本」写出公式，校验通过再发布</span>
+          </div>
+        </div>
+
+        <!-- 公式族详情 -->
+        <div v-else class="family-panel">
+          <div class="fam-hero">
+            <div class="fam-hero-top">
+              <div class="fam-icon"><i class="el-icon-s-operation"></i></div>
+              <div class="fam-heading">
+                <div class="fam-name">{{ selectedFamily.name }}</div>
+                <div class="fam-code">{{ selectedFamily.familyCode }}</div>
+              </div>
+              <div class="fam-hero-tags">
+                <el-tag size="mini" :type="familyStatusType(selectedFamily.familyStatus)" effect="plain">{{ selectedFamily.familyStatus }}</el-tag>
+                <el-tag size="mini" :style="{ color: metricTypeColor(familyMetricType), borderColor: metricTypeColor(familyMetricType) }" effect="plain">
+                  {{ metricTypeName(familyMetricType) }}
+                </el-tag>
+              </div>
+              <div class="fam-hero-ops">
+                <el-button v-if="selectedFamily.reuseOf" size="mini" type="primary" icon="el-icon-connection" @click="openReuseTarget(selectedFamily)">
+                  查看通用口径
+                </el-button>
+                <el-button v-else size="mini" type="primary" icon="el-icon-plus" @click="openVersionCreate(selectedFamily)">
+                  {{ familyVersions.length ? '新建版本草稿' : '② 新建首个版本' }}
+                </el-button>
+                <el-button size="mini" icon="el-icon-edit-outline" @click="openFamilyEditor(selectedFamily)">编辑族元数据</el-button>
+              </div>
+            </div>
+            <div class="fam-meaning">{{ selectedFamily.meaning }}</div>
+            <div class="fam-meta-row">
+              <span><i class="el-icon-office-building"></i> {{ scenarioName(selectedFamily.scenario) }}</span>
+              <span><i class="el-icon-crop"></i> {{ objectName(selectedFamily.object) }}</span>
+              <span><i class="el-icon-data-line"></i> {{ selectedFamily.indicator }}（{{ selectedFamily.unit }}）</span>
+              <span><i class="el-icon-user"></i> {{ selectedFamily.owner }}</span>
+              <span v-if="selectedFamily.reuseOf" class="fam-reuse"><i class="el-icon-connection"></i> 复用通用口径 <code>{{ selectedFamily.reuseOf }}</code></span>
+              <span v-if="selectedFamily.scenario === 'UTIL'" class="fam-reuse"><i class="el-icon-link"></i> 被引用 {{ reusedByScenarios(selectedFamily) }}</span>
+            </div>
+          </div>
+
+          <div v-if="selectedFamily.reuseOf" class="panel-section reuse-panel">
+            <div class="panel-section-title">
+              <i class="el-icon-connection"></i> 通用口径引用
+              <span class="panel-section-hint">场景专属版本不重复维护通用公式</span>
+            </div>
+            <div class="reuse-card">
+              <div class="reuse-card-main">
+                <code class="ref-code">{{ selectedFamily.reuseOf }}</code>
+                <span class="ref-note">{{ reuseTargetName(selectedFamily.reuseOf) }}</span>
+                <el-tag size="mini" type="success" effect="plain">已建立引用</el-tag>
+              </div>
+              <div class="reuse-card-note">本场景只保留边界、标准版本和指标组合；通用公式的版本、变量契约和因子依赖在“通用口径”中维护。</div>
+              <el-button size="mini" type="primary" plain icon="el-icon-right" @click="openReuseTarget(selectedFamily)">打开通用公式</el-button>
+            </div>
+          </div>
+          <!-- 版本时间轴 -->
+          <div v-if="!selectedFamily.reuseOf" class="panel-section">
+            <div class="panel-section-title">
+              <i class="el-icon-time"></i> 版本时序
+              <span class="panel-section-hint">发布后不可变 · 生效区间左闭右开</span>
+            </div>
+            <div class="timeline">
+              <div v-if="!familyVersions.length" class="tl-empty">
+                <i class="el-icon-document-add"></i>
+                <span>这个公式族还没有任何版本，点击右上角「新建首个版本」写下第一条公式</span>
+              </div>
+              <div
+                v-for="(v, idx) in familyVersions"
+                :key="v.versionCode"
+                class="tl-item"
+                :class="[`is-${v.status}`, { 'is-active': currentVersion && currentVersion.versionCode === v.versionCode }]"
+                @click="selectVersion(v)"
+              >
+                <div class="tl-dot"></div>
+                <div class="tl-body">
+                  <div class="tl-head">
+                    <span class="tl-ver">{{ v.version }}</span>
+                    <el-tag size="mini" :type="V2_STATUS[v.status] ? V2_STATUS[v.status].type : 'info'" effect="plain">
+                      {{ V2_STATUS[v.status] ? V2_STATUS[v.status].name : v.status }}
+                    </el-tag>
+                    <span class="tl-grain">{{ v.grain }}</span>
+                    <span v-if="v.status === 'retired'" class="tl-lock"><i class="el-icon-lock"></i> 只读</span>
+                  </div>
+                  <code class="tl-formula">{{ v.display }}</code>
+                  <div class="tl-range">
+                    <i class="el-icon-date"></i>
+                    {{ v.effectiveFrom || '未生效' }} ~ {{ v.effectiveTo || '至今' }}
+                    <span v-if="v.publishedAt" class="tl-sep">·</span>
+                    <span v-if="v.publishedAt">发布于 {{ v.publishedAt }}</span>
+                    <span v-if="v.supersededBy" class="tl-sep">·</span>
+                    <span v-if="v.supersededBy">被 {{ shortVer(v.supersededBy) }} 替代</span>
+                    <span class="tl-ops">
+                      <el-button
+                        v-if="v.status === 'draft'"
+                        type="text" size="mini" class="tl-op"
+                        @click.stop="openVersionEdit(v)"
+                      >编辑草稿</el-button>
+                      <el-button
+                        v-if="v.status === 'draft'"
+                        type="text" size="mini" class="tl-op is-primary"
+                        @click.stop="publishVersion(v)"
+                      >发布</el-button>
+                      <el-button
+                        v-if="v.status === 'published'"
+                        type="text" size="mini" class="tl-op"
+                        @click.stop="openVersionFrom(v)"
+                      >基于此版本新建草稿</el-button>
+                      <el-button
+                        v-if="v.status === 'published'"
+                        type="text" size="mini" class="tl-op is-danger"
+                        @click.stop="retireVersion(v)"
+                      >停用</el-button>
+                      <el-button
+                        v-if="v.status === 'retired'"
+                        type="text" size="mini" class="tl-op is-primary"
+                        @click.stop="restoreVersion(v)"
+                      >恢复发布</el-button>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 版本详情 -->
+          <div v-if="currentVersion && !selectedFamily.reuseOf" class="panel-section">
+            <div class="panel-section-title">
+              <i class="el-icon-document"></i> 变量契约
+              <span class="pv-ver">{{ currentVersion.version }}</span>
+              <span class="panel-section-hint">输入单位、数据来源、是否必填 —— 引擎只认这份契约，不认参数名</span>
+            </div>
+            <div class="pv-formula-box">
+              <div class="pv-formula-row">
+                <code class="pv-expr">{{ currentVersion.expr }}</code>
+                <span class="pv-eq">→</span>
+                <code class="pv-out">{{ currentVersion.unitOut }}</code>
+              </div>
+              <div class="pv-formula-foot">
+                <span
+                  v-for="m in [execModeOf(currentVersion)]"
+                  :key="m.code"
+                  class="pv-mode"
+                  :style="{ color: m.color, borderColor: m.color + '55', background: m.color + '12' }"
+                >
+                  <i class="el-icon-cpu"></i> {{ m.name }}
+                  <template v-if="currentVersion.engineOp"> · {{ engineOpName(currentVersion.engineOp) }} · {{ engineOpVersion(currentVersion.engineOp) }}</template>
+                </span>
+                <span class="pv-round">舍入 {{ currentVersion.round.decimals }} 位 · {{ currentVersion.round.mode }} · {{ currentVersion.round.stage }}</span>
+              </div>
+            </div>
+
+            <el-table
+              :data="currentVersion.inputs"
+              size="mini"
+              border
+              class="contract-table"
+              :header-cell-style="headerCellStyle"
+              empty-text="该版本无数据字段输入（全部来自引用指标）"
+            >
+              <el-table-column label="符号" width="110">
+                <template slot-scope="{ row }"><code class="sym">{{ row.symbol }}</code></template>
+              </el-table-column>
+              <el-table-column label="含义" min-width="140" prop="name"></el-table-column>
+              <el-table-column label="单位" width="120">
+                <template slot-scope="{ row }"><span class="unit-text">{{ row.unit }}</span></template>
+              </el-table-column>
+              <el-table-column label="来源类型" width="130">
+                <template slot-scope="{ row }"><el-tag size="mini" effect="plain">{{ sourceTypeName(inputSourceType(row)) }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="语义角色" min-width="150">
+                <template slot-scope="{ row }"><code class="src">{{ inputSourceRole(row) }}</code></template>
+              </el-table-column>
+              <el-table-column label="必填" width="70" align="center">
+                <template slot-scope="{ row }">
+                  <span v-if="row.required" class="req">必填</span>
+                  <span v-else class="opt" :title="'缺省值 ' + row.defaultValue">可选</span>
+                </template>
+              </el-table-column>
+            </el-table>
+
+            <!-- 通用口径引用 -->
+            <div v-if="selectedFamily.reuseOf" class="ref-block reuse-block">
+              <div class="ref-block-title"><i class="el-icon-connection"></i> 复用通用口径</div>
+              <div class="ref-item">
+                <code class="ref-code">{{ selectedFamily.reuseOf }}</code>
+                <span class="ref-note">{{ reuseTargetName(selectedFamily.reuseOf) }}</span>
+                <el-tag size="mini" type="success" effect="plain">场景引用</el-tag>
+              </div>
+              <div class="ref-block-note">通用口径由通用口径维护；本场景只补边界、标准和指标组合，不重复维护同一基础公式。</div>
+            </div>
+
+            <!-- 引用指标（derived/ratio 的核） -->
+            <div v-if="currentVersion.inputMetrics && currentVersion.inputMetrics.length" class="ref-block">
+              <div class="ref-block-title"><i class="el-icon-connection"></i> 引用指标 inputMetrics</div>
+              <div
+                v-for="(m, i) in currentVersion.inputMetrics"
+                :key="i"
+                class="ref-item"
+                :class="{ 'is-missing': m.missing }"
+              >
+                <code class="ref-code">{{ m.ref }}</code>
+                <span class="ref-note">{{ m.note }}</span>
+                <el-tag v-if="m.missing" size="mini" type="warning" effect="plain">未登记</el-tag>
+                <el-tag v-else size="mini" type="success" effect="plain">已登记</el-tag>
+              </div>
+              <div class="ref-block-note">
+                derived / ratio 类型必须显式声明 inputMetrics —— 否则「派生」只是一个说不清的表达式，引擎无法自动解析依赖顺序。
+              </div>
+            </div>
+
+            <!-- 因子类参数需求：只声明需求，匹配由独立 Skill + 大模型完成 -->
+            <div v-if="factorParameterRequirements.length" class="ref-block">
+              <div class="ref-block-title"><i class="el-icon-coin"></i> 因子类参数需求</div>
+              <div v-for="p in factorParameterRequirements" :key="p.symbol" class="factor-item">
+                <code class="ref-code">{{ p.symbol }}</code>
+                <span class="ref-note">{{ p.name }} · {{ p.unit }} · {{ p.sourceRole }}</span>
+                <el-tag size="mini" type="info" effect="plain">由因子匹配 Skill 选择</el-tag>
+              </div>
+              <div class="ref-block-note">公式库只声明需要什么因子参数和单位约束；实际因子编码、版本及候选选择由独立因子匹配 Skill + 大模型完成，并进入场景任务快照。</div>
+            </div>
+
+            <!-- 汇总规则：只定义规则，实际参与对象由场景模型提供 -->
+            <div v-if="currentModelContract && currentModelContract.aggregation" class="ref-block">
+              <div class="ref-block-title"><i class="el-icon-sort"></i> 汇总规则</div>
+              <div class="ref-item">
+                <code class="ref-code">{{ currentModelContract.aggregation.operator }}</code>
+                <span class="ref-note">参与指标：{{ (currentModelContract.aggregation.inputs || []).join('、') || '未登记' }}</span>
+                <el-tag size="mini" type="warning" effect="plain">实际范围由场景模型决定</el-tag>
+              </div>
+            </div>
+
+            <!-- 标准条款 -->
+            <div class="ref-block" v-if="currentVersion.standardRefs && currentVersion.standardRefs.length">
+              <div class="ref-block-title"><i class="el-icon-reading"></i> 标准条款溯源</div>
+              <div
+                v-for="(r, i) in currentVersion.standardRefs"
+                :key="i"
+                class="std-item"
+                :class="{ 'is-unverified': !r.verified }"
+              >
+                <span class="std-code">{{ standardCodeOf(r) }}</span>
+                <span class="std-version">{{ standardVersionOf(r) || '版本待补' }}</span>
+                <span class="std-clause">{{ r.clause }}</span>
+                <code class="std-formula-code">{{ standardFormulaCodeOf(r) }}</code>
+                <el-tag size="mini" :type="r.verified ? 'success' : 'warning'" effect="plain">
+                  {{ r.verified ? '已逐字核对' : '待核对（阻断发布）' }}
+                </el-tag>
+              </div>
+            </div>
+
+            <!-- 校验问题 -->
+            <div class="ref-block">
+              <div class="ref-block-title"><i class="el-icon-circle-check"></i> 计算前校验</div>
+              <div v-if="!versionIssues.length" class="check-ok">
+                <i class="el-icon-success"></i> 单位闭合、契约完整、算子已登记 —— 可以进入计算
+              </div>
+              <div v-else class="check-issues">
+                <div v-for="(it, i) in versionIssues" :key="i" class="check-issue" :class="'is-' + it.level">
+                  <i :class="it.level === 'error' ? 'el-icon-circle-close' : 'el-icon-warning-outline'"></i>
+                  {{ it.msg }}
+                </div>
+              </div>
+            </div>
+
+            <!-- 样例试算：代入样例值验证公式，设计版校验演示，不作为生产计算 -->
+            <div class="ref-block" v-if="currentVersion.execMode === 'expression'">
+              <div class="ref-block-title">
+                <i class="el-icon-cpu"></i> 样例试算
+                <span class="ref-block-hint">代入样例值验证表达式与变量契约；结果仅用于设计校验，不进入任务快照</span>
+              </div>
+              <div class="trial-grid">
+                <div v-for="inp in (currentVersion.inputs || [])" :key="inp.symbol" class="trial-row">
+                  <span class="trial-symbol">{{ inp.symbol }}</span>
+                  <span class="trial-name">{{ inp.name }}</span>
+                  <el-input size="mini" class="trial-input" v-model="trialValues[inp.symbol]"
+                    :placeholder="inp.defaultValue !== undefined && inp.defaultValue !== '' ? String(inp.defaultValue) : '样例值'"></el-input>
+                  <span class="trial-unit">{{ inp.unit || '' }}</span>
+                </div>
+                <div v-if="!(currentVersion.inputs || []).length" class="trial-empty">变量契约为空，先补齐变量再试算。</div>
+              </div>
+              <div class="trial-actions">
+                <el-button size="mini" type="primary" plain icon="el-icon-cpu" :disabled="!(currentVersion.inputs || []).length" @click="runTrialCalc">试算</el-button>
+                <el-button size="mini" icon="el-icon-refresh" @click="resetTrialValues">清空</el-button>
+                <span v-if="trialResult" class="trial-result" :class="trialResult.ok ? 'is-ok' : 'is-error'">
+                  <template v-if="trialResult.ok">
+                    <i class="el-icon-success"></i> 结果：<strong>{{ trialResult.value }}</strong>
+                    <small v-if="currentVersion.unitOut"> {{ currentVersion.unitOut }}</small>
+                  </template>
+                  <template v-else>
+                    <i class="el-icon-circle-close"></i> {{ trialResult.error }}
+                  </template>
+                </span>
+              </div>
+            </div>
+
+            <!-- 原地改描述域（已发布版本唯一放行的修改入口） -->
+            <div class="ref-block edit-zone" v-if="currentVersion.status === 'published' || currentVersion.status === 'retired'">
+              <div class="ref-block-title">
+                <i class="el-icon-edit-outline"></i> 原地修改（仅描述域）
+                <span class="ref-block-hint">改错别字 / 补条款出处不用建新版本；碰计算域必须建新草稿</span>
+              </div>
+              <div class="zone-hint">
+                <span class="zone-chip is-ok"><i class="el-icon-check"></i> 可改：描述域</span>
+                <span v-for="f in describeFields" :key="f" class="zone-field">{{ f.label }}</span>
+              </div>
+              <div class="zone-hint is-locked">
+                <span class="zone-chip is-lock"><i class="el-icon-lock"></i> 锁死：计算域</span>
+                <span v-for="f in contentFields" :key="f.code" class="zone-field">{{ f.label }}</span>
+              </div>
+              <div class="zone-actions">
+                <el-button size="small" icon="el-icon-edit" @click="openMetaEdit(currentVersion)">编辑描述域</el-button>
+                <span class="zone-tip">保存后自动追加一条变更记录，版本号与指纹不变</span>
+              </div>
+            </div>
+
+            <!-- 变更记录 -->
+            <div class="ref-block" v-if="currentVersion.changelog && currentVersion.changelog.length">
+              <div class="ref-block-title"><i class="el-icon-notebook-2"></i> 变更记录</div>
+              <div v-for="(c, i) in currentVersion.changelog" :key="i" class="log-item">
+                <span class="log-ver">{{ c.version }}</span>
+                <span class="log-date">{{ c.date }}</span>
+                <span class="log-note">{{ c.note }}</span>
+              </div>
+            </div>
+
+            <!-- 快照指纹 -->
+            <div class="digest-bar">
+              <i class="el-icon-key"></i>
+              <span class="digest-label">版本指纹</span>
+              <code class="digest-val">{{ currentVersion.digest }}</code>
+              <span class="digest-hint">任务运行时把指纹写进快照，日后可校验「算的是不是同一版」</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 停用前的影响分析 -->
+    <el-dialog :visible.sync="impactDialogVisible" :title="'停用影响分析 · ' + impactTargetVersion" width="620px" append-to-body>
+      <div class="impact-dialog-body">
+        <el-alert type="warning" :closable="false" show-icon title="停用不删除版本，历史任务仍按快照复现；新任务将不再解析该版本。"></el-alert>
+        <div class="impact-stat"><span class="impact-num">{{ impactSnapshots.length }}</span><span class="impact-label">个任务快照引用</span></div>
+        <div v-if="impactSnapshots.length" class="impact-list">
+          <div v-for="s in impactSnapshots" :key="s.taskId" class="impact-item">
+            <div class="impact-item-head"><code>{{ s.taskId }}</code><el-tag size="mini" :type="s.status === '已完成' ? 'success' : 'warning'" effect="plain">{{ s.status }}</el-tag></div>
+            <div class="impact-item-meta">{{ s.period }} · 引擎 {{ s.engineVersion }} · {{ s.resultPreview }}</div>
+          </div>
+        </div>
+        <div v-else class="impact-empty">暂无任务快照引用</div>
+      </div>
+      <span slot="footer">
+        <el-button size="small" @click="impactDialogVisible = false">取消</el-button>
+        <el-button size="small" type="danger" @click="confirmRetire">确认停用</el-button>
+      </span>
+    </el-dialog>
+
+    <!-- 新增计算对象类型 -->
+    <el-dialog :visible.sync="objectTypeEditorVisible" :title="objectTypeEditorMode === 'edit' ? '编辑计算对象类型' : '新增计算对象类型'" width="520px" append-to-body>
+      <div class="object-inherit-tip">
+        <i class="el-icon-guide"></i>
+        <span>所属场景：{{ selectedScenarioLabel || scenarioName(objectTypeForm.scenario) }}。新增后显示为该场景下的对象类型节点。</span>
+      </div>
+      <el-form :model="objectTypeForm" label-width="108px" size="small" style="margin-top: 14px;">
+        <el-form-item label="对象类型名称" required><el-input v-model="objectTypeForm.name" placeholder="如：燃料燃烧"></el-input></el-form-item>
+        <el-form-item label="对象类型编码" required><el-input v-model="objectTypeForm.objectTypeCode" :disabled="objectTypeEditorMode === 'edit'" placeholder="OT-FUEL-COMBUSTION"></el-input></el-form-item>
+        <el-form-item label="对象编码"><el-input v-model="objectTypeForm.objectCode" placeholder="O-FUEL"></el-input></el-form-item>
+        <el-form-item label="负责人"><el-input v-model="objectTypeForm.owner"></el-input></el-form-item>
+      </el-form>
+      <span slot="footer">
+        <el-button size="small" @click="objectTypeEditorVisible = false">取消</el-button>
+        <el-button size="small" type="primary" @click="saveObjectType">{{ objectTypeEditorMode === 'edit' ? '保存修改' : '保存对象类型' }}</el-button>
+      </span>
+    </el-dialog>
+
+    <!-- 新增具体排放源对象：默认只填名称和编码，绑定继承当前对象类型 -->
+    <el-dialog :visible.sync="objectFormVisible" title="新增具体排放源对象" width="560px" append-to-body>
+      <div class="object-inherit-tip">
+        <i class="el-icon-connection"></i>
+        <span>继承自「{{ objectTypeDisplayName }}」；计算指标、参数组和因子策略沿用该对象类型，不复制公式。</span>
+      </div>
+      <el-form :model="objectForm" label-width="96px" size="small" style="margin-top: 14px;">
+        <el-form-item label="对象名称" required>
+          <el-input v-model="objectForm.name" placeholder="如：天然气" maxlength="40" show-word-limit></el-input>
+        </el-form-item>
+        <el-form-item label="对象编码" required>
+          <el-input v-model="objectForm.sourceObjectCode" placeholder="SRC-NATURAL-GAS"></el-input>
+        </el-form-item>
+        <div class="object-advanced-toggle">
+          <el-button type="text" size="mini" :icon="objectAdvanced ? 'el-icon-arrow-up' : 'el-icon-arrow-down'" @click="objectAdvanced = !objectAdvanced">
+            {{ objectAdvanced ? '收起高级设置' : '高级设置（可选）' }}
+          </el-button>
+        </div>
+        <div v-if="objectAdvanced" class="object-advanced-box">
+          <el-form-item label="活动数据口径"><el-input v-model="objectForm.activityBasis" placeholder="留空继承对象类型"></el-input></el-form-item>
+          <el-form-item label="因子匹配条件"><el-input v-model="objectForm.factorMatch" placeholder="留空继承对象类型"></el-input></el-form-item>
+          <el-form-item label="适用标准"><el-input v-model="objectForm.standardCodes" placeholder="留空继承对象类型"></el-input></el-form-item>
+          <el-form-item label="覆盖计算指标">
+            <el-select v-model="objectForm.familyCode" filterable clearable placeholder="默认继承" style="width: 100%;">
+              <el-option v-for="f in objectTypeFamilies" :key="f.familyCode" :label="f.indicator + ' · ' + f.familyCode" :value="f.familyCode"></el-option>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="覆盖参数组">
+            <el-select v-model="objectForm.paramGroupCode" clearable placeholder="默认继承" style="width: 60%;" @change="syncParamGroupVersion">
+              <el-option v-for="g in objectTypeParamGroups" :key="g.paramGroupCode + '@' + g.version" :label="g.name + ' · ' + g.version" :value="g.paramGroupCode"></el-option>
+            </el-select>
+            <el-input v-model="objectForm.paramGroupVersion" style="width: 36%; margin-left: 8px;" placeholder="版本"></el-input>
+          </el-form-item>
+        </div>
+      </el-form>
+      <span slot="footer">
+        <el-button size="small" @click="objectFormVisible = false">取消</el-button>
+        <el-button size="small" type="primary" @click="saveSourceObject">保存</el-button>
+      </span>
+    </el-dialog>
+
+    <!-- 公式族新建/编辑 -->
+    <el-dialog :visible.sync="familyEditorVisible" :title="familyEditorMode ? '编辑公式族（元数据）' : '新建公式族'" width="560px" append-to-body>
+      <el-form :model="familyForm" label-width="96px" size="small">
+        <el-form-item label="公式族编码">
+          <el-input v-model="familyForm.familyCode" :disabled="familyEditorMode" placeholder="CALC-场景-对象-指标"></el-input>
+        </el-form-item>
+        <el-form-item label="名称">
+          <el-input v-model="familyForm.name"></el-input>
+        </el-form-item>
+        <el-form-item label="场景">
+          <el-select v-model="familyForm.scenario" style="width: 100%;" :disabled="familyEditorMode">
+            <el-option v-for="s in V2_SCENARIOS" :key="s.code" :label="s.name" :value="s.code"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="核算对象">
+          <el-select v-model="familyForm.object" style="width: 100%;" filterable :disabled="familyEditorMode">
+            <el-option-group v-for="g in V2_OBJECTS" :key="g.code" :label="g.name">
+              <el-option :label="g.name" :value="g.code"></el-option>
+              <el-option v-for="c in (g.children || [])" :key="c.code" :label="'  ' + c.name" :value="c.code"></el-option>
+            </el-option-group>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="核算指标">
+          <el-input v-model="familyForm.indicator" style="width: 62%; margin-right: 6px;"></el-input>
+          <el-input v-model="familyForm.unit" style="width: 34%;" placeholder="单位"></el-input>
+        </el-form-item>
+        <el-form-item label="业务含义">
+          <el-input type="textarea" :rows="3" v-model="familyForm.meaning"></el-input>
+        </el-form-item>
+        <el-form-item label="负责人">
+          <el-input v-model="familyForm.owner"></el-input>
+        </el-form-item>
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          title="公式族只承载业务语义（场景 / 对象 / 指标 / 含义），不承载表达式"
+          description="表达式、变量契约、舍入规则一律放在公式版本里，版本发布后不可修改。"
+        ></el-alert>
+      </el-form>
+      <span slot="footer">
+        <el-button size="small" @click="familyEditorVisible = false">取消</el-button>
+        <el-button size="small" type="primary" @click="saveFamily">保存</el-button>
+      </span>
+    </el-dialog>
+
+    <!-- 原地修改描述域 -->
+    <el-dialog :visible.sync="metaEditVisible" title="原地修改描述域" width="600px" append-to-body>
+      <div class="meta-edit-head" v-if="metaEditTarget">
+        <code class="code-strong">{{ metaEditTarget.versionCode }}</code>
+        <el-tag size="mini" type="success" effect="plain">版本号不变</el-tag>
+        <el-tag size="mini" type="info" effect="plain">指纹不变</el-tag>
+      </div>
+      <el-form :model="metaEditForm" label-width="96px" size="small" style="margin-top: 12px;">
+        <el-form-item label="备注">
+          <el-input v-model="metaEditForm.note" type="textarea" :rows="2" maxlength="200" show-word-limit placeholder="写清楚改了哪里、为什么改"></el-input>
+        </el-form-item>
+        <el-form-item label="标准条款">
+          <div class="meta-ref-list">
+            <div v-for="(r, i) in metaEditForm.standardRefs" :key="i" class="meta-ref-item">
+              <el-input v-model="r.code" size="mini" style="width: 150px;" placeholder="标准号"></el-input>
+              <el-input v-model="r.clause" size="mini" style="width: 130px; margin-left: 6px;" placeholder="条款"></el-input>
+              <el-input v-model="r.formulaCode" size="mini" style="width: 130px; margin-left: 6px;" placeholder="公式编号"></el-input>
+              <el-checkbox v-model="r.verified" style="margin-left: 8px;">已逐字核对</el-checkbox>
+            </div>
+            <el-button size="mini" type="text" icon="el-icon-plus" @click="metaEditForm.standardRefs.push({ code: '', clause: '', formulaCode: '', verified: false })">新增条款</el-button>
+          </div>
+        </el-form-item>
+        <el-form-item label="修改原因">
+          <el-input v-model="metaEditForm.reason" placeholder="必填，会写进变更记录"></el-input>
+        </el-form-item>
+      </el-form>
+      <div class="meta-edit-lock">
+        <i class="el-icon-lock"></i>
+        计算域字段（公式、单位、变量、因子等 {{ contentFields.length }} 项）在这张表单里不可编辑；
+        要改它们请「创建新草稿」，旧版本继续服务历史任务。
+      </div>
+      <span slot="footer">
+        <el-button size="small" @click="metaEditVisible = false">取消</el-button>
+        <el-button size="small" type="primary" @click="saveMetaEdit">保存并留痕</el-button>
+      </span>
+    </el-dialog>
+
+    <!-- 新建 / 编辑公式版本 -->
+    <el-dialog
+      :visible.sync="verEditorVisible"
+      :title="verEditorMode === 'edit' ? '编辑草稿版本' : '新建公式版本草稿'"
+      width="920px"
+      append-to-body
+      top="5vh"
+    >
+      <div class="ver-editor" v-if="verFamily">
+        <div class="ve-head">
+          <div class="ve-head-main">
+            <span class="ve-fam">{{ verFamily.name }}</span>
+            <code class="ve-code">{{ verFamily.familyCode }}</code>
+          </div>
+          <div class="ve-head-meta">
+            <span v-if="verBaseline" class="ve-base">
+              <i class="el-icon-document-copy"></i> 继承自 {{ verBaseline.version }}
+            </span>
+            <span v-else class="ve-base is-fresh"><i class="el-icon-magic-stick"></i> 从空白开始</span>
+            <span class="ve-status">保存后为草稿，不会影响正在跑的任务</span>
+          </div>
+        </div>
+
+        <div class="ve-grid">
+          <div class="ve-main">
+            <div class="ve-block">
+              <div class="ve-block-title">
+                <i class="el-icon-edit-outline"></i> 公式
+                <span class="ve-hint">变量名直接用符号（AR、NCV、EF），只支持 + - * / ^ 与括号</span>
+              </div>
+              <el-form label-width="82px" size="small">
+                <el-form-item label="版本号">
+                  <el-input v-model="verForm.version" style="width: 150px;" placeholder="v1.0.0"></el-input>
+                  <span class="ve-inline-hint">同一公式族内不可重复</span>
+                </el-form-item>
+                <el-form-item label="表达式">
+                  <el-input
+                    v-model="verForm.expr"
+                    type="textarea"
+                    :rows="2"
+                    class="ve-expr-input"
+                    placeholder="例如 AR * NCV * EF  或  E_NET / (P * H)"
+                  ></el-input>
+                  <el-input
+                    v-model="verForm.display"
+                    size="mini"
+                    style="margin-top: 6px;"
+                    placeholder="展示式（可选，显示在时间轴上，如：活动数据 × 排放因子）"
+                  ></el-input>
+                </el-form-item>
+                <el-form-item label="输出单位">
+                  <el-input v-model="verForm.unitOut" style="width: 160px;" :placeholder="verFamily.unit"></el-input>
+                  <span class="ve-inline-hint">留空则取公式族的单位 {{ verFamily.unit }}</span>
+                </el-form-item>
+                <el-form-item label="指标类型">
+                  <el-select v-model="verForm.metricType" style="width: 160px;">
+                    <el-option v-for="t in V2_METRIC_TYPES" :key="t.code" :label="t.name" :value="t.code"></el-option>
+                  </el-select>
+                  <span class="ve-inline-hint">派生类（derived）还要登记下钻指标</span>
+                </el-form-item>
+                <el-form-item label="执行方式">
+                  <el-select v-model="verForm.execMode" style="width: 160px;">
+                    <el-option v-for="m in V2_EXEC_MODES" :key="m.code" :label="m.name" :value="m.code"></el-option>
+                  </el-select>
+                  <el-select v-if="verForm.execMode === 'engine'" v-model="verForm.engineOp" style="width: 200px; margin-left: 8px;">
+                    <el-option v-for="o in V2_ENGINE_OPS" :key="o.code" :label="o.name" :value="o.code"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="舍入">
+                  <el-input-number v-model="verForm.round.decimals" :min="0" :max="6" size="mini" style="width: 90px;"></el-input-number>
+                  <span class="ve-inline-hint">位小数 · {{ verForm.round.mode }}</span>
+                </el-form-item>
+                <el-form-item label="生效起始">
+                  <el-input v-model="verForm.effectiveFrom" style="width: 160px;" placeholder="YYYY-MM-DD"></el-input>
+                </el-form-item>
+              </el-form>
+            </div>
+
+            <div class="ve-block">
+              <div class="ve-block-title">
+                <i class="el-icon-connection"></i> 变量契约
+                <span class="ve-hint">引擎只认这份契约：每个变量必须有单位和来源</span>
+                <el-button type="text" size="mini" icon="el-icon-magic-stick" @click="autoAddSymbols">从表达式补全</el-button>
+              </div>
+              <el-table :data="verForm.inputs" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有变量">
+                <el-table-column label="符号" width="100">
+                  <template slot-scope="{ row }"><el-input v-model="row.symbol" size="mini" placeholder="AR"></el-input></template>
+                </el-table-column>
+                <el-table-column label="含义" width="130">
+                  <template slot-scope="{ row }"><el-input v-model="row.name" size="mini"></el-input></template>
+                </el-table-column>
+                <el-table-column label="单位" width="100">
+                  <template slot-scope="{ row }"><el-input v-model="row.unit" size="mini" placeholder="t"></el-input></template>
+                </el-table-column>
+                <el-table-column label="数据来源（契约）">
+                  <template slot-scope="{ row }"><el-input v-model="row.source" size="mini" placeholder="METER.industrial_gas / 人工填报"></el-input></template>
+                </el-table-column>
+                <el-table-column label="必填" width="60" align="center">
+                  <template slot-scope="{ row }"><el-checkbox v-model="row.required"></el-checkbox></template>
+                </el-table-column>
+                <el-table-column width="50" align="center">
+                  <template slot-scope="{ $index }">
+                    <el-button type="text" size="mini" icon="el-icon-delete" @click="removeInputRow($index)"></el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-button size="mini" type="text" icon="el-icon-plus" style="margin-top: 6px;" @click="addInputRow">新增变量</el-button>
+            </div>
+
+            <div class="ve-block">
+              <div class="ve-block-title">
+                <i class="el-icon-document-checked"></i> 标准条款来源
+                <span class="ve-hint">至少核对一条，否则只能算「疑似对应」</span>
+                <el-button type="text" size="mini" icon="el-icon-plus" @click="addStdRef">新增条款</el-button>
+              </div>
+              <div v-if="!verForm.standardRefs.length" class="ve-empty">尚未登记标准条款</div>
+              <div v-for="(r, i) in verForm.standardRefs" :key="i" class="ve-ref-row">
+                <el-input v-model="r.code" size="mini" style="width: 190px;" placeholder="标准号"></el-input>
+                <el-input v-model="r.clause" size="mini" style="width: 140px; margin-left: 6px;" placeholder="条款"></el-input>
+                <el-input v-model="r.formulaCode" size="mini" style="width: 150px; margin-left: 6px;" placeholder="公式编号"></el-input>
+                <el-checkbox v-model="r.verified" size="mini" style="margin-left: 10px;">已逐字核对</el-checkbox>
+                <el-button type="text" size="mini" icon="el-icon-delete" @click="verForm.standardRefs.splice(i, 1)"></el-button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ve-side">
+            <div class="ve-block ve-check">
+              <div class="ve-block-title"><i class="el-icon-s-check"></i> 实时体检</div>
+              <div v-if="!verLintErrors.length && !verLintWarns.length" class="check-ok">
+                <i class="el-icon-circle-check"></i> 全部通过，可以保存为草稿并发布
+              </div>
+              <div v-else class="check-issues">
+                <div v-for="(it, i) in verLintErrors" :key="'e' + i" class="check-issue is-error">
+                  <span class="ci-badge">阻断</span>
+                  <span><b>{{ it.group }}</b> {{ it.msg }}</span>
+                </div>
+                <div v-for="(it, i) in verLintWarns" :key="'w' + i" class="check-issue is-warn">
+                  <span class="ci-badge">提示</span>
+                  <span><b>{{ it.group }}</b> {{ it.msg }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="ve-block">
+              <div class="ve-block-title"><i class="el-icon-key"></i> 内容指纹</div>
+              <div class="ve-digest">
+                <code>{{ verPreviewDigest }}</code>
+                <span v-if="verBaseline" class="ve-digest-cmp" :class="verDigestChanged ? 'is-changed' : 'is-same'">
+                  {{ verDigestChanged ? '相对基线有计算域变更' : '与基线一致（仅描述差异）' }}
+                </span>
+              </div>
+              <div v-if="verBaseline" class="ve-diff">
+                <div class="ve-diff-title">相对 {{ verBaseline.version }} 的改动</div>
+                <div v-if="!verDiff.length" class="ve-diff-none">计算域无改动</div>
+                <div v-else class="ve-diff-chips">
+                  <span v-for="k in verDiff" :key="k" class="ve-diff-chip">{{ FIELD_LABELS[k] || k }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="ve-block">
+              <div class="ve-block-title"><i class="el-icon-info"></i> 写完之后</div>
+              <ol class="ve-steps">
+                <li>点「保存草稿」——只生成草稿，不影响线上任务</li>
+                <li>在草稿版本详情看体检是否全绿</li>
+                <li>点「发布」——发布后不可改，要改再新建草稿</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+      <span slot="footer">
+        <el-button size="small" @click="verEditorVisible = false">取消</el-button>
+        <el-button size="small" type="primary" :disabled="!verForm.expr" @click="saveVersion">保存草稿</el-button>
+      </span>
+    </el-dialog>
+  </div>
+</template>
+
+<script>
+import {
+  V2_SCENARIOS, V2_BOUNDARIES, V2_OBJECTS, V2_METHODS, V2_METRIC_TYPES, V2_EXEC_MODES,
+  V2_ENGINE_OPS, V2_STATUS, V2_TRANSITIONS, FIELD_ZONES, FIELD_LABELS, V2_KINDS, V2_SOURCE_TYPES,
+  V2_DEMANDS,
+  validateUnits, runGate, buildCoverage, planMetadataEdit,
+  buildDigest, lintVersion, attachVersion, tidyVersion, familySeedFromDemand,
+  draftFromFamily, nextDraft, detectContentChanges,
+  matchesFamilySearch, matchesProductLayer, createSourceObject, buildModelContract,
+  objectName, scenarioName, boundaryName, methodName, metricTypeName, metricTypeColor
+} from '../data/formulaLibraryV2'
+import { evaluateExpression } from '../data/formulaEvaluate'
+import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject } from '@/api/formulas'
+
+
+function clone(o) {
+  return JSON.parse(JSON.stringify(o))
+}
+const PROCESSING_FILTERS = {
+  all: { label: '全部公式族', hint: '显示完整计算目录' },
+  draft: { label: '待发草稿', hint: '只显示含草稿版本的指标，并定位最新草稿' },
+  unverified: { label: '待核对', hint: '只显示存在未核对标准条款的指标' },
+  blocked: { label: '闸门阻断', hint: '只显示发布闸门未通过的草稿指标' },
+  published: { label: '已发布版本', hint: '只显示含已发布版本的指标' },
+  retired: { label: '已停用', hint: '只显示含已停用版本的指标' },
+  gap: { label: '公式缺口', hint: '只显示有业务需求但还没有公式族的指标' }
+}
+
+function hasUnverifiedRef(version) {
+  return (version.standardRefs || []).some(ref => !ref.verified)
+}
+
+function buildProcessingTree(families, versions, demands, filter, layer, objectTypes, sourceObjects) {
+  const mode = filter || 'all'
+  const tree = []
+  const orderedScenarios = V2_SCENARIOS
+    .filter(s => s.code !== 'RPT')
+    .sort((a, b) => (a.code === 'UTIL' ? -1 : b.code === 'UTIL' ? 1 : 0))
+
+  orderedScenarios.forEach(s => {
+    const fams = families.filter(f => f.scenario === s.code)
+    const reusedFams = fams.filter(f => f.reuseOf)
+    const ownFams = fams.filter(f => !f.reuseOf)
+    const familyHit = (f) => {
+      if (!matchesProductLayer(f, layer)) return false
+      if (mode === 'all') return true
+      const familyVersionList = versions.filter(v => v.familyCode === f.familyCode)
+      const needsDraft = mode === 'draft' && familyVersionList.some(v => v.status === 'draft')
+      const needsUnverified = mode === 'unverified' && familyVersionList.some(hasUnverifiedRef)
+      const needsBlocked = mode === 'blocked' && familyVersionList.some(v => v.status === 'draft' && runGate(v, families, versions).blockers.length > 0)
+      const needsPublished = mode === 'published' && familyVersionList.some(v => v.status === 'published')
+      const needsRetired = mode === 'retired' && familyVersionList.some(v => v.status === 'retired')
+      return !!(needsDraft || needsUnverified || needsBlocked || needsPublished || needsRetired)
+    }
+
+    const typeMap = new Map()
+    ;(objectTypes || []).filter(type => type.scenario === s.code).forEach(type => typeMap.set(type.objectCode, type))
+    ownFams.filter(familyHit).forEach(f => {
+      if (!typeMap.has(f.object)) {
+        typeMap.set(f.object, {
+          objectTypeCode: 'OT-' + String(f.object || '').replace(/^O-/, ''),
+          objectCode: f.object,
+          name: objectName(f.object),
+          owner: f.owner,
+          status: 'active',
+          scenario: s.code
+        })
+      }
+    })
+
+    const typeNodes = Array.from(typeMap.values())
+      .filter(type => type.scenario === s.code)
+      .map(type => {
+        const indicators = ownFams.filter(f => f.object === type.objectCode && familyHit(f))
+        return {
+          id: 'obj-' + s.code + '-' + type.objectTypeCode,
+          label: type.name,
+          level: 'object',
+          objectType: type,
+          count: indicators.length,
+          statusTags: type.status === 'retired' ? ['已停用'] : [],
+          children: indicators.map(f => {
+            const vs = versions.filter(v => v.familyCode === f.familyCode)
+            const tags = []
+            if (vs.some(v => v.status === 'draft')) tags.push('草稿')
+            if (vs.some(hasUnverifiedRef)) tags.push('待核对')
+            if (vs.some(v => v.status === 'draft' && runGate(v, families, versions).blockers.length)) tags.push('阻断')
+            return {
+              id: 'ind-' + s.code + '-' + f.familyCode,
+              label: f.indicator,
+              level: 'indicator',
+              unit: f.unit,
+              families: [f],
+              statusTags: tags
+            }
+          })
+        }
+      })
+    const reusedHit = reusedFams.filter(familyHit)
+    if (reusedHit.length) {
+      typeNodes.unshift({
+        id: 'obj-' + s.code + '-__REUSED__',
+        label: '引用通用口径',
+        level: 'object',
+        isReuseGroup: true,
+        count: reusedHit.length,
+        children: reusedHit.map(f => ({
+          id: 'ind-' + s.code + '-__REUSED__-' + f.familyCode,
+          label: f.name,
+          level: 'indicator',
+          unit: f.unit,
+          families: [f],
+          isReuseIndicator: true,
+          statusTags: []
+        }))
+      })
+    }
+
+    const shouldShowScenario = typeNodes.length || (mode === 'all' && layer === 'all')
+    if (shouldShowScenario) {
+      tree.push({
+        id: 'scn-' + s.code,
+        label: s.name,
+        level: 'scenario',
+        icon: s.icon,
+        children: typeNodes,
+        canAddObjectType: s.code !== 'GAP'
+      })
+    }
+  })
+
+  const gaps = buildCoverage(demands, families, versions).rows.filter(r => r.state === 'gap')
+  if (gaps.length && (mode === 'all' || mode === 'gap')) {
+    tree.push({
+      id: 'scn-GAP',
+      label: '需求缺口（有需求无公式）',
+      level: 'scenario',
+      icon: 'el-icon-warning-outline',
+      children: gaps.map(d => ({
+        id: 'gap-' + d.key,
+        label: d.indicatorName,
+        level: 'indicator',
+        isGap: true,
+        unit: d.indicatorUnit,
+        statusTags: ['未实现'],
+        demand: d
+      }))
+    })
+  }
+  return tree
+}
+
+export default {
+  name: 'FormulaLibraryV2',
+  data() {
+    return {
+      V2_SCENARIOS, V2_BOUNDARIES, V2_OBJECTS, V2_METHODS, V2_METRIC_TYPES, V2_EXEC_MODES, V2_ENGINE_OPS, V2_STATUS,
+      V2_TRANSITIONS, V2_KINDS,
+      loading: false,
+      loadError: '',
+      families: [],
+      versions: [],
+      snapshots: [],
+      objectTypes: [],
+      sourceObjects: [],
+      paramGroups: [],
+      objectBindings: [],
+      // 目录
+      catalogSearch: '',
+      processingFilter: 'all',
+      treeProps: { label: 'label', children: 'children' },
+      defaultExpanded: ['scn-UTIL'],
+      selectedScenarioCode: '',
+      selectedScenarioLabel: '',
+      selectedFamily: null,
+      selectedObjectType: null,
+      selectedObjectNode: null,
+      currentVersion: null,
+      // 样例试算（设计版校验演示）
+      trialValues: {},
+      trialResult: null,
+      // 停用影响分析
+      impactDialogVisible: false,
+      impactTargetVersion: '',
+      impactTargetCode: '',
+      // 编辑
+      familyEditorVisible: false,
+      familyEditorMode: false,
+      objectTypeEditorVisible: false,
+      objectTypeEditorMode: 'create',
+      objectTypeForm: { name: '', objectTypeCode: '', objectCode: '', scenario: '', owner: '' },
+      familyForm: { familyCode: '', name: '', scenario: '', object: '', indicator: '', unit: '', meaning: '', owner: '' },
+      // 具体排放源对象
+      objectFormVisible: false,
+      objectAdvanced: false,
+      objectForm: this.emptyObjectForm(),
+      // 原地修改（仅描述域）
+      metaEditVisible: false,
+      metaEditTarget: null,
+      metaEditForm: { note: '', reason: '', standardRefs: [] },
+      // 新建 / 编辑公式版本
+      verEditorVisible: false,
+      verEditorMode: 'create',
+      verFamily: null,
+      verForm: this.emptyVerForm(),
+      verBaseline: null,
+      headerCellStyle: { background: 'var(--bg-hover, #f8fafc)', color: 'var(--text-primary, #0f172a)', fontWeight: 600, textAlign: 'center' }
+    }
+  },
+  computed: {
+    /** 版本弹窗的实时体检：每敲一个字都重算，别等到点发布才报错 */
+    verLint() {
+      const base = this.verFamily || {}
+      const fake = {
+        ...this.verForm,
+        familyCode: base.familyCode || '',
+        status: 'draft',
+        unitOut: this.verForm.unitOut || base.unit || '',
+        inputs: this.verForm.inputs || [],
+        standardRefs: this.verForm.standardRefs || [],
+        factors: this.verForm.factors || [],
+        inputMetrics: this.verForm.inputMetrics || []
+      }
+      if (!this.verForm.digest && fake.expr && fake.unitOut) fake.digest = buildDigest(tidyVersion(fake))
+      return lintVersion(fake, this.families, this.versions)
+    },
+    verLintErrors() {
+      return this.verLint.filter(i => i.level === 'error')
+    },
+    verLintWarns() {
+      return this.verLint.filter(i => i.level === 'warn')
+    },
+    /** 新草稿相对基线版本改了哪些计算域字段 */
+    verDiff() {
+      if (!this.verBaseline) return []
+      return detectContentChanges(tidyVersion(this.verForm), this.verBaseline)
+    },
+    verPreviewDigest() {
+      const base = this.verFamily || {}
+      const fake = { ...this.verForm, familyCode: base.familyCode || '' }
+      if (!fake.expr || !fake.unitOut) return '—'
+      return buildDigest(tidyVersion(fake))
+    },
+    verIsDirty() {
+      if (!this.verBaseline) return true
+      const a = JSON.stringify(tidyVersion(this.verForm))
+      const b = JSON.stringify(tidyVersion(this.verBaseline))
+      return a !== b
+    },
+    /** 只比人工关注的部分，指纹里包含了 familyCode 等 */
+    verDigestChanged() {
+      if (!this.verBaseline || !this.verForm.expr) return true
+      return this.verPreviewDigest !== this.verBaseline.digest
+    },
+    /** 描述域：可原地改 */
+    describeFields() {
+      return FIELD_ZONES.describe.fields
+        .filter(k => k !== 'changelog' && k !== 'note')
+        .map(k => ({ label: FIELD_LABELS[k] || k }))
+    },
+    /** 计算域：一旦碰就得建新版本 */
+    contentFields() {
+      return FIELD_ZONES.content.fields.map(k => ({ code: k, label: FIELD_LABELS[k] || k }))
+    },
+    statusCount() {
+      const c = { draft: 0, published: 0, retired: 0 }
+      this.versions.forEach(v => { if (c[v.status] !== undefined) c[v.status] += 1 })
+      return c
+    },
+    unverifiedCount() {
+      return this.versions.filter(hasUnverifiedRef).length
+    },
+    gateBlockedVersions() {
+      return this.versions.filter(v => v.status === 'draft' && runGate(v, this.families, this.versions).blockers.length > 0)
+    },
+    /** 草稿版本里被 block 级闸门拦住的条数——这才是「真正要动手的事」 */
+    gateBlockedCount() {
+      return this.gateBlockedVersions.length
+    },
+    processingMeta() {
+      return PROCESSING_FILTERS[this.processingFilter] || PROCESSING_FILTERS.all
+    },
+    processingFamilyCount() {
+      return (this.processingCatalogTree || []).reduce((sum, scenario) => {
+        const objects = Array.isArray(scenario.children) ? scenario.children : []
+        return sum + objects.reduce((n, object) => n + (Array.isArray(object.children) ? object.children.length : 0), 0)
+      }, 0)
+    },
+    coverage() {
+      return buildCoverage(V2_DEMANDS, this.families, this.versions)
+    },
+    processingCatalogTree() {
+      return buildProcessingTree(this.families, this.versions, V2_DEMANDS, this.processingFilter, 'all', this.objectTypes, this.sourceObjects)
+    },
+    catalogTree() {
+      return this.processingCatalogTree
+    },
+    objectTypeStatusName() {
+      return this.selectedObjectType && this.selectedObjectType.status === 'retired' ? '已停用' : '启用'
+    },
+    objectTypeStatusTagType() {
+      return this.selectedObjectType && this.selectedObjectType.status === 'retired' ? 'info' : 'success'
+    },
+    scenarioObjectTypes() {
+      if (!this.selectedScenarioCode) return []
+      return this.objectTypes.filter(t => t.scenario === this.selectedScenarioCode)
+    },
+    objectTypeDisplayName() {
+      const type = this.selectedObjectType
+      if (!type) return '当前对象类型'
+      const source = this.objectTypes.find(t => t.objectTypeCode === type.objectTypeCode)
+      return (source && source.name) || type.name || '当前对象类型'
+    },
+    objectTypeFamilies() {
+      if (!this.selectedObjectType) return []
+      if (this.selectedObjectType.isReuseGroup) {
+        return (this.selectedObjectType.children || []).flatMap(c => c.families || [])
+      }
+      const codes = this.objectTypeBindings
+        .filter(b => b.objectTypeCode === this.selectedObjectType.objectTypeCode)
+        .map(b => b.familyCode)
+      return Array.from(new Set(codes)).map(code => this.families.find(f => f.familyCode === code)).filter(Boolean)
+    },
+    objectTypeSources() {
+      if (!this.selectedObjectType || this.selectedObjectType.isReuseGroup) return []
+      return this.sourceObjects.filter(o => o.objectTypeCode === this.selectedObjectType.objectTypeCode)
+    },
+    objectTypeBindings() {
+      if (!this.selectedObjectType || this.selectedObjectType.isReuseGroup) return []
+      return this.objectBindings.filter(b => b.objectTypeCode === this.selectedObjectType.objectTypeCode)
+    },
+    objectTypeParamGroups() {
+      if (!this.selectedObjectType) return []
+      const seen = new Set()
+      return this.objectTypeBindings.map(b => {
+        const key = b.paramGroupCode + '@' + b.paramGroupVersion
+        if (seen.has(key)) return null
+        seen.add(key)
+        return this.paramGroups.find(g => g.paramGroupCode === b.paramGroupCode && g.version === b.paramGroupVersion)
+      }).filter(Boolean)
+    },
+    currentModelContract() {
+      if (!this.selectedFamily || !this.currentVersion) return null
+      return buildModelContract(this.selectedFamily, this.currentVersion, this.families, this.versions)
+    },
+    factorParameterRequirements() {
+      return this.currentModelContract ? this.currentModelContract.parameters.filter(p => p.sourceType === 'factorLibrary') : []
+    },
+    familyVersions() {
+      const fc = this.selectedFamily && !this.selectedFamily.isPlaceholder ? this.selectedFamily.familyCode : ''
+      if (!fc) return []
+      return this.versions
+        .filter(v => v.familyCode === fc)
+        .sort((a, b) => (b.effectiveFrom || b.publishedAt || '').localeCompare(a.effectiveFrom || a.publishedAt || ''))
+    },
+    familyMetricType() {
+      if (!this.selectedFamily) return 'simple'
+      const vs = this.familyVersions
+      return vs.length ? vs[0].metricType : 'simple'
+    },
+    versionIssues() {
+      return this.currentVersion ? validateUnits(this.currentVersion) : []
+    },
+    impactSnapshots() {
+      if (!this.impactTargetCode) return []
+      return this.snapshots.filter(s => s.versions.some(v => v.versionCode === this.impactTargetCode))
+    }
+  },
+  watch: {
+    catalogSearch(val) {
+      this.$refs.catalogTree && this.$refs.catalogTree.filter(val)
+    },
+    currentVersion() {
+      this.resetTrialValues()
+    }
+  },
+  mounted() {
+    this.load()
+  },
+  methods: {
+    objectName, scenarioName, boundaryName, methodName, metricTypeName, metricTypeColor,
+    /* ---------------- 数据 ---------------- */
+    async load() {
+      this.loading = true
+      this.loadError = ''
+      try {
+        const server = await getFormulaCatalog()
+        if (!server || !Array.isArray(server.families) || !server.families.length) {
+          throw new Error('公式库接口未返回数据，请先执行数据库初始化')
+        }
+        this.families = server.families
+        this.versions = server.versions || []
+        this.objectTypes = server.objectTypes || []
+        this.sourceObjects = server.sourceObjects || []
+        this.paramGroups = server.paramGroups || []
+        this.objectBindings = server.bindings || []
+        this.snapshots = []
+        this.normalizeDigests()
+        this.selectedFamily = null
+        this.selectedObjectType = null
+        this.selectedObjectNode = null
+        this.currentVersion = null
+        this.selectedScenarioCode = ''
+        this.selectedScenarioLabel = ''
+      } catch (e) {
+        this.loadError = e.message || '公式库加载失败'
+        this.families = []
+        this.versions = []
+        this.objectTypes = []
+        this.sourceObjects = []
+        this.paramGroups = []
+        this.objectBindings = []
+        this.$message.error(this.loadError)
+      } finally {
+        this.loading = false
+      }
+    },
+    persist() {
+      // 公式库运行时只使用后端数据库；保留此方法作为现有调用点的兼容空实现。
+    },
+    /** 统一内容指纹口径：种子占位 digest 在加载 / 重置时按当前计算域重算，保证「相对基线 diff」可信 */
+    normalizeDigests() {
+      (this.versions || []).forEach(v => {
+        v.digest = buildDigest(v)
+      })
+    },
+    /** 试算输入重置：预填变量契约的 defaultValue */
+    resetTrialValues() {
+      const vals = {}
+      const ver = this.currentVersion
+      ;((ver && ver.inputs) || []).forEach(inp => {
+        vals[inp.symbol] = (inp.defaultValue !== undefined && inp.defaultValue !== '') ? String(inp.defaultValue) : ''
+      })
+      this.trialValues = vals
+      this.trialResult = null
+    },
+    /** 样例试算：代入样例值验证表达式；设计版校验演示，不进入任务快照 */
+    runTrialCalc() {
+      const ver = this.currentVersion
+      if (!ver) return
+      const vars = {}
+      const missing = []
+      ;(ver.inputs || []).forEach(inp => {
+        const raw = String(this.trialValues[inp.symbol] === undefined ? '' : this.trialValues[inp.symbol]).trim()
+        if (raw === '') {
+          missing.push(inp.symbol)
+          vars[inp.symbol] = 0
+          return
+        }
+        const n = parseFloat(raw)
+        vars[inp.symbol] = isNaN(n) ? 0 : n
+      })
+      if (missing.length) {
+        this.trialResult = { ok: false, value: null, error: '未填样例值：' + missing.join('、') }
+        return
+      }
+      this.trialResult = evaluateExpression(ver.expr, vars)
+    },
+    resetSeed() {
+      this.$confirm('前端已不再保存公式库副本。如需恢复数据库种子，请执行后端 db:reset。', '重置说明', { type: 'info', showCancelButton: false, confirmButtonText: '知道了' }).catch(() => {})
+    },
+    /* ---------------- 目录 ---------------- */
+    openReuseTarget(family) {
+      if (!family || !family.reuseOf) return
+      const target = this.families.find(f => f.familyCode === family.reuseOf)
+      if (target) this.openFamily(target)
+    },
+    reuseTargetName(code) {
+      const target = this.families.find(f => f.familyCode === code)
+      return target ? target.name : '通用口径未登记'
+    },
+    reusedByScenarios(family) {
+      const users = this.families.filter(f => f.reuseOf === family.familyCode)
+      return users.length ? users.map(f => scenarioName(f.scenario)).join('、') : '暂无场景引用'
+    },
+    treeLevelIcon(level) {
+      return { object: 'el-icon-folder-opened', indicator: 'el-icon-data-line' }[level] || 'el-icon-folder'
+    },
+    filterCatalogNode(value, data) {
+      if (!value) return true
+      if (data.level === 'indicator' && data.families) {
+        return data.families.some(f => matchesFamilySearch(f, this.versions, value))
+      }
+      if (data.level === 'objectType') {
+        return String(data.label || '').indexOf(value) > -1 || String(data.objectType && data.objectType.objectTypeCode || '').indexOf(value) > -1
+      }
+      return (data.label || '').indexOf(value) > -1
+    },
+    statusTagType(tag) {
+      return { '草稿': 'warn', '待核对': 'warn', '阻断': 'danger', '未实现': 'danger', '已停用': 'info' }[tag] || 'info'
+    },
+    setProcessingFilter(mode) {
+      this.processingFilter = this.processingFilter === mode ? 'all' : mode
+      this.catalogSearch = ''
+      this.$nextTick(() => {
+        const tree = this.$refs.catalogTree
+        if (tree) {
+          ;(this.processingCatalogTree || []).forEach(scenario => {
+            const node = tree.getNode(scenario.id)
+            if (node) node.expanded = true
+            ;(Array.isArray(scenario.children) ? scenario.children : []).forEach(object => {
+              const objectNode = tree.getNode(object.id)
+              if (objectNode) objectNode.expanded = true
+            })
+          })
+        }
+        const first = this.firstProcessingTarget()
+      })
+    },
+    firstProcessingTarget() {
+      for (const scenario of (this.processingCatalogTree || [])) {
+        for (const object of (Array.isArray(scenario.children) ? scenario.children : [])) {
+          for (const indicator of (Array.isArray(object.children) ? object.children : [])) {
+            if (indicator.demand) return { demand: indicator.demand }
+            if (indicator.families && indicator.families.length) return { family: indicator.families[0] }
+          }
+        }
+      }
+      return null
+    },
+    openProcessingTarget(target) {
+      if (target.demand) {
+        this.selectedFamily = { isPlaceholder: true, demand: target.demand }
+        this.currentVersion = null
+        return
+      }
+      if (target.family) this.openFamily(target.family, true)
+    },
+    onCatalogNodeClick(data) {
+      // 场景是顶层导航：记录新增上下文，但不切换右侧工作区
+      if (!data) return
+      if (data.level === 'scenario') {
+        this.selectedScenarioCode = String(data.id || '').replace(/^scn-/, '')
+        this.selectedScenarioLabel = data.label || ''
+        return
+      }
+      if (data.level === 'object') {
+        this.openObjectNode(data)
+        return
+      }
+      if (data.level === 'indicator' && data.demand) {
+        this.openDemand(data.demand)
+        return
+      }
+      if (data.level === 'indicator' && data.families && data.families.length) {
+        this.openFamily(data.families[0], true)
+      }
+    },
+    openDemand(demand) {
+      if (!demand) return
+      this.selectedScenarioCode = demand.scenario || ''
+      this.selectedScenarioLabel = scenarioName(demand.scenario)
+      this.selectedObjectType = null
+      this.selectedFamily = { isPlaceholder: true, demand }
+      this.currentVersion = null
+    },
+    openObjectTypeGroup(data) {
+      this.selectedFamily = null
+      this.selectedObjectType = null
+      this.selectedObjectNode = {
+        level: 'objectTypeGroup',
+        label: data.label || '对象类型',
+        children: data.children || []
+      }
+      this.currentVersion = null
+    },
+    openObjectNode(data) {
+      this.selectedFamily = null
+      this.selectedObjectNode = null
+      if (data.isReuseGroup) {
+        this.selectedObjectType = {
+          objectTypeCode: data.id,
+          name: data.label,
+          objectCode: '',
+          owner: '',
+          status: 'active',
+          isReuseGroup: true,
+          scenario: data.id.split('-')[1],
+          children: data.children || []
+        }
+      } else {
+        this.selectedObjectType = data.objectType || {
+          objectTypeCode: data.id,
+          name: data.label,
+          objectCode: '',
+          owner: '',
+          status: 'active'
+        }
+      }
+      this.currentVersion = null
+    },
+    openObjectType(objectType) {
+      if (!objectType) return
+      this.selectedScenarioCode = objectType.scenario || this.selectedScenarioCode
+      this.selectedScenarioLabel = objectType.scenario ? scenarioName(objectType.scenario) : this.selectedScenarioLabel
+      this.selectedObjectType = objectType
+      this.selectedFamily = null
+      this.selectedObjectNode = null
+      this.currentVersion = null
+    },
+    openFamily(family, preferProcessingVersion) {
+      if (!family) return
+      this.selectedScenarioCode = family.scenario || this.selectedScenarioCode
+      this.selectedScenarioLabel = family.scenario ? scenarioName(family.scenario) : this.selectedScenarioLabel
+      this.selectedObjectType = null
+      this.selectedObjectNode = null
+      this.selectedFamily = family
+      const vs = this.versions
+        .filter(v => v.familyCode === family.familyCode)
+        .sort((a, b) => (b.effectiveFrom || b.publishedAt || '').localeCompare(a.effectiveFrom || a.publishedAt || ''))
+      const published = vs.find(v => v.status === 'published')
+      const processVersion = preferProcessingVersion ? this.pickProcessingVersion(vs) : null
+      this.currentVersion = processVersion || published || vs[0] || null
+      this.$nextTick(() => {
+        const tree = this.$refs.catalogTree
+        if (tree) {
+          const scnId = 'scn-' + family.scenario
+          if (!tree.getNode(scnId)) return
+          tree.setCurrentKey(null)
+          const node = tree.getNode('ind-' + family.scenario + '-' + family.object + '-' + family.indicator)
+          if (node) tree.setCurrentKey(node.data.id)
+        }
+      })
+    },
+    pickProcessingVersion(versions) {
+      const list = versions || []
+      if (this.processingFilter === 'draft') return list.find(v => v.status === 'draft') || null
+      if (this.processingFilter === 'unverified') return list.find(hasUnverifiedRef) || null
+      if (this.processingFilter === 'blocked') return list.find(v => v.status === 'draft' && runGate(v, this.families, this.versions).blockers.length > 0) || null
+      return null
+    },
+    selectVersion(v) {
+      this.currentVersion = v
+    },
+    selectVersionByCode(code) {
+      const v = this.versions.find(x => x.versionCode === code)
+      if (!v) return
+      const fam = this.families.find(f => f.familyCode === v.familyCode)
+      if (fam) {
+        this.selectedFamily = fam
+        this.currentVersion = v
+      }
+    },
+
+    /* ---------------- 展示辅助 ---------------- */
+    familyStatusType(s) {
+      return { 已发布: 'success', 草稿: 'warning', 已停用: 'info' }[s] || 'info'
+    },
+    rowCurrentVersion(row) {
+      const vs = this.versions
+        .filter(v => v.familyCode === row.familyCode)
+        .sort((a, b) => (b.effectiveFrom || b.publishedAt || '').localeCompare(a.effectiveFrom || a.publishedAt || ''))
+      return vs.find(v => v.status === 'published') || vs[0] || null
+    },
+    rowMetricType(row) {
+      const v = this.rowCurrentVersion(row)
+      return v ? v.metricType : 'simple'
+    },
+    execModeOf(v) {
+      return V2_EXEC_MODES.find(m => m.code === v.execMode) || { code: v.execMode, name: v.execMode, color: '#909399' }
+    },
+    engineOpName(code) {
+      const op = V2_ENGINE_OPS.find(o => o.code === code)
+      return op ? op.name : code
+    },
+    engineOpVersion(code) {
+      const op = V2_ENGINE_OPS.find(o => o.code === code)
+      return op ? op.engineVersion : ''
+    },
+    shortVer(code) {
+      return code ? code.split('@')[1] : ''
+    },
+    /* ---------------- 编辑 ---------------- */
+    emptyObjectForm() {
+      return { sourceObjectCode: '', objectTypeCode: '', name: '', activityBasis: '', factorMatch: '', standardCodes: '', familyCode: '', paramGroupCode: '', paramGroupVersion: '' }
+    },
+    openSourceObjectEditor(objectType) {
+      const type = objectType || this.selectedObjectType
+      if (!type || type.isReuseGroup) return
+      this.openObjectType(type)
+      const binding = this.objectBindings.find(b => b.objectTypeCode === type.objectTypeCode && !b.sourceObjectCode) ||
+        this.objectBindings.find(b => b.objectTypeCode === type.objectTypeCode)
+      this.objectAdvanced = false
+      this.objectForm = {
+        sourceObjectCode: '',
+        objectTypeCode: type.objectTypeCode,
+        name: '',
+        activityBasis: '',
+        factorMatch: '',
+        standardCodes: '',
+        familyCode: binding ? binding.familyCode : '',
+        paramGroupCode: binding ? binding.paramGroupCode : '',
+        paramGroupVersion: binding ? binding.paramGroupVersion : ''
+      }
+      this.objectFormVisible = true
+    },
+    async saveSourceObject() {
+      const form = this.objectForm
+      if (this.sourceObjects.some(o => o.sourceObjectCode === form.sourceObjectCode)) {
+        this.$message.error('具体排放源对象编码已存在')
+        return
+      }
+      const result = createSourceObject(form, this.families, this.paramGroups, this.objectBindings)
+      if (!result.ok) {
+        this.$message.error(result.reason)
+        return
+      }
+      try {
+        const saved = await createFormulaSourceObject(result.sourceObject)
+        if (saved && saved.binding) result.binding = saved.binding
+      } catch (e) {
+        this.$message.error(e.message)
+        return
+      }
+      this.sourceObjects.push(result.sourceObject)
+      this.objectBindings.push(result.binding)
+      this.persist()
+      this.objectFormVisible = false
+      this.$message.success('已新增具体排放源对象，并复用现有公式族')
+    },
+    bindingOfSource(code) {
+      return this.objectBindings.find(b => b.sourceObjectCode === code) || {}
+    },
+    sourceObjectName(code) {
+      const source = this.sourceObjects.find(o => o.sourceObjectCode === code)
+      return source ? source.name : code
+    },
+    syncParamGroupVersion(code) {
+      const group = this.objectTypeParamGroups.find(g => g.paramGroupCode === code)
+      if (group) this.objectForm.paramGroupVersion = group.version
+    },
+    sourceTypeName(code) {
+      const item = V2_SOURCE_TYPES.find(t => t.code === code)
+      return item ? item.name : code
+    },
+    inputSourceType(row) {
+      const raw = String(row && row.source || '')
+      if (raw.startsWith('collectModel') || raw.startsWith('meterSeries')) return 'collectModel'
+      if (raw.startsWith('factorLibrary') || raw.startsWith('factorService')) return 'factorLibrary'
+      if (raw.startsWith('metric:')) return 'metric'
+      if (raw === 'standardDefault') return 'standardDefault'
+      if (raw.startsWith('engine:')) return 'engine'
+      if (raw.startsWith('policyRule')) return 'standardDefault'
+      return 'manual'
+    },
+    inputSourceRole(row) {
+      if (row.sourceRole) return row.sourceRole
+      if (/因子/.test(row.name || '')) return 'factor'
+      if (/折标|折算/.test(row.name || '')) return 'conversion-factor'
+      if (/活动|消耗|购入|投入|产出|人数|产值/.test(row.name || '')) return 'activity-data'
+      return 'calculation-parameter'
+    },
+    standardCodeOf(ref) {
+      return ref.standardCode || ref.code || ''
+    },
+    standardVersionOf(ref) {
+      if (ref.standardVersion || ref.version) return ref.standardVersion || ref.version
+      const match = String(ref.standardCode || ref.code || '').match(/:([0-9]{4})$/)
+      return match ? match[1] : ''
+    },
+    standardFormulaCodeOf(ref) {
+      return ref.standardFormulaCode || ref.formulaCode || ''
+    },
+    kindName(code) {
+      const kind = V2_KINDS.find(k => k.code === code)
+      return kind ? kind.name : code
+    },
+    openObjectTypeEdit(type) {
+      if (!type || type.isReuseGroup) return
+      this.objectTypeEditorMode = 'edit'
+      this.objectTypeForm = { name: type.name, objectTypeCode: type.objectTypeCode, objectCode: type.objectCode, scenario: type.scenario, owner: type.owner }
+      this.objectTypeEditorVisible = true
+    },
+    toggleObjectTypeStatus(type) {
+      if (!type || type.isReuseGroup) return
+      const next = type.status === 'retired' ? 'active' : 'retired'
+      const action = next === 'retired' ? '停用' : '启用'
+      const message = next === 'retired' ? '停用后保留目录和历史引用，但新任务不再选用；确认停用？' : '启用后重新参与新任务选择；确认启用？'
+      this.$confirm(message, action + '计算对象类型', { type: 'warning', confirmButtonText: '确认' + action }).then(async () => {
+        try {
+          await updateFormulaObjectType(type.objectTypeCode, { name: type.name, owner: type.owner, status: next })
+        } catch (e) {
+          this.$message.error(e.message)
+          return
+        }
+        this.$set(type, 'status', next)
+        this.persist()
+        this.$message.success('计算对象类型已' + action)
+      }).catch(() => {})
+    },
+    deleteObjectType(type) {
+      if (!type || type.isReuseGroup) return
+      const familyCount = this.families.filter(f => f.scenario === type.scenario && f.object === type.objectCode && !f.reuseOf).length
+      const sourceCount = this.sourceObjects.filter(o => o.objectTypeCode === type.objectTypeCode).length
+      const bindingCount = this.objectBindings.filter(b => b.objectTypeCode === type.objectTypeCode).length
+      if (familyCount || sourceCount || bindingCount) {
+        this.$message.error('仍有 ' + familyCount + ' 个指标、' + sourceCount + ' 个具体排放源、' + bindingCount + ' 条绑定，不能删除；可先停用。')
+        return
+      }
+      this.$confirm('该对象类型暂无依赖，确认删除？', '删除计算对象类型', { type: 'warning', confirmButtonText: '确认删除' }).then(async () => {
+        try {
+          await deleteFormulaObjectType(type.objectTypeCode)
+        } catch (e) {
+          this.$message.error(e.message)
+          return
+        }
+        const idx = this.objectTypes.findIndex(t => t.objectTypeCode === type.objectTypeCode)
+        if (idx > -1) this.objectTypes.splice(idx, 1)
+        this.selectedObjectType = null
+        this.persist()
+        this.$message.success('计算对象类型已删除')
+      }).catch(() => {})
+    },
+    openObjectTypeEditorFor(data) {
+      const code = String(data && data.id || '').replace(/^scn-/, '')
+      if (!code || code === 'GAP') return
+      this.selectedScenarioCode = code
+      this.selectedScenarioLabel = data.label || scenarioName(code)
+      this.openObjectTypeEditor()
+    },
+    openObjectTypeEditor() {
+      const scenario = this.selectedScenarioCode
+      if (!scenario || scenario === 'GAP') {
+        this.$message.warning('请先在左侧选择一个场景，再新增计算对象类型')
+        return
+      }
+      this.objectTypeEditorMode = 'create'
+      this.objectTypeForm = {
+        name: '',
+        objectTypeCode: '',
+        objectCode: 'O-' + String(scenario) + '-' + Date.now().toString().slice(-6),
+        scenario,
+        owner: '碳核算规则组'
+      }
+      this.objectTypeEditorVisible = true
+    },
+    async saveObjectType() {
+      const form = this.objectTypeForm
+      if (!form.name.trim() || !form.objectTypeCode.trim()) {
+        this.$message.warning('对象类型名称和编码为必填')
+        return
+      }
+      if (this.objectTypeEditorMode === 'edit') {
+        const current = this.objectTypes.find(t => t.objectTypeCode === form.objectTypeCode)
+        if (!current) return
+        this.$set(current, 'name', form.name.trim())
+        this.$set(current, 'owner', form.owner || current.owner)
+        if (this.selectedObjectType && this.selectedObjectType.objectTypeCode === current.objectTypeCode) {
+          this.$set(this.selectedObjectType, 'name', current.name)
+          this.$set(this.selectedObjectType, 'owner', current.owner)
+        }
+        try {
+          await updateFormulaObjectType(current.objectTypeCode, { name: current.name, owner: current.owner, status: current.status })
+        } catch (e) {
+          this.$message.error(e.message)
+          return
+        }
+        this.persist()
+        this.objectTypeEditorVisible = false
+        this.$message.success('计算对象类型已更新')
+        return
+      }
+      if (this.objectTypes.some(t => t.objectTypeCode === form.objectTypeCode)) {
+        this.$message.error('计算对象类型编码已存在')
+        return
+      }
+      const item = {
+        objectTypeCode: form.objectTypeCode.trim(),
+        scenario: form.scenario,
+        name: form.name.trim(),
+        objectCode: form.objectCode,
+        status: 'active',
+        owner: form.owner || '碳核算规则组'
+      }
+      try {
+        await createFormulaObjectType(item)
+      } catch (e) {
+        this.$message.error(e.message)
+        return
+      }
+      this.objectTypes.push(item)
+      this.persist()
+      this.objectTypeEditorVisible = false
+      this.$message.success('计算对象类型已新增到当前场景')
+    },
+    openFamilyEditorForObjectType() {
+      if (!this.selectedObjectType) return
+      this.familyEditorMode = false
+      this.familyForm = {
+        familyCode: '',
+        name: '',
+        scenario: this.selectedObjectType.scenario || 'UTIL',
+        object: this.selectedObjectType.objectCode || '',
+        indicator: '',
+        unit: '',
+        meaning: '',
+        owner: this.selectedObjectType.owner || ''
+      }
+      this.familyEditorVisible = true
+    },
+    createFamilyForDemand(demand) {
+      const d = demand || (this.selectedFamily && this.selectedFamily.demand)
+      if (!d) return
+      this.familyEditorMode = false
+      this.familyForm = familySeedFromDemand(d)
+      this.familyEditorVisible = true
+    },
+    openFamilyEditor(family) {
+      if (family) {
+        this.familyEditorMode = true
+        this.familyForm = {
+          familyCode: family.familyCode,
+          name: family.name,
+          scenario: family.scenario,
+          object: family.object,
+          indicator: family.indicator,
+          unit: family.unit,
+          meaning: family.meaning,
+          owner: family.owner
+        }
+      } else {
+        this.familyEditorMode = false
+        this.familyForm = { familyCode: '', name: '', scenario: '', object: '', indicator: '', unit: '', meaning: '', owner: '' }
+      }
+      this.familyEditorVisible = true
+    },
+    saveFamily() {
+      const f = this.familyForm
+      if (!f.familyCode || !f.name || !f.scenario || !f.object || !f.indicator) {
+        this.$message.warning('编码、名称、场景、对象、指标为必填')
+        return
+      }
+      if (this.familyEditorMode) {
+        const idx = this.families.findIndex(x => x.familyCode === f.familyCode)
+        if (idx > -1) {
+          this.$set(this.families, idx, { ...this.families[idx], ...f })
+          this.persist()
+          this.$message.success('公式族已更新（元数据）')
+        }
+      } else {
+        if (this.families.some(x => x.familyCode === f.familyCode)) {
+          this.$message.error('公式族编码已存在')
+          return
+        }
+        this.families.unshift({ ...f, metricType: 'simple', familyStatus: '草稿', versionCodes: [] })
+        this.persist()
+        this.$message.success('公式族已创建（草稿，尚无版本）')
+      }
+      this.familyEditorVisible = false
+    },
+
+    /* ---------------- 公式版本：新建草稿 / 编辑草稿 ---------------- */
+    emptyVerForm() {      const today = new Date().toISOString().slice(0, 10)
+      return {
+        version: 'v1.0.0',
+        expr: '',
+        display: '',
+        unitOut: '',
+        unitIn: {},
+        inputs: [{ symbol: '', name: '', unit: '', source: '', required: true, defaultValue: '' }],
+        metricType: 'simple',
+        execMode: 'expression',
+        engineOp: '',
+        agg: 'sum',
+        grain: '',
+        round: { decimals: 2, mode: '四舍五入', stage: '每次计算' },
+        effectiveFrom: today,
+        standardRefs: [],
+        factors: [],
+        inputMetrics: [],
+        note: '',
+        digest: ''
+      }
+    },
+    /** 对某个公式族新建版本草稿：继承基线版本的全部计算域 */
+    openVersionCreate(family) {
+      const fam = family || this.selectedFamily
+      if (!fam || fam.isPlaceholder) return
+      const draft = draftFromFamily(fam, this.versions)
+      if (!draft) return
+      this.verFamily = fam
+      this.verBaseline = (this.versions.find(v => v.familyCode === fam.familyCode && v.status === 'published')) || null
+      draft.versionCode = ''
+      this.verForm = draft
+      this.verEditorMode = 'create'
+      this.verEditorVisible = true
+    },
+    /** 基于某个已发布版本创建新草稿（改计算域的唯一入口） */
+    openVersionFrom(base) {
+      const draft = nextDraft(this.versions, base.versionCode)
+      if (!draft) return
+      const fam = this.families.find(f => f.familyCode === base.familyCode)
+      this.verFamily = fam || { familyCode: base.familyCode, name: base.familyCode }
+      this.verBaseline = base
+      this.verForm = draft
+      this.verEditorMode = 'from'
+      this.verEditorVisible = true
+    },
+    /** 从公式族清单直接进草稿（空版本，从零写公式） */
+    openVersionCreateEmpty(family) {
+      const fam = family || this.selectedFamily
+      if (!fam || fam.isPlaceholder) return
+      this.verFamily = fam
+      this.verBaseline = null
+      const form = this.emptyVerForm()
+      form.version = 'v1.0.0'
+      form.versionCode = ''
+      form.unitOut = fam.unit || ''
+      this.verForm = form
+      this.verEditorMode = 'create'
+      this.verEditorVisible = true
+    },
+    /** 编辑一份还没发布的草稿 */
+    openVersionEdit(ver) {
+      if (!ver) return
+      if (ver.status !== 'draft') {
+        this.$message.warning('已发布版本不可编辑：计算域的改动请用「基于此版本新建草稿」，描述域的改动用「编辑描述域」')
+        return
+      }
+      const fam = this.families.find(f => f.familyCode === ver.familyCode)
+      this.verFamily = fam || { familyCode: ver.familyCode, name: ver.familyCode }
+      const draft = JSON.parse(JSON.stringify(ver))
+      this.verBaseline = JSON.parse(JSON.stringify(draft))
+      this.verForm = draft
+      this.verEditorMode = 'edit'
+      this.verEditorVisible = true
+    },
+    addInputRow() {
+      this.verForm.inputs.push({ symbol: '', name: '', unit: '', source: '', required: true, defaultValue: '' })
+    },
+    removeInputRow(i) {
+      this.verForm.inputs.splice(i, 1)
+    },
+    /** 按「填入 AR 这样写」快捷添加变量：自动从表达式里识别未声明符号（含中文，与契约校验同一词法） */
+    autoAddSymbols() {
+      const used = (String(this.verForm.expr || '').match(/[A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*/g) || [])
+      const declared = (this.verForm.inputs || []).map(i => i.symbol)
+      const missing = Array.from(new Set(used)).filter(s => declared.indexOf(s) < 0)
+      if (!missing.length) {
+        this.$message.info('表达式里的变量都已在契约中声明')
+        return
+      }
+      missing.forEach(s => {
+        this.verForm.inputs.push({ symbol: s, name: '', unit: '', source: '', required: true, defaultValue: '' })
+      })
+      this.$message.success(`已补入 ${missing.length} 个变量，请补齐单位与来源`)
+    },
+    addStdRef() {
+      this.verForm.standardRefs.push({ code: '', clause: '', formulaCode: '', verified: false })
+    },
+    saveVersion() {
+      const f = tidyVersion(this.verForm)
+      const fam = this.verFamily || {}
+      if (!fam.familyCode) return
+      if (!/^v\d+\.\d+\.\d+$/.test(String(f.version || '').trim())) {
+        this.$message.warning('版本号建议用 v1.0.0 形式，便于比较新旧')
+        return
+      }
+      // 版本号在同一公式族内不得重复（identity 域，任何情况都不能撞）
+      const clash = this.versions.find(v => v.familyCode === fam.familyCode &&
+        v.version === f.version && v.versionCode !== f.versionCode)
+      if (clash) {
+        this.$message.error(`该公式族已有 ${f.version}，请换一个版本号`)
+        return
+      }
+      f.effectiveFrom = f.effectiveFrom || new Date().toISOString().slice(0, 10)
+      f.digest = buildDigest(f)
+      f.unitOut = f.unitOut || fam.unit || ''
+      if (this.verEditorMode === 'edit') {
+        const idx = this.versions.findIndex(v => v.versionCode === f.versionCode)
+        if (idx > -1) {
+          this.$set(this.versions, idx, { ...this.versions[idx], ...f, status: 'draft' })
+          this.afterVerSaved(f, '草稿已保存')
+          return
+        }
+      }
+      const versionCode = `${fam.familyCode}@${f.version}`
+      const ver = {
+        ...this.cloneLike(f),
+        versionCode,
+        familyCode: fam.familyCode,
+        status: 'draft',
+        publishedAt: null,
+        changelog: (f.changelog || []).concat([{
+          version: f.version,
+          date: new Date().toISOString().slice(0, 10),
+          note: this.verBaseline ? `基于 ${this.verBaseline.version} 创建草稿` : '新建草稿'
+        }])
+      }
+      const res = attachVersion(this.families, this.versions, fam.familyCode, ver)
+      if (!res.ok) {
+        this.$message.error(res.reason)
+        return
+      }
+      this.families = res.families
+      this.versions = res.versions
+      this.afterVerSaved(ver, '草稿已创建，校验通过后即可发布')
+    },
+    cloneLike(o) {
+      const out = {}
+      Object.keys(o).forEach(k => {
+        out[k] = (o[k] && typeof o[k] === 'object') ? JSON.parse(JSON.stringify(o[k])) : o[k]
+      })
+      return out
+    },
+    afterVerSaved(ver, msg) {
+      this.persist()
+      this.verEditorVisible = false
+      const fam = this.families.find(f => f.familyCode === ver.familyCode)
+      if (fam) {
+        this.openFamily(fam)
+        this.currentVersion = this.versions.find(v => v.versionCode === ver.versionCode) || this.currentVersion
+      }
+      this.$message.success(msg)
+    },
+
+    openMetaEdit(ver) {
+      this.metaEditTarget = ver
+      this.metaEditForm = {
+        note: ver.note || '',
+        reason: '',
+        standardRefs: clone(ver.standardRefs || [])
+      }
+      this.metaEditVisible = true
+    },
+    saveMetaEdit() {
+      const target = this.metaEditTarget
+      if (!target) return
+      if (!this.metaEditForm.reason.trim()) {
+        this.$message.warning('请填写修改原因，它会写进变更记录')
+        return
+      }
+      const idx = this.versions.findIndex(v => v.versionCode === target.versionCode)
+      if (idx < 0) return
+      const base = this.versions[idx]
+      // 硬约束落在数据层：即便将来有人绕过这个表单，也只会被 planMetadataEdit 挡下来
+      const plan = planMetadataEdit(base, {
+        note: this.metaEditForm.note,
+        standardRefs: this.metaEditForm.standardRefs
+      })
+      if (plan.rejected.length) {
+        this.$message.error(plan.rejected[0].reason)
+        return
+      }
+      if (!plan.changedFields.length) {
+        this.$message.info('没有检测到改动')
+        this.metaEditVisible = false
+        return
+      }
+      const today = new Date().toISOString().slice(0, 10)
+      const labels = plan.changedFields.map(k => FIELD_LABELS[k] || k).join('、')
+      const next = {
+        ...base,
+        ...plan.accepted,
+        changelog: (base.changelog || []).concat([{
+          version: base.version,
+          date: today,
+          note: `原地修改描述域（${labels}）：${this.metaEditForm.reason.trim()}`,
+          metaEdit: true
+        }])
+      }
+      this.$set(this.versions, idx, next)
+      this.currentVersion = next
+      this.persist()
+      this.metaEditVisible = false
+      this.$message.success('已保存，版本号与指纹不变，变更记录已留痕')
+    },
+
+    publishVersion(v) {
+      this.doPublish(v)
+    },
+
+    retireVersion(v) {
+      if (!v) return
+      this.impactTargetCode = v.versionCode
+      this.impactTargetVersion = v.version
+      this.impactDialogVisible = true
+    },
+    confirmRetire() {
+      const code = this.impactTargetCode
+      const idx = this.versions.findIndex(x => x.versionCode === code)
+      if (idx < 0) return
+      const next = { ...this.versions[idx], status: 'retired', retiredAt: new Date().toISOString().slice(0, 10) }
+      this.$set(this.versions, idx, next)
+      this.syncFamilyStatus(next.familyCode)
+      this.persist()
+      if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) this.currentVersion = { ...next }
+      this.impactDialogVisible = false
+      this.$message.success(code + ' 已停用')
+    },
+
+    async restoreVersion(v) {
+      try {
+        await this.$confirm(`恢复后该版本重新参与新任务解析，历史快照不变。确认恢复？`, `恢复发布 · ${v.versionCode}`, { type: 'warning', confirmButtonText: '确认恢复' })
+      } catch (e) { return }
+      const idx = this.versions.findIndex(x => x.versionCode === v.versionCode)
+      if (idx < 0) return
+      const next = { ...this.versions[idx], status: 'published', retiredAt: '', publishedAt: this.versions[idx].publishedAt || new Date().toISOString().slice(0, 10) }
+      this.$set(this.versions, idx, next)
+      this.syncFamilyStatus(next.familyCode)
+      this.persist()
+      if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) this.currentVersion = { ...next }
+      this.$message.success(v.versionCode + ` 已恢复发布`)
+    },
+
+    syncFamilyStatus(familyCode) {
+      const fam = this.families.find(f => f.familyCode === familyCode)
+      if (!fam) return
+      const vs = this.versions.filter(v => v.familyCode === familyCode)
+      fam.familyStatus = vs.some(v => v.status === 'published')
+        ? `已发布`
+        : (vs.some(v => v.status === 'draft') ? `草稿` : `已停用`)
+    },
+
+    /* ---------------- 发布（元维护者直发，无审批流） ---------------- */
+    async doPublish(row) {
+      const gate = runGate(row, this.families, this.versions)
+      if (gate.blockers.length) {
+        this.$message.error('发布被阻断：' + gate.blockers[0])
+        return
+      }
+      // 没有审批人代言，所以提示项必须由发布人当场复述确认
+      const tip = gate.warns.length
+        ? `<div style="line-height:1.9">以下提示项将随发布写入变更记录，确认继续？<ul style="margin:8px 0 0 18px; color:#b88230">${gate.warns.map(w => '<li>' + w + '</li>').join('')}</ul></div>`
+        : '确认发布？发布后版本不可变，要改须新建草稿。'
+      try {
+        await this.$confirm(tip, '发布确认 · ' + row.versionCode, {
+          confirmButtonText: '确认发布',
+          cancelButtonText: '取消',
+          dangerouslyUseHTMLString: true,
+          type: 'warning'
+        })
+      } catch (e) {
+        return
+      }
+      const idx = this.versions.findIndex(v => v.versionCode === row.versionCode)
+      if (idx < 0) return
+      const today = new Date().toISOString().slice(0, 10)
+      const next = {
+        ...this.versions[idx],
+        status: 'published',
+        publishedAt: today,
+        effectiveFrom: today,
+        changelog: (this.versions[idx].changelog || []).concat(gate.warns.length
+          ? [{ version: this.versions[idx].version, date: today, note: '发布时确认提示项：' + gate.warns.join('；') }]
+          : [])
+      }
+      this.$set(this.versions, idx, next)
+      this.syncFamilyStatus(next.familyCode)
+      this.persist()
+      if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) {
+        this.currentVersion = { ...next }
+      }
+      if (this.verFamily && this.verFamily.familyCode === next.familyCode && this.verEditorVisible) {
+        this.verEditorVisible = false
+      }
+      this.$message.success(row.versionCode + ' 已发布（发布后不可编辑）')
+    }
+  }
+}
+</script>
+
+<style scoped>
+.formula-library-v2-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #edf1f7;
+  flex-shrink: 0;
+}
+.page-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.page-title i { color: var(--primary); }
+.page-desc { font-size: 12px; color: var(--text-muted); margin: 6px 0 0; line-height: 1.5; }
+.header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+/* 概览条 */
+.overview-bar {
+  display: flex;
+  width: 100%;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+.overview-items {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 8px;
+  background: #fbfcfe;
+  border: 1px solid #edf1f7;
+  border-radius: 8px;
+}
+.overview-items .ov-item {
+  flex: 1 1 0;
+  min-width: 74px;
+}
+.ov-item {
+  min-width: 74px;
+  padding: 0 10px;
+  text-align: center;
+  border-right: 1px solid #f0f3f8;
+}
+.ov-item.is-clickable { cursor: pointer; border-radius: 6px; transition: background .15s; }
+.ov-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: default;
+}
+.ov-item.is-clickable:hover { background: #f0f7ff; }
+.ov-item.is-clickable.is-active {
+  background: #eaf3ff;
+  box-shadow: inset 0 0 0 1px #bcd8ff;
+}
+.processing-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -2px 0 10px;
+  padding: 8px 12px;
+  border: 1px solid #d8e7ff;
+  border-radius: 7px;
+  background: #f5f9ff;
+  flex-shrink: 0;
+}
+.processing-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #245b9c;
+}
+.processing-title i { margin-right: 4px; }
+.processing-hint { flex: 1; min-width: 0; font-size: 11px; color: #71839a; }
+.tree-status {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 17px;
+  border: 1px solid;
+}
+.tree-status.is-warn { color: #a36a0c; border-color: #f3d7a3; background: #fff8ea; }
+.tree-status.is-danger { color: #c53030; border-color: #f5c4be; background: #fff4f2; }
+.tree-status.is-info { color: #64748b; border-color: #dbe3ed; background: #f8fafc; }
+.ov-divider { width: 1px; height: 22px; background: #e6ebf2; margin: 0 6px; }
+.ov-num { font-size: 18px; font-weight: 700; line-height: 1.2; color: var(--text-primary); }
+.ov-item.is-ok .ov-num { color: #67c23a; }
+.ov-item.is-warn .ov-num { color: #e6a23c; }
+.ov-item.is-danger .ov-num { color: #f56c6c; }
+.ov-item.is-muted .ov-num { color: #909399; }
+.ov-label { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+
+/* 目录树 */
+.view-body.catalog-body {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+.catalog-left {
+  width: 268px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+}
+.pane-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  border-bottom: 1px solid #f0f3f8;
+  flex-shrink: 0;
+}
+.pane-title i { color: var(--primary); }
+.pane-title-sub { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.catalog-add { padding: 0 2px !important; font-size: 12px; }
+.catalog-search { padding: 8px 10px 4px; flex-shrink: 0; }
+.tree-add-object { width: 22px; height: 22px; padding: 0 !important; margin-left: auto; font-size: 12px; line-height: 22px; }
+.tree-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 6px 10px; }
+.tree-node { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0; line-height: 28px; }
+.tree-icon { width: 14px; font-size: 13px; text-align: center; color: #7aa7e8; flex-shrink: 0; }
+.tree-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.tree-label.is-indicator { font-weight: 500; }
+.tree-tag { font-size: 11px; color: #94a3b8; }
+.tree-unit { font-size: 11px; color: #a8b6c9; font-family: 'Exo 2', monospace; }
+
+.catalog-right {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  padding: 0 0 22px;
+}
+
+
+@media (max-width: 900px) {
+  .view-body.catalog-body {
+    flex-direction: column;
+  }
+  .catalog-left {
+    width: 100%;
+    max-height: 40vh;
+  }
+  .catalog-right {
+    flex: none;
+  }
+}/* 空状态 */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-muted);
+}
+.empty-state i { font-size: 42px; color: #c8d3e1; margin-bottom: 10px; }
+.empty-state p { font-size: 14px; margin: 0 0 4px; color: #64748b; }
+.empty-state span { font-size: 12px; }
+
+/* 缺口虚位 */
+.placeholder-panel { padding: 18px 20px; }
+.ph-head { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
+.ph-title { font-size: 16px; font-weight: 600; color: #1e293b; }
+.ph-unit { font-size: 12px; color: #94a3b8; font-family: 'Exo 2', monospace; }
+.ph-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: #edf1f7; border: 1px solid #edf1f7; border-radius: 8px; overflow: hidden; }
+.ph-field { padding: 9px 12px; background: #fff; }
+.ph-field.is-wide { grid-column: 1 / -1; }
+.ph-field label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; }
+.ph-field span { font-size: 13px; color: #334155; }
+.ph-note {
+  display: flex; gap: 7px; align-items: flex-start;
+  margin: 14px 0; padding: 10px 12px;
+  font-size: 12px; line-height: 1.6; color: #b88230;
+  background: #fffaf0; border: 1px solid #f5e2c0; border-radius: 7px;
+}
+.mono { font-family: 'Exo 2', monospace; font-size: 12px; color: #475569; word-break: break-all; }
+
+/* 对象类型总览 */
+.object-type-panel { padding: 16px 18px 0; }
+.obj-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px; border: 1px solid #d9e9ff; border-radius: 10px; background: linear-gradient(135deg, #f0f7ff, #fbfdff); }
+.obj-hero-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.obj-icon { width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 9px; color: #0067FE; background: #fff; box-shadow: 0 2px 6px rgba(0,103,254,.12); }
+.obj-name { font-size: 17px; font-weight: 700; color: #1e293b; }
+.obj-code { margin-top: 4px; font-family: 'Exo 2', monospace; font-size: 12px; color: #7c8ca3; }
+.obj-hero-ops { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.obj-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.obj-stat-grid > div { padding: 10px 12px; border: 1px solid #edf1f7; border-radius: 7px; background: #fbfcfe; }
+.obj-stat-grid b { display: block; font-size: 19px; color: #0067FE; }
+.obj-stat-grid span { font-size: 11px; color: #94a3b8; }
+.obj-table-main { display: block; font-size: 12px; font-weight: 600; color: #334155; }
+.obj-table-code { display: block; margin-top: 2px; font-family: 'Exo 2', monospace; font-size: 11px; color: #7c8ca3; }
+.obj-field-chip { display: inline-block; margin: 2px 5px 2px 0; padding: 1px 6px; border: 1px solid #e2e8f0; border-radius: 4px; font-size: 11px; color: #64748b; background: #fff; }
+.obj-field-chip code { color: #0067FE; }
+.obj-section .panel-section-title .el-button { margin-left: auto; }
+.obj-section-foot { margin-top: 7px; padding: 7px 10px; border-radius: 5px; background: #f8fafc; font-size: 11px; color: #94a3b8; }
+.object-inherit-tip { display: flex; align-items: flex-start; gap: 7px; padding: 10px 12px; border: 1px solid #d9e9ff; border-radius: 7px; background: #f5f9ff; font-size: 12px; line-height: 1.6; color: #52637a; }
+.object-inherit-tip i { color: #0067FE; margin-top: 2px; }
+.object-advanced-toggle { margin: 2px 0 8px; text-align: center; }
+.object-advanced-box { padding: 12px 12px 2px; border: 1px solid #edf1f7; border-radius: 7px; background: #fbfcfe; }
+.obj-node-list { display: flex; flex-direction: column; gap: 6px; }
+.obj-node-item { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid #edf1f7; border-radius: 6px; background: #fbfcfe; font-size: 12px; color: #475569; }
+.obj-node-item > i { color: #7aa7e8; }
+.obj-node-item > span { flex: 1; }
+
+/* 公式族面板 */
+.family-panel { padding: 16px 18px 0; }
+.fam-hero {
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f0f7ff 0%, #f8fbff 62%, #eef6ff 100%);
+  border: 1px solid #d9e9ff;
+}
+.fam-hero-top { display: flex; align-items: flex-start; gap: 11px; }
+.fam-icon {
+  width: 36px; height: 36px; flex: 0 0 36px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 9px; background: #fff; color: #0067FE;
+  box-shadow: 0 2px 6px rgba(0, 103, 254, .12);
+}
+.fam-icon i { font-size: 20px; }
+.fam-heading { flex: 1; min-width: 0; }
+.fam-name { font-size: 16px; font-weight: 600; color: #1e293b; }
+.fam-code { margin-top: 3px; font-family: 'Exo 2', monospace; font-size: 12px; color: #7c8ca3; }
+.fam-hero-tags { display: flex; gap: 6px; flex-shrink: 0; }
+.fam-meaning { margin-top: 12px; font-size: 13px; line-height: 1.7; color: #475569; }
+.fam-meta-row {
+  display: flex; flex-wrap: wrap; gap: 14px;
+  margin-top: 12px; padding-top: 11px;
+  border-top: 1px solid rgba(0, 103, 254, .1);
+  font-size: 12px; color: #52637a;
+}
+.fam-meta-row i { color: #7aa7e8; margin-right: 3px; }
+
+.panel-section { margin-top: 20px; }
+.panel-section-title {
+  display: flex; align-items: center; gap: 7px;
+  margin-bottom: 11px;
+  font-size: 14px; font-weight: 600; color: #334155;
+}
+.panel-section-title i { color: #0067FE; }
+.panel-section-hint { margin-left: auto; font-size: 11px; font-weight: 400; color: #94a3b8; }
+.pv-ver {
+  padding: 0 6px; border-radius: 8px; background: #eef4ff;
+  font-size: 11px; font-weight: 500; color: #0067FE;
+}
+
+/* 版本时间轴 */
+.timeline { display: flex; flex-direction: column; gap: 8px; }
+.tl-item {
+  position: relative;
+  display: flex; gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid #edf1f7; border-radius: 8px;
+  background: #fbfcfe;
+  cursor: pointer;
+  transition: all .15s;
+}
+.tl-item:hover { border-color: #a9d0ff; background: #f7fbff; }
+.tl-item.is-active { border-color: #0067FE; background: #f0f7ff; box-shadow: 0 2px 8px rgba(0, 103, 254, .08); }
+.tl-item.is-retired { opacity: .82; }
+.tl-dot {
+  width: 8px; height: 8px; margin-top: 6px; flex: 0 0 8px;
+  border-radius: 50%; background: #c8d3e1;
+}
+.tl-item.is-published .tl-dot { background: #67c23a; box-shadow: 0 0 0 3px rgba(103, 194, 58, .16); }
+.tl-item.is-reviewing .tl-dot { background: #e6a23c; box-shadow: 0 0 0 3px rgba(230, 162, 60, .16); }
+.tl-item.is-draft .tl-dot { background: #909399; box-shadow: 0 0 0 3px rgba(144, 147, 153, .16); }
+.tl-item.is-retired .tl-dot { background: #c0c4cc; }
+.tl-body { flex: 1; min-width: 0; }
+.tl-head { display: flex; align-items: center; gap: 8px; }
+.tl-ver { font-family: 'Exo 2', monospace; font-size: 13px; font-weight: 700; color: #1e293b; }
+.tl-grain { font-size: 11px; color: #94a3b8; }
+.tl-lock { margin-left: auto; font-size: 11px; color: #94a3b8; }
+.tl-formula {
+  display: inline-block; margin-top: 6px;
+  padding: 2px 8px; border-radius: 4px;
+  background: #fff5e6; border: 1px solid #f8e3c0;
+  font-family: 'Courier New', monospace; font-size: 13px; font-weight: 700; color: #b88230;
+}
+.tl-range { margin-top: 6px; font-size: 11px; color: #94a3b8; }
+.tl-sep { margin: 0 5px; }
+
+/* 版本详情 */
+.pv-formula-box { padding: 12px 14px; background: #f8fafc; border: 1px solid #edf1f7; border-radius: 8px; margin-bottom: 10px; }
+.pv-formula-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.pv-expr { font-family: 'Courier New', monospace; font-size: 16px; font-weight: 700; color: #0f172a; }
+.pv-eq { color: #94a3b8; }
+.pv-out { font-family: 'Exo 2', monospace; font-size: 14px; font-weight: 700; color: #0067FE; }
+.pv-formula-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; }
+.pv-mode { padding: 1px 8px; border: 1px solid; border-radius: 10px; font-size: 11px; }
+.pv-round { font-size: 11px; color: #94a3b8; }
+
+.contract-table { margin-bottom: 4px; }
+.sym { font-family: 'Courier New', monospace; font-size: 13px; font-weight: 700; color: #E6A23C; }
+.unit-text { font-family: 'Exo 2', monospace; font-size: 12px; color: #64748b; }
+.src { font-family: 'Exo 2', monospace; font-size: 12px; color: #475569; }
+.req { font-size: 11px; color: #f56c6c; }
+.opt { font-size: 11px; color: #94a3b8; cursor: help; }
+
+/* 引用块 */
+.ref-block { margin-top: 16px; }
+.ref-block-title { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: #475569; }
+.ref-block-title i { color: #7aa7e8; }
+.ref-item, .factor-item, .std-item, .log-item {
+  display: flex; align-items: center; gap: 9px;
+  padding: 7px 11px; margin-bottom: 6px;
+  border: 1px solid #edf1f7; border-radius: 6px; background: #fbfcfe;
+}
+.ref-item.is-missing { background: #fffaf0; border-color: #f5e2c0; }
+.ref-code { font-family: 'Exo 2', monospace; font-size: 12px; color: #0067FE; }
+.ref-note { flex: 1; min-width: 0; font-size: 12px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-block-note {
+  margin-top: 6px; padding: 8px 11px;
+  font-size: 12px; line-height: 1.6; color: #52637a;
+  background: #f8fafc; border-left: 3px solid #a8c7fa; border-radius: 0 6px 6px 0;
+}
+.std-item.is-unverified { background: #fffaf0; border-color: #f5e2c0; }
+.std-code { font-size: 12px; color: #0067FE; white-space: nowrap; }
+.std-clause { flex: 1; font-size: 12px; color: #64748b; }
+.std-version { padding: 0 5px; border-radius: 3px; background: #eef4ff; font-size: 11px; color: #0067FE; }
+.std-formula-code { font-family: 'Exo 2', monospace; font-size: 12px; color: #475569; }
+
+.check-ok { display: flex; align-items: center; gap: 7px; padding: 9px 11px; font-size: 12px; color: #52a338; background: #f6fdf2; border: 1px solid #d9f0c8; border-radius: 6px; }
+.check-issues { display: flex; flex-direction: column; gap: 6px; }
+.check-issue { display: flex; align-items: flex-start; gap: 7px; padding: 8px 11px; font-size: 12px; line-height: 1.6; border-radius: 6px; }
+.check-issue.is-error { color: #c53030; background: #fff2f0; border: 1px solid #ffd8d2; }
+.check-issue.is-warn { color: #b88230; background: #fffaf0; border: 1px solid #f5e2c0; }
+
+/* 样例试算（设计版校验演示） */
+.trial-grid { display: flex; flex-direction: column; gap: 6px; }
+.trial-row { display: flex; align-items: center; gap: 8px; }
+.trial-symbol { font-family: 'Exo 2', monospace; font-size: 12px; color: #0b4fb3; min-width: 56px; }
+.trial-name { flex: 1 1 40%; min-width: 0; font-size: 12px; color: #52637a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trial-input { width: 140px; }
+.trial-unit { font-size: 12px; color: #94a3b8; min-width: 40px; }
+.trial-empty { font-size: 12px; color: #94a3b8; }
+.trial-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.trial-result { font-size: 12px; }
+.trial-result.is-ok { color: #2e8b57; }
+.trial-result.is-ok strong { font-family: 'Exo 2', monospace; font-size: 14px; }
+.trial-result.is-error { color: #c53030; }
+
+.log-ver { font-family: 'Exo 2', monospace; font-size: 12px; color: #334155; width: 60px; }
+.log-date { font-size: 11px; color: #94a3b8; width: 80px; }
+.log-note { flex: 1; font-size: 12px; color: #52637a; }
+
+.digest-bar {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 18px; padding: 9px 12px;
+  font-size: 11px; color: #94a3b8;
+  background: #f8fafc; border-radius: 6px;
+}
+.digest-label { color: #64748b; }
+.digest-val { font-family: 'Exo 2', monospace; color: #475569; }
+.digest-hint { margin-left: auto; }
+
+/* 表格与弹窗 */
+.table-wrapper {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: #fff; border: 1px solid #e6ebf2; border-radius: 6px;
+}
+.table-title-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+.table-title-text { font-size: 14px; font-weight: 600; color: var(--text-primary, #0f172a); }
+.table-title-count { font-size: 12px; color: var(--text-muted); }
+.table-title-actions { display: flex; align-items: center; margin-left: auto; }
+.table-scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 4px 0; }
+.code-strong { font-family: 'Exo 2', monospace; font-size: 12px; font-weight: 600; color: #0067FE; }
+.code-weak { font-family: 'Exo 2', monospace; font-size: 11px; color: #64748b; }
+.ind-name { font-weight: 600; color: var(--text-primary); }
+.ind-unit { margin-left: 4px; font-size: 12px; color: var(--text-muted); }
+.btn-op { padding: 0 4px; font-size: 12px; }
+.impact-dialog-body { padding: 4px 0; }
+.impact-stat { display: flex; align-items: baseline; gap: 6px; margin: 14px 0 8px; }
+.impact-num { font-size: 22px; font-weight: 700; color: #0067FE; }
+.impact-label { font-size: 12px; color: #64748b; }
+.impact-list { display: flex; flex-direction: column; gap: 6px; }
+.impact-item { padding: 8px 10px; border: 1px solid #edf1f7; border-radius: 6px; background: #fbfcfe; }
+.impact-item-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.impact-item-head code { font-family: 'Exo 2', monospace; font-size: 12px; color: #334155; }
+.impact-item-meta { margin-top: 4px; font-size: 11px; color: #94a3b8; }
+.impact-empty { padding: 16px; text-align: center; font-size: 12px; color: #a8b6c9; }
+
+.ref-block-hint { margin-left: 8px; font-size: 11px; font-weight: 400; color: #94a3b8; }
+.zone-hint { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.zone-hint.is-locked { margin-top: 6px; }
+.zone-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; font-size: 11px; }
+.zone-chip.is-ok { color: #3f8f2b; background: rgba(103, 194, 58, .12); }
+.zone-chip.is-lock { color: #c45656; background: rgba(245, 108, 108, .1); }
+.zone-field { padding: 1px 7px; border: 1px solid #e6ebf2; border-radius: 4px; font-size: 11px; color: #64748b; background: #fff; }
+.zone-hint.is-locked .zone-field { color: #a8b6c9; background: #fafbfd; text-decoration: line-through; }
+.zone-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.zone-tip { font-size: 11px; color: #94a3b8; }
+.meta-edit-head { display: flex; align-items: center; gap: 8px; }
+.meta-ref-list { display: flex; flex-direction: column; gap: 6px; }
+.meta-ref-item { display: flex; align-items: center; flex-wrap: wrap; }
+.meta-edit-lock { margin-top: 4px; padding: 8px 10px; border-radius: 5px; background: #fff8ec; font-size: 11px; line-height: 1.6; color: #b88230; }
+
+/* 公式族头部的操作按钮 */
+.fam-hero-ops { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
+.fam-hero-top { flex-wrap: wrap; }
+.tl-empty { display: flex; align-items: center; gap: 7px; padding: 14px; border: 1px dashed #d9e2ec; border-radius: 6px; font-size: 12px; color: #94a3b8; }
+.tl-ops { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+.tl-op { padding: 0 4px !important; }
+.tl-op.is-primary { color: #52a338; }
+.dd-code { font-family: 'Exo 2', monospace; font-size: 11px; color: #64748b; margin-right: 8px; }
+.dd-name { font-size: 12px; }
+
+/* 版本编辑弹窗 */
+.ve-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid #eef2f7; }
+.ve-head-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ve-fam { font-size: 15px; font-weight: 700; color: #0f172a; }
+.ve-code { font-family: 'Exo 2', monospace; font-size: 11px; color: #64748b; }
+.ve-head-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 11px; }
+.ve-base { color: #409eff; }
+.ve-base.is-fresh { color: #b88230; }
+.ve-status { color: #94a3b8; }
+.ve-grid { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 12px; margin-top: 12px; max-height: 62vh; overflow: auto; padding-right: 4px; }
+.ve-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.ve-side { display: flex; flex-direction: column; gap: 10px; }
+.ve-block { padding: 10px 12px; border: 1px solid #eef2f7; border-radius: 7px; background: #fff; }
+.ve-block-title { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: #475569; }
+.ve-block-title .el-button { margin-left: auto; }
+.ve-hint { font-size: 11px; font-weight: 400; color: #94a3b8; }
+.ve-inline-hint { margin-left: 8px; font-size: 11px; color: #94a3b8; }
+.ve-empty { font-size: 11px; color: #a8b6c9; padding: 4px 0; }
+.ve-ref-row { display: flex; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.ve-expr-input .el-textarea__inner { font-family: 'Exo 2', Consolas, monospace; font-size: 13px; }
+.ve-check .check-ok, .ve-check .check-issues { font-size: 11px; }
+.ve-check .check-issue { padding: 6px 8px; }
+.ci-badge { flex-shrink: 0; padding: 0 4px; border-radius: 3px; font-size: 10px; background: rgba(245, 108, 108, .12); color: #c45656; }
+.check-issue.is-warn .ci-badge { background: rgba(230, 162, 60, .14); color: #b88230; }
+.ve-digest code { display: block; font-family: 'Exo 2', monospace; font-size: 11px; color: #409eff; word-break: break-all; }
+.ve-digest-cmp { display: inline-block; margin-top: 5px; font-size: 11px; }
+.ve-digest-cmp.is-changed { color: #e6a23c; }
+.ve-digest-cmp.is-same { color: #67c23a; }
+.ve-diff { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #eef2f7; }
+.ve-diff-title { font-size: 11px; color: #94a3b8; margin-bottom: 5px; }
+.ve-diff-none { font-size: 11px; color: #67c23a; }
+.ve-diff-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ve-diff-chip { padding: 1px 7px; border-radius: 3px; font-size: 11px; color: #c45656; background: rgba(245, 108, 108, .1); }
+.ve-steps { margin: 0; padding-left: 16px; font-size: 11px; line-height: 1.9; color: #64748b; }
+.ph-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.ph-actions-tip { font-size: 11px; color: #94a3b8; }
+
+/* 页头用法引导 */
+.flow-guide { font-size: 12px; line-height: 1.75; color: #475569; }
+.fg-title { font-weight: 700; font-size: 13px; color: #0f172a; margin-bottom: 8px; }
+.fg-steps { margin: 0; padding-left: 18px; }
+.fg-steps li { margin-bottom: 7px; }
+.fg-chip { display: inline-block; padding: 0 5px; border: 1px solid #d5deea; border-radius: 4px; font-size: 11px; color: #409eff; background: #f4f9ff; white-space: nowrap; }
+.fg-chip.is-gap { color: #f56c6c; border-color: #f6c6c6; background: #fff5f5; }
+.fg-foot { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; font-size: 11px; color: #7c8ba1; }
+
+/* 滚动条 */
+.tree-scroll::-webkit-scrollbar,
+.catalog-right::-webkit-scrollbar,
+.table-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+.tree-scroll::-webkit-scrollbar-track,
+.catalog-right::-webkit-scrollbar-track,
+.table-scroll::-webkit-scrollbar-track { background: #f5f7fa; border-radius: 5px; }
+.tree-scroll::-webkit-scrollbar-thumb,
+.catalog-right::-webkit-scrollbar-thumb,
+.table-scroll::-webkit-scrollbar-thumb { background: #c8d0dc; border-radius: 5px; border: 2px solid #f5f7fa; }
+.tree-scroll::-webkit-scrollbar-thumb:hover,
+.catalog-right::-webkit-scrollbar-thumb:hover,
+.table-scroll::-webkit-scrollbar-thumb:hover { background: #a8b4c4; }
+</style>

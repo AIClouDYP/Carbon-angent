@@ -56,6 +56,8 @@ app.use('/api/accounting', require('./routes/accounting')(db))
 app.use('/api/assets', require('./routes/assets')(db))
 app.use('/api/standards', require('./routes/standards')(db))
 app.use('/api/knowledge', require('./routes/knowledge')(db))
+app.use('/api/factors', require('./routes/factors')(db))
+app.use('/api/formulas', require('./routes/formulas')(db))
 app.use('/api/smart-reports', require('./routes/smartReports')(db))
 app.use('/api/ai', require('./routes/ai')())
 

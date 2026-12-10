@@ -23,8 +23,7 @@
           <span class="table-title-text">因子库列表</span>
           <span class="table-title-count">共 {{ filteredDatabases.length }} 个</span>
           <div class="table-title-actions">
-            <el-button size="small" icon="el-icon-connection" style="margin-left: auto;" @click="openRuleConfig">匹配规则</el-button>
-            <el-button type="primary" size="small" icon="el-icon-plus" style="margin-left: 8px;" @click="openDbAdd">新增因子库</el-button>
+            <el-button type="primary" size="small" icon="el-icon-plus" style="margin-left: auto;" @click="openDbAdd">新增因子库</el-button>
           </div>
         </div>
         <div class="table-scroll">
@@ -41,7 +40,7 @@
           </template>
         </el-table-column>
         <el-table-column label="因子数量" width="90" align="center">
-          <template slot-scope="{ row }">{{ row.isTimeSpace ? (row.records || []).length : row.factors.length }}</template>
+          <template slot-scope="{ row }">{{ row.factorCount || (row.factors || []).length }}</template>
         </el-table-column>
         <el-table-column label="数据来源" prop="publisher" width="160"></el-table-column>
         <el-table-column label="覆盖地区" prop="region" width="120"></el-table-column>
@@ -65,65 +64,6 @@
         </div>
       </div>
 
-    <!-- 因子匹配规则配置对话框（关键词 → 因子映射，保存后即时生效） -->
-    <el-dialog title="因子匹配规则配置" :visible.sync="showRuleDialog" width="1200px" top="5vh" :close-on-click-modal="false" append-to-body>
-      <el-alert type="info" :closable="false" style="margin-bottom:12px;">
-        <template slot="title">
-          <i class="el-icon-info"></i>
-          维护物料匹配规则（关键词 → 因子）。新增物料、调整因子映射均无需改代码，保存后即时生效。
-          优先级越小越先匹配；关键词为正则表达式（如「铝|铸铝」）；电力规则含场景覆盖（地域敏感高级字段由开发管控，不在本界面展示）。
-        </template>
-      </el-alert>
-      <div class="rule-toolbar">
-        <el-button size="mini" type="primary" icon="el-icon-plus" @click="addRule">新增规则</el-button>
-        <el-button size="mini" icon="el-icon-refresh" @click="resetRules">恢复默认</el-button>
-        <span class="rule-tip">规则总数：{{ ruleList.length }} 条</span>
-      </div>
-      <div class="rule-table-scroll">
-        <el-table :data="ruleList" border size="small" style="width:100%;">
-          <el-table-column label="优先级" width="80" align="center">
-            <template slot-scope="{ row }">
-              <el-input-number v-model="row.priority" :min="1" size="mini" controls-position="right" style="width:80px;"></el-input-number>
-            </template>
-          </el-table-column>
-          <el-table-column label="规则名称" width="150">
-            <template slot-scope="{ row }"><el-input v-model="row.name" size="mini" placeholder="如：铝/铸铝"></el-input></template>
-          </el-table-column>
-          <el-table-column label="关键词(正则)" width="130">
-            <template slot-scope="{ row }"><el-input v-model="row.pattern" size="mini" placeholder="如：铝|铸铝"></el-input></template>
-          </el-table-column>
-          <el-table-column label="因子ID" width="130">
-            <template slot-scope="{ row }"><el-input v-model="row.factorId" size="mini" placeholder="如：NGEF-EN-011"></el-input></template>
-          </el-table-column>
-          <el-table-column label="因子名称" width="150">
-            <template slot-scope="{ row }"><el-input v-model="row.factorName" size="mini"></el-input></template>
-          </el-table-column>
-          <el-table-column label="因子值" width="90">
-            <template slot-scope="{ row }"><el-input v-model="row.factorValue" size="mini"></el-input></template>
-          </el-table-column>
-          <el-table-column label="单位" width="110">
-            <template slot-scope="{ row }"><el-input v-model="row.factorUnit" size="mini" placeholder="kgCO₂e/kg"></el-input></template>
-          </el-table-column>
-          <el-table-column label="来源库" width="130">
-            <template slot-scope="{ row }"><el-input v-model="row.dbName" size="mini"></el-input></template>
-          </el-table-column>
-          <el-table-column label="置信度" width="90" align="center">
-            <template slot-scope="{ row }">
-              <el-input-number v-model="row.confidence" :min="0" :max="1" :step="0.01" :precision="2" size="mini" controls-position="right" style="width:90px;"></el-input-number>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="60" align="center" fixed="right">
-            <template slot-scope="{ row }">
-              <el-button type="text" size="mini" style="color:#f56c6c;" @click="removeRule(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </div>
-      <span slot="footer">
-        <el-button @click="showRuleDialog = false">取消</el-button>
-        <el-button type="primary" @click="saveRules">保存规则</el-button>
-      </span>
-    </el-dialog>
     </template>
 
     <!-- ============ 第二层：分时分区电碳因子库（专用视图） ============ -->
@@ -138,12 +78,8 @@
             <div class="db-meta">
               <el-tag size="mini" :type="typeTagType(currentDb.type)">{{ currentDb.type }}</el-tag>
               <el-tag size="mini" type="warning" effect="plain" style="margin-left: 8px;">来源优先级 P{{ currentDb.sourceTier || 4 }}</el-tag>
-              <el-tag size="mini" type="success" effect="plain" style="margin-left: 8px;">小时级 × 省市级</el-tag>
-              <span style="margin-left: 8px; color: #909399; font-size: 13px;">
-                {{ currentDb.publisher }} | {{ currentDb.regionCount || 0 }} 个区域 | {{ currentDb.dayCount || 0 }} 天 | {{ (currentDb.records || []).length }} 条记录
-              </span>
+              <el-tag size="mini" type="success" effect="plain" style="margin-left: 8px;">月 / 日 / 小时</el-tag>
             </div>
-            <div class="db-format-desc"><i class="el-icon-info"></i> {{ currentDb.formatDesc }}</div>
           </div>
         </div>
       </div>
@@ -152,38 +88,41 @@
       <div class="ts-overview">
         <div class="ts-ov-item">
           <div class="ts-ov-label">覆盖期间</div>
-          <div class="ts-ov-value ts-ov-sm">{{ currentDb.coveragePeriod || '—' }}</div>
+          <div class="ts-ov-value ts-ov-sm">{{ tsCoverageReport.coveragePeriod || '—' }}</div>
         </div>
         <div class="ts-ov-item">
           <div class="ts-ov-label">区域数</div>
-          <div class="ts-ov-value">{{ tsCoverageReport.provinceCount }}<span class="ts-ov-unit">省</span> / {{ tsCoverageReport.cityCount }}<span class="ts-ov-unit">市</span></div>
+          <div class="ts-ov-value">{{ tsCoverageReport.regionCount || 0 }}<span class="ts-ov-unit">个</span></div>
         </div>
         <div class="ts-ov-item">
-          <div class="ts-ov-label">记录总数</div>
-          <div class="ts-ov-value">{{ tsCoverageReport.actualHours.toLocaleString() }}<span class="ts-ov-unit">条</span></div>
+          <div class="ts-ov-label">月 / 日 / 小时</div>
+          <div class="ts-ov-value ts-ov-sm">{{ tsCoverageReport.monthCount || 0 }} / {{ tsCoverageReport.dayCount || 0 }} / {{ tsCoverageReport.hourCount || 0 }}</div>
         </div>
         <div class="ts-ov-item">
           <div class="ts-ov-label">因子范围</div>
-          <div class="ts-ov-value ts-ov-sm">{{ tsCoverageReport.min }} ~ {{ tsCoverageReport.max }}</div>
+          <div class="ts-ov-value ts-ov-sm">{{ tsCoverageReport.min == null ? '—' : tsCoverageReport.min }} ~ {{ tsCoverageReport.max == null ? '—' : tsCoverageReport.max }}</div>
         </div>
         <div class="ts-ov-item">
-          <div class="ts-ov-label">均值 / 标准差</div>
-          <div class="ts-ov-value ts-ov-sm">{{ tsCoverageReport.mean }} / {{ tsCoverageReport.std }}</div>
+          <div class="ts-ov-label">记录总数</div>
+          <div class="ts-ov-value">{{ (tsCoverageReport.total || 0).toLocaleString() }}<span class="ts-ov-unit">条</span></div>
         </div>
         <div class="ts-ov-item">
-          <div class="ts-ov-label">数据完整度</div>
-          <div class="ts-ov-value">
-            {{ tsCoverageReport.expectedHours ? Math.round(tsCoverageReport.actualHours / tsCoverageReport.expectedHours * 100) : 100 }}<span class="ts-ov-unit">%</span>
-          </div>
+          <div class="ts-ov-label">小时完整度</div>
+          <div class="ts-ov-value">{{ tsCoverageReport.expectedHours ? Math.round(tsCoverageReport.actualHours / tsCoverageReport.expectedHours * 100) : 0 }}<span class="ts-ov-unit">%</span></div>
         </div>
       </div>
 
       <!-- 操作栏 -->
       <div class="toolbar">
-        <el-select v-model="tsFilterLevel" placeholder="层级" size="small" clearable style="width: 120px;">
+        <el-select v-model="tsFilterGranularity" placeholder="粒度" size="small" clearable style="width: 110px;" @change="reloadTsRecords">
+          <el-option label="月度" value="month"></el-option>
+          <el-option label="日度" value="day"></el-option>
+          <el-option label="小时" value="hour"></el-option>
+        </el-select>
+        <el-select v-model="tsFilterLevel" placeholder="层级" size="small" clearable style="width: 120px; margin-left: 8px;" @change="reloadTsRecords">
           <el-option v-for="lv in tsLevelOptions" :key="lv" :label="levelLabel(lv)" :value="lv"></el-option>
         </el-select>
-        <el-select v-model="tsFilterRegion" placeholder="区域" size="small" clearable filterable style="width: 160px; margin-left: 8px;">
+        <el-select v-model="tsFilterRegion" placeholder="区域" size="small" clearable filterable style="width: 160px; margin-left: 8px;" @change="reloadTsRecords">
           <el-option v-for="r in tsRegionOptions" :key="r.code" :label="r.name" :value="r.code">
             <span>{{ r.name }}</span>
             <span style="float: right; color: #8492a6; font-size: 13px;">{{ levelLabel(r.level) }}</span>
@@ -197,38 +136,38 @@
           range-separator="至"
           start-placeholder="开始日期"
           end-placeholder="结束日期"
-          style="width: 240px; margin-left: 8px;">
+          style="width: 240px; margin-left: 8px;"
+          @change="reloadTsRecords">
         </el-date-picker>
         <el-button size="small" icon="el-icon-refresh-left" style="margin-left: 8px;" @click="resetTsFilter">重置</el-button>
-        <el-button type="primary" size="small" icon="el-icon-upload2" style="margin-left: auto;" @click="openTsImport">导入时空数据</el-button>
-        <el-dropdown trigger="click" style="margin-left: 8px;" @command="downloadTsTemplate">
-          <el-button size="small" icon="el-icon-download">下载模板<i class="el-icon-arrow-down el-icon--right"></i></el-button>
-          <el-dropdown-menu slot="dropdown">
-            <el-dropdown-item :command="false">基础模板（4 列）</el-dropdown-item>
-            <el-dropdown-item :command="true">扩展模板（含发电结构）</el-dropdown-item>
-          </el-dropdown-menu>
-        </el-dropdown>
+        <el-button type="primary" size="small" icon="el-icon-upload2" style="margin-left: auto;" @click="openTsImport">导入电碳因子</el-button>
+        <el-button size="small" icon="el-icon-download" style="margin-left: 8px;" @click="downloadTsTemplate">下载模板</el-button>
       </div>
 
       <!-- 数据明细表 -->
       <div class="table-wrapper">
         <div class="table-title-bar">
-          <span class="table-title-text">时空因子明细</span>
-          <span class="table-title-sub">共 {{ tsFilteredRecords.length }} 条</span>
+          <span class="table-title-text">电碳因子明细</span>
+          <span class="table-title-sub">共 {{ tsTotal }} 条</span>
         </div>
         <div class="table-scroll">
           <el-table :data="tsPagedRecords" border stripe size="small" style="width: 100%;" :header-cell-style="headerCellStyle">
-            <el-table-column label="区域" min-width="120">
+            <el-table-column label="粒度" width="80" align="center">
+              <template slot-scope="{ row }">
+                <el-tag size="mini" :type="granularityTagType(row.granularity)" effect="plain">{{ granularityLabel(row.granularity) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="地区" min-width="120">
               <template slot-scope="{ row }">
                 <el-tag size="mini" :type="levelTagType(row.regionLevel)" effect="plain" style="margin-right: 4px;">{{ levelLabel(row.regionLevel) }}</el-tag>
                 <span>{{ row.regionName }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="日期" prop="date" width="110" align="center"></el-table-column>
-            <el-table-column label="时段" width="120" align="center">
-              <template slot-scope="{ row }">{{ hourText(row.hour) }}</template>
+            <el-table-column label="期间" prop="period" width="120" align="center"></el-table-column>
+            <el-table-column label="小时" width="130" align="center">
+              <template slot-scope="{ row }">{{ row.hour == null ? '—' : hourText(row.hour) }}</template>
             </el-table-column>
-            <el-table-column label="碳排放因子" width="160" align="right">
+            <el-table-column label="碳排因子" width="190" align="right">
               <template slot-scope="{ row }">
                 <span :style="{ color: intensityColor(row.value), fontWeight: 600 }">{{ row.value }}</span>
                 <span class="code-font" style="font-size: 13px; color: #909399; margin-left: 2px;">kgCO₂e/kWh</span>
@@ -241,7 +180,7 @@
           <el-pagination
             background
             layout="total, sizes, prev, pager, next, jumper"
-            :total="tsFilteredRecords.length"
+            :total="tsTotal"
             :page-sizes="[20, 50, 100]"
             :page-size="tsPageSize"
             :current-page="tsCurrentPage"
@@ -250,17 +189,14 @@
           </el-pagination>
         </div>
       </div>
-
-      <!-- 时空数据导入对话框 -->
-      <el-dialog title="导入分时分区电碳因子" :visible.sync="showTsImportDialog" width="760px" :close-on-click-modal="false">
+      <el-dialog title="导入电碳因子" :visible.sync="showTsImportDialog" width="760px" :close-on-click-modal="false">
         <div v-if="tsImportStep === 1" class="import-zone">
           <div class="import-tip">
             <i class="el-icon-info"></i>
             <div>
-              支持 CSV（UTF-8，Excel 可另存为 CSV）。必需列：<b>区域 / 日期 / 小时 / 碳排放因子</b>；
-              可选列：煤电占比、气电占比、水电占比、数据来源、数据质量。<br>
-              区域支持省级（北京、江苏省）、市级（南京市）、区域电网（华东）与全国，多种写法自动归一。
-              日期支持 <code>YYYYMMDD</code> 或 <code>YYYY-MM-DD</code>；小时支持 1~24 或 0~23。
+              支持 Excel（.xlsx / .xls）与 CSV。列名：<b>日期 / 单位 / 小时 / 碳排因子</b>；单位表示地区。<br>
+              日期：月度填 <code>YYYYMM</code>，日/小时填 <code>YYYYMMDD</code>；小时填“月”“日”或 1~24。
+              月、日、小时记录独立保存，互不覆盖。
             </div>
           </div>
           <div class="ts-import-opts">
@@ -280,10 +216,10 @@
             </div>
           </div>
           <div class="import-drop" style="margin-top: 12px;" @click="$refs.tsImportFileInput.click()">
-            <input type="file" ref="tsImportFileInput" accept=".csv" style="display: none;" @change="handleTsImportFile" />
+            <input type="file" ref="tsImportFileInput" accept=".xlsx,.xls,.csv" style="display: none;" @change="handleTsImportFile" />
             <i class="el-icon-upload"></i>
-            <div class="import-drop-text">点击选择 CSV 文件</div>
-            <div class="import-drop-hint">全国推广建议按省份分批导入，单省一年约 8,760 条</div>
+            <div class="import-drop-text">点击选择 Excel 或 CSV 文件</div>
+            <div class="import-drop-hint">支持截图中的原表格式，无需先改列名</div>
           </div>
         </div>
 
@@ -291,55 +227,47 @@
           <div class="ts-import-summary">
             <div class="ts-is-item ts-is-ok">
               <div class="ts-is-num">{{ tsImportReport.success }}</div>
-              <div class="ts-is-label">成功解析</div>
+              <div class="ts-is-label">有效记录</div>
             </div>
             <div class="ts-is-item ts-is-err">
               <div class="ts-is-num">{{ tsImportReport.failed }}</div>
               <div class="ts-is-label">失败</div>
             </div>
             <div class="ts-is-item">
-              <div class="ts-is-num">{{ tsImportReport.provinceCount }}</div>
-              <div class="ts-is-label">省级</div>
-            </div>
-            <div class="ts-is-item">
-              <div class="ts-is-num">{{ tsImportReport.cityCount }}</div>
-              <div class="ts-is-label">市级</div>
+              <div class="ts-is-num">{{ tsImportReport.monthCount }}</div>
+              <div class="ts-is-label">月度</div>
             </div>
             <div class="ts-is-item">
               <div class="ts-is-num">{{ tsImportReport.dayCount }}</div>
-              <div class="ts-is-label">天数</div>
+              <div class="ts-is-label">日度</div>
             </div>
             <div class="ts-is-item">
-              <div class="ts-is-num ts-is-sm">{{ tsImportReport.dateStart }}<br>~ {{ tsImportReport.dateEnd }}</div>
-              <div class="ts-is-label">期间</div>
+              <div class="ts-is-num">{{ tsImportReport.hourCount }}</div>
+              <div class="ts-is-label">小时</div>
+            </div>
+            <div class="ts-is-item">
+              <div class="ts-is-num">{{ tsImportReport.regionCount }}</div>
+              <div class="ts-is-label">地区</div>
             </div>
           </div>
 
           <div class="ts-import-detail">
             <div class="ts-det-row">
+              <span class="ts-det-label">覆盖期间</span>
+              <span>{{ tsImportReport.coveragePeriod || '—' }}</span>
+            </div>
+            <div class="ts-det-row">
               <span class="ts-det-label">因子范围</span>
-              <span>{{ tsImportReport.min }} ~ {{ tsImportReport.max }} kgCO₂e/kWh（均值 {{ tsImportReport.mean }}，标准差 {{ tsImportReport.std }}）</span>
+              <span>{{ tsImportReport.min }} ~ {{ tsImportReport.max }} kgCO₂e/kWh</span>
             </div>
             <div class="ts-det-row">
-              <span class="ts-det-label">覆盖区域</span>
+              <span class="ts-det-label">覆盖地区</span>
               <span>{{ tsImportReport.regionList.map(r => r.name).join('、') || '—' }}</span>
-            </div>
-            <div class="ts-det-row">
-              <span class="ts-det-label">时间段完整度</span>
-              <span v-if="tsImportReport.expectedHours">
-                {{ tsImportReport.actualHours }} / {{ tsImportReport.expectedHours }}（{{ Math.round(tsImportReport.actualHours / tsImportReport.expectedHours * 100) }}%）
-                <span v-if="tsImportReport.missingHours > 0" style="color: #E6A23C; margin-left: 8px;">
-                  缺失 {{ tsImportReport.missingHours }} 个时刻
-                </span>
-              </span>
-              <span v-else>—</span>
             </div>
           </div>
 
           <div v-if="tsImportErrors.length" class="ts-import-errors">
-            <div class="ts-err-header">
-              <i class="el-icon-warning-outline"></i> 失败明细（前 20 条）
-            </div>
+            <div class="ts-err-header"><i class="el-icon-warning-outline"></i> 失败明细（前 20 条）</div>
             <div class="ts-err-list">
               <div v-for="(e, i) in tsImportErrors.slice(0, 20)" :key="i" class="ts-err-item">
                 第 {{ e.row }} 行：{{ e.message }}
@@ -353,18 +281,17 @@
           <div class="ts-import-preview" v-if="tsImportRecords.length">
             <div class="ts-prev-header">数据预览（前 8 条）</div>
             <el-table :data="tsImportRecords.slice(0, 8)" border size="mini" style="width: 100%;">
-              <el-table-column label="区域" width="110">
-                <template slot-scope="{ row }">
-                  <el-tag size="mini" :type="levelTagType(row.regionLevel)" effect="plain">{{ levelLabel(row.regionLevel) }}</el-tag>
-                  {{ row.regionName }}
-                </template>
+              <el-table-column label="粒度" width="70">
+                <template slot-scope="{ row }">{{ granularityLabel(row.granularity) }}</template>
               </el-table-column>
-              <el-table-column label="日期" prop="date" width="110" align="center"></el-table-column>
-              <el-table-column label="时段" width="120" align="center">
-                <template slot-scope="{ row }">{{ hourText(row.hour) }}</template>
+              <el-table-column label="地区" width="100">
+                <template slot-scope="{ row }">{{ row.regionName }}</template>
               </el-table-column>
-              <el-table-column label="因子值" prop="value" width="100" align="right"></el-table-column>
-              <el-table-column label="来源" prop="source" min-width="140" show-overflow-tooltip></el-table-column>
+              <el-table-column label="期间" prop="period" width="110" align="center"></el-table-column>
+              <el-table-column label="小时" width="120" align="center">
+                <template slot-scope="{ row }">{{ row.hour == null ? '—' : hourText(row.hour) }}</template>
+              </el-table-column>
+              <el-table-column label="因子值" prop="value" width="110" align="right"></el-table-column>
             </el-table>
           </div>
         </div>
@@ -381,38 +308,55 @@
 
     <!-- ============ 第二层：因子库内部因子列表 ============ -->
     <template v-else>
-      <!-- 返回按钮 + 因子库信息 -->
-      <div class="db-detail-header">
-        <el-button size="mini" icon="el-icon-back" @click="backToList">返回因子库列表</el-button>
-        <div class="db-info">
-          <i :class="currentDb.icon" :style="{ color: currentDb.color }" style="font-size: 20px;"></i>
-          <div>
-            <div class="db-name">{{ currentDb.name }}</div>
-            <div class="db-meta">
-              <el-tag size="mini" :type="typeTagType(currentDb.type)">{{ currentDb.type }}</el-tag>
-              <el-tag size="mini" type="warning" effect="plain" style="margin-left: 8px;">来源优先级 P{{ currentDb.sourceTier || 4 }}</el-tag>
-              <span style="margin-left: 8px; color: #909399; font-size: 13px;">
-                {{ currentDb.publisher }} | 覆盖地区：{{ currentDb.region }} | 版本：{{ currentDb.version }} | {{ currentDb.factors.length }}条因子
-              </span>
-            </div>
-            <div class="db-format-desc"><i class="el-icon-info"></i> {{ currentDb.formatDesc }}</div>
+      <!-- 返回按钮 + 因子库信息（与列表页同一套视觉：白卡片 + 表格标题栏） -->
+      <div class="toolbar">
+        <el-button size="small" icon="el-icon-back" @click="backToList">返回因子库列表</el-button>
+        <span class="inline-tip">
+          <i :class="currentDb.icon" :style="{ color: currentDb.color }"></i>
+          {{ currentDb.name }} · {{ currentDb.publisher }} · {{ currentDb.region }} · {{ currentDb.version }}
+        </span>
+      </div>
+
+      <div class="table-wrapper">
+        <div class="table-title-bar">
+          <span class="table-title-text">因子明细</span>
+          <span class="table-title-count">
+            共 {{ factorTotal }} 条
+            <template v-if="factorTotal > factorPageSize">，本页 {{ pagedFactors.length }} 条</template>
+          </span>
+          <div class="table-title-actions">
+            <el-tag size="mini" :type="typeTagType(currentDb.type)">{{ currentDb.type }}</el-tag>
+            <el-tag size="mini" type="warning" effect="plain">来源优先级 P{{ currentDb.sourceTier || 4 }}</el-tag>
+            <el-button type="primary" size="small" icon="el-icon-plus" @click="openFactorAdd">新增因子</el-button>
+            <el-button size="small" icon="el-icon-upload2" @click="showImportDialog = true">批量导入</el-button>
           </div>
         </div>
-      </div>
 
-      <!-- 因子搜索栏 -->
-      <div class="toolbar">
-        <el-input placeholder="搜索因子名称、匹配关键词..." prefix-icon="el-icon-search" size="small" v-model="factorSearchText" clearable style="width: 240px;"></el-input>
-        <el-select v-model="filterCategory" placeholder="因子类别" size="small" clearable style="width: 120px; margin-left: 8px;">
-          <el-option v-for="cat in currentDbCategories" :key="cat" :label="cat" :value="cat"></el-option>
-        </el-select>
-        <el-button type="primary" size="small" icon="el-icon-plus" style="margin-left: auto;" @click="openFactorAdd">新增因子</el-button>
-        <el-button size="small" icon="el-icon-upload2" style="margin-left: 8px;" @click="showImportDialog = true">批量导入</el-button>
-      </div>
+        <!-- 搜索栏：与列表页同一套 toolbar 行 -->
+        <div class="toolbar detail-toolbar">
+          <el-input placeholder="搜索因子名称、匹配关键词..." prefix-icon="el-icon-search" size="small" v-model="factorSearchText" clearable style="width: 240px;" @input="factorPage = 1"></el-input>
+          <el-select v-model="filterFactorKind" placeholder="因子种类" size="small" clearable style="width: 140px;" @change="factorPage = 1">
+            <el-option v-for="k in factorKindOptions" :key="k.value" :label="k.label" :value="k.value"></el-option>
+          </el-select>
+          <el-select v-model="filterCategory" placeholder="活动类别" size="small" clearable style="width: 140px; margin-left: 8px;" @change="factorPage = 1">
+            <el-option v-for="cat in currentDbCategories" :key="cat" :label="cat" :value="cat"></el-option>
+          </el-select>
+        </div>
 
-      <!-- 因子表格：固定列 + 库特有动态列 + 行展开匹配档案 -->
-      <div class="detail-table-scroll">
-      <el-table :data="filteredFactors" border stripe size="small">
+        <div class="format-desc-bar">
+          <i class="el-icon-info"></i> {{ currentDb.formatDesc }}
+        </div>
+
+        <!-- 因子表格：固定列 + 库特有动态列 + 行展开匹配档案
+             纵向滚动交给 el-table 自身（表头固定、底部横向滚动条常驻），
+             max-height 用 JS 量出来的像素值，避免百分比在 flex 链里解析不出导致不滚动 -->
+        <div class="table-scroll" ref="factorTableBox">
+          <el-table
+            ref="factorTable"
+            :data="pagedFactors"
+            border stripe size="small"
+            :max-height="factorTableHeight"
+            class="factor-detail-table">
         <!-- 行展开：匹配档案 -->
         <el-table-column type="expand">
           <template slot-scope="{ row }">
@@ -442,12 +386,12 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="因子编码" prop="factorId" width="100" align="center">
+        <el-table-column label="因子编码" prop="factorId" width="90" align="center" fixed="left">
           <template slot-scope="{ row }">
             <span class="code-font">{{ row.factorId }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="因子名称" prop="name" min-width="180"></el-table-column>
+        <el-table-column label="因子名称" prop="name" min-width="200"></el-table-column>
         <!-- 库特有动态列 -->
         <el-table-column
           v-for="col in currentDb.extraColumns"
@@ -462,7 +406,12 @@
             <span v-else :class="{ 'fp-en': col.key === 'nameEn', 'fp-unc': col.key === 'uncertainty' }">{{ row[col.key] || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="类别" prop="category" width="90">
+        <el-table-column label="因子种类" width="120">
+          <template slot-scope="{ row }">
+            <el-tag size="mini" :type="factorKindTagType(row.factorKind)">{{ factorKindLabelOf(row.factorKind) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="活动类别" prop="category" width="90">
           <template slot-scope="{ row }">
             <el-tag size="mini" :type="categoryTagType(row.category)">{{ row.category }}</el-tag>
           </template>
@@ -493,6 +442,27 @@
           </template>
         </el-table-column>
       </el-table>
+        </div>
+
+        <!-- 因子明细分页：与列表页同样的底部分页条 -->
+        <div class="pagination-bar">
+          <span class="pg-hint">
+          共 <b>{{ factorTotal }}</b> 条因子
+          <template v-if="factorTotal > factorPageSize">
+            ，当前第 {{ (factorPage - 1) * factorPageSize + 1 }}–{{ Math.min(factorPage * factorPageSize, factorTotal) }} 条
+          </template>
+        </span>
+        <el-pagination
+          background
+          layout="total, sizes, prev, pager, next, jumper"
+          :total="factorTotal"
+          :page-sizes="[20, 50, 100]"
+          :page-size="factorPageSize"
+          :current-page="factorPage"
+          @size-change="handleFactorSizeChange"
+          @current-change="handleFactorPageChange">
+        </el-pagination>
+        </div>
       </div>
     </template>
 
@@ -527,189 +497,181 @@
     </el-dialog>
 
     <!-- 新增/编辑因子对话框 -->
-    <el-dialog :title="factorEditMode ? '编辑因子 — ' + (currentDb ? currentDb.name : '') : '新增因子 — ' + (currentDb ? currentDb.name : '')" :visible.sync="showFactorDialog" width="660px" append-to-body :close-on-click-modal="false">
-      <div class="prefill-bar">
-        <i class="el-icon-magic-stick"></i>
-        <span>事实字段（因子值/单位/年份/地区/出处）请按源数据填写；未填的推断字段可由智能体预填，请核对</span>
-        <el-button type="primary" size="mini" icon="el-icon-magic-stick" @click="autoFillFactorForm">智能体预填</el-button>
-      </div>
-      <el-form :model="factorForm" label-width="100px" size="small">
-        <!-- 行1 身份 -->
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="因子名称" required>
-              <el-input v-model="factorForm.name" placeholder="如：华东电网平均排放因子"></el-input>
+    <el-dialog :title="factorEditMode ? '编辑因子 — ' + (currentDb ? currentDb.name : '') : '新增因子 — ' + (currentDb ? currentDb.name : '')" :visible.sync="showFactorDialog" width="660px" append-to-body :close-on-click-modal="false" custom-class="factor-edit-dialog">
+      <el-tabs v-model="factorTab" class="factor-tabs">
+        <!-- 页签1：基础信息（用户填写） -->
+        <el-tab-pane label="基础信息" name="basic">
+          <el-form :model="factorForm" label-width="100px" size="small">
+            <!-- 行1 身份 -->
+            <el-row :gutter="16">
+              <el-col :span="12">
+                <el-form-item label="因子名称" required>
+                  <el-input v-model="factorForm.name" placeholder="如：华东电网平均排放因子" @input="scheduleAgentPreFill"></el-input>
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="英文原名">
+                  <el-input v-model="factorForm.nameEn" placeholder="可选，国际因子建议填写"></el-input>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <!-- 行2 因子种类 + 气体类型 -->
+            <el-row :gutter="16">
+              <el-col :span="12">
+                <el-form-item label="因子种类" required>
+                  <el-select v-model="factorForm.factorKind" style="width: 100%;" @change="onFactorKindChange">
+                    <el-option v-for="k in factorKindOptions" :key="k.value" :label="k.label" :value="k.value"></el-option>
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="气体类型">
+                  <el-select v-model="factorForm.gasType" style="width: 100%;" clearable filterable allow-create default-first-option placeholder="非气体参数可留空" :disabled="!isEmissionKind">
+                    <el-option v-for="g in gasTypeOptions" :key="g" :label="g" :value="g"></el-option>
+                  </el-select>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <!-- 行3 活动类别 + 年份 -->
+            <el-row :gutter="16">
+              <el-col :span="12">
+                <el-form-item label="活动类别" required>
+                  <el-select v-model="factorForm.category" style="width: 100%;">
+                    <el-option v-for="c in categoryOptions" :key="c" :label="c" :value="c"></el-option>
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="年份">
+                  <el-input v-model="factorForm.year" placeholder="如 2024"></el-input>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <!-- 行4 计量核心 -->
+            <el-row :gutter="16">
+              <el-col :span="12">
+                <el-form-item label="因子值" required>
+                  <el-input v-model="factorForm.value" placeholder="如 0.581"></el-input>
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="因子单位" required>
+                  <el-input v-model="factorForm.factorUnit" placeholder="如 kgCO₂e/kWh" @change="syncGasTypeFromUnit"></el-input>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <!-- 行5 适用地区 + 出处引用 -->
+            <el-row :gutter="16">
+              <el-col :span="12">
+                <el-form-item label="适用地区" required>
+                  <el-select v-model="factorForm.region" filterable allow-create default-first-option style="width: 100%;" placeholder="选择或输入地区">
+                    <el-option-group label="通用">
+                      <el-option label="全球" value="全球"></el-option>
+                      <el-option label="全国" value="全国"></el-option>
+                    </el-option-group>
+                    <el-option-group label="区域电网">
+                      <el-option v-for="g in gridRegions" :key="g" :label="g" :value="g"></el-option>
+                    </el-option-group>
+                    <el-option-group label="省级">
+                      <el-option v-for="p in provinceNames" :key="p" :label="p" :value="p"></el-option>
+                    </el-option-group>
+                    <el-option-group label="国际">
+                      <el-option label="欧盟" value="欧盟"></el-option>
+                      <el-option label="英国" value="英国"></el-option>
+                      <el-option label="美国" value="美国"></el-option>
+                    </el-option-group>
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="出处引用">
+                  <el-input v-model="factorForm.citation" placeholder="可选，缺省用库级出处"></el-input>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <!-- 行6 技术条件 -->
+            <el-form-item label="技术条件">
+              <el-input type="textarea" :rows="2" v-model="factorForm.techInfo" placeholder="技术适用条件说明（可选）"></el-input>
             </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="英文原名">
-              <el-input v-model="factorForm.nameEn" placeholder="可选，国际因子建议填写"></el-input>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <!-- 行2 分类 -->
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="活动标识">
-              <div style="display: flex; gap: 4px;">
-                <el-input v-model="factorForm.activityId" placeholder="如 electricity_grid-average_east-china，供智能体精确匹配" style="flex: 1;"></el-input>
-                <el-popover placement="bottom" width="380" trigger="click" v-model="showAidPop">
-                  <div class="aid-pop">
-                    <div class="aid-pop-title"><i class="el-icon-magic-stick"></i> 智能体建议（点击选用）</div>
-                    <div v-for="c in aidCandidates" :key="c.id" class="aid-cand" @click="applyAid(c.id)">
-                      <span class="code-font">{{ c.id }}</span>
-                      <el-tag size="mini" :type="c.source === '复用' ? 'success' : 'warning'">{{ c.source }}</el-tag>
-                    </div>
-                    <div v-if="!aidCandidates.length" class="aid-empty">请先填写因子名称，暂无建议</div>
-                  </div>
-                  <el-button slot="reference" size="small" icon="el-icon-magic-stick" @click="genAidCandidates">建议</el-button>
-                </el-popover>
-              </div>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="类别" required>
-              <el-select v-model="factorForm.category" style="width: 100%;">
-                <el-option v-for="c in categoryOptions" :key="c" :label="c" :value="c"></el-option>
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <!-- 行3 计量核心 -->
-        <el-row :gutter="16">
-          <el-col :span="8">
-            <el-form-item label="因子值" required>
-              <el-input v-model="factorForm.value" placeholder="如 0.581"></el-input>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="因子单位" required>
-              <el-input v-model="factorForm.factorUnit" placeholder="如 kgCO₂e/kWh" @change="syncGasTypeFromUnit"></el-input>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="活动单位" required>
-              <el-input v-model="factorForm.activityUnit" placeholder="如 kWh"></el-input>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <!-- 行4 计量口径与适用范围 -->
-        <el-row :gutter="16">
-          <el-col :span="8">
-            <el-form-item label="气体口径" required>
-              <el-select v-model="factorForm.gasType" style="width: 100%;">
-                <el-option label="CO₂" value="CO₂"></el-option>
-                <el-option label="CO₂e" value="CO₂e"></el-option>
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="适用地区" required>
-              <el-select v-model="factorForm.region" filterable allow-create default-first-option style="width: 100%;" placeholder="选择或输入地区">
-                <el-option-group label="通用">
-                  <el-option label="全球" value="全球"></el-option>
-                  <el-option label="全国" value="全国"></el-option>
-                </el-option-group>
-                <el-option-group label="区域电网">
-                  <el-option v-for="g in gridRegions" :key="g" :label="g" :value="g"></el-option>
-                </el-option-group>
-                <el-option-group label="省级">
-                  <el-option v-for="p in provinceNames" :key="p" :label="p" :value="p"></el-option>
-                </el-option-group>
-                <el-option-group label="国际">
-                  <el-option label="欧盟" value="欧盟"></el-option>
-                  <el-option label="英国" value="英国"></el-option>
-                  <el-option label="美国" value="美国"></el-option>
-                </el-option-group>
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="年份">
-              <el-input v-model="factorForm.year" placeholder="如 2024"></el-input>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <!-- 行5 电力口径与质量表征 -->
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="强度口径">
-              <el-select v-model="factorForm.intensityType" style="width: 100%;" clearable placeholder="电力类因子选择">
-                <el-option label="年均" value="年均"></el-option>
-                <el-option label="年均（不包括非化石能源）" value="年均（不包括非化石能源）"></el-option>
-                <el-option label="化石能源" value="化石能源"></el-option>
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="质量表征">
-              <el-select v-model="factorForm.qualityType" style="width: 100%;" placeholder="选择质量表征方式">
-                <el-option label="DQR评分" value="dqr"></el-option>
-                <el-option label="不确定度" value="uncertainty"></el-option>
-                <el-option label="官方权威" value="auth"></el-option>
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row v-if="factorForm.qualityType === 'dqr'">
-          <el-col :span="12">
-            <el-form-item label="DQR评分">
-              <el-input-number v-model="factorForm.dqr" :min="1" :max="5" :step="0.5" size="small" style="width: 120px;"></el-input-number>
-              <span style="margin-left: 8px; color: #909399; font-size: 13px;">1~5分</span>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row v-if="factorForm.qualityType === 'uncertainty'">
-          <el-col :span="12">
-            <el-form-item label="不确定度">
-              <el-input v-model="factorForm.uncertainty" placeholder="如 ±5%"></el-input>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <!-- 行6 技术代表性与系统边界（T层比较与边界对齐） -->
-        <el-row :gutter="16">
-          <el-col :span="8">
-            <el-form-item label="系统边界" required>
-              <el-select v-model="factorForm.systemBoundary" style="width: 100%;" placeholder="生命周期边界">
-                <el-option label="摇篮到大门 (含上游)" value="cradle-to-gate"></el-option>
-                <el-option label="直接燃烧 (消费侧直接)" value="direct-combustion"></el-option>
-                <el-option label="大门到大门 (工序加工)" value="gate-to-gate"></el-option>
-                <el-option label="摇篮到坟墓 (全生命周期)" value="cradle-to-grave"></el-option>
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="技术路线">
-              <el-input v-model="factorForm.techRoute" placeholder="如 热轧/电炉/长流程"></el-input>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="材料属性">
-              <el-select v-model="factorForm.materialOrigin" style="width: 100%;" clearable placeholder="原生/再生">
-                <el-option label="原生" value="原生"></el-option>
-                <el-option label="再生" value="再生"></el-option>
-                <el-option label="混合" value="混合"></el-option>
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-form-item label="匹配关键词">
-          <div style="display: flex; gap: 4px;">
-            <el-input v-model="factorForm.tagsInput" placeholder="多个关键词用逗号分隔，如：电网,电力,外购电（供智能体因子匹配命中）" style="flex: 1;"></el-input>
-            <el-button size="small" icon="el-icon-magic-stick" @click="suggestTagsFill">建议</el-button>
+          </el-form>
+        </el-tab-pane>
+
+        <!-- 页签2：智能体标签（只读，自动推导） -->
+        <el-tab-pane name="agent">
+          <span slot="label">智能体标签<el-badge v-if="agentTagCount" :value="agentTagCount" class="agent-tab-badge" /></span>
+          <div class="agent-tag-panel">
+            <div class="agent-tag-row">
+              <span class="agent-tag-label">活动标识</span>
+              <span v-if="factorForm.activityId" class="code-font agent-tag-value">{{ factorForm.activityId }}</span>
+              <span v-else class="agent-tag-empty">待推导（填写因子名称后自动生成）</span>
+              <el-button v-if="aidCandidates.length" size="mini" style="margin-left: 6px;" @click="showAidPop = true">换一个</el-button>
+            </div>
+            <div class="agent-tag-row">
+              <span class="agent-tag-label">因子种类</span>
+              <el-tag v-if="factorForm.factorKind" size="mini" type="info">{{ factorKindLabel }}</el-tag>
+              <span v-else class="agent-tag-empty">待选择</span>
+            </div>
+            <div class="agent-tag-row">
+              <span class="agent-tag-label">气体口径</span>
+              <el-tag v-if="factorForm.gasType" size="mini" type="success">{{ factorForm.gasType }}</el-tag>
+              <span v-else class="agent-tag-empty">待推导（由因子单位分子自动确定）</span>
+            </div>
+            <div class="agent-tag-row">
+              <span class="agent-tag-label">活动单位</span>
+              <el-tag v-if="factorForm.activityUnit" size="mini" type="success">{{ factorForm.activityUnit }}</el-tag>
+              <span v-else class="agent-tag-empty">待推导（由因子单位分母自动确定）</span>
+            </div>
+            <div class="agent-tag-row">
+              <span class="agent-tag-label">强度口径</span>
+              <el-tag v-if="factorForm.intensityType" size="mini" type="primary">{{ factorForm.intensityType }}</el-tag>
+              <span v-else class="agent-tag-empty">无（非电力类因子通常无需）</span>
+            </div>
+            <div class="agent-tag-row">
+              <span class="agent-tag-label">技术路线</span>
+              <el-tag v-if="factorForm.techRoute" size="mini" type="primary">{{ factorForm.techRoute }}</el-tag>
+              <span v-else class="agent-tag-empty">待推导（由名称推断）</span>
+            </div>
+            <div class="agent-tag-row">
+              <span class="agent-tag-label">材料属性</span>
+              <el-tag v-if="factorForm.materialOrigin" size="mini" type="primary">{{ factorForm.materialOrigin }}</el-tag>
+              <span v-else class="agent-tag-empty">待推导（原生/再生，由名称推断）</span>
+            </div>
+            <div class="agent-tag-row">
+              <span class="agent-tag-label">系统边界</span>
+              <el-tag v-if="factorForm.systemBoundary" size="mini" type="primary">{{ systemBoundaryLabel }}</el-tag>
+              <span v-else class="agent-tag-empty">待推导（由名称/类别推断）</span>
+            </div>
+            <div class="agent-tag-row">
+              <span class="agent-tag-label">质量表征</span>
+              <el-tag v-if="qualityDisplay" size="mini" type="warning">{{ qualityDisplay }}</el-tag>
+              <span v-else class="agent-tag-empty">待推导（由因子库层级自动确定）</span>
+            </div>
+            <div class="agent-tag-row agent-tag-tags">
+              <span class="agent-tag-label">匹配关键词</span>
+              <span v-if="factorTagsPreview.length">
+                <el-tag v-for="t in factorTagsPreview" :key="t" size="mini" type="info" style="margin-right: 4px; margin-bottom: 2px;">{{ t }}</el-tag>
+              </span>
+              <span v-else class="agent-tag-empty">待推导（由名称/类别/地区自动拆词）</span>
+            </div>
           </div>
-          <div v-if="factorTagsPreview.length" style="margin-top: 6px;">
-            <el-tag v-for="t in factorTagsPreview" :key="t" size="mini" type="info" style="margin-right: 4px;">{{ t }}</el-tag>
+        </el-tab-pane>
+      </el-tabs>
+
+      <!-- 活动标识候选弹层（只读标签的「换一个」候选） -->
+      <el-popover placement="bottom" width="380" trigger="click" v-model="showAidPop">
+        <div class="aid-pop">
+          <div class="aid-pop-title"><i class="el-icon-magic-stick"></i> 智能体建议（点击选用）</div>
+          <div v-for="c in aidCandidates" :key="c.id" class="aid-cand" @click="applyAid(c.id)">
+            <span class="code-font">{{ c.id }}</span>
+            <el-tag size="mini" :type="c.source === '复用' ? 'success' : 'warning'">{{ c.source }}</el-tag>
           </div>
-        </el-form-item>
-        <el-form-item label="技术条件">
-          <el-input type="textarea" :rows="2" v-model="factorForm.techInfo" placeholder="技术适用条件说明（可选）"></el-input>
-        </el-form-item>
-        <el-form-item label="出处引用">
-          <el-input v-model="factorForm.citation" placeholder="因子级出处（可选，缺省使用库级出处）"></el-input>
-        </el-form-item>
-      </el-form>
-      <div slot="footer">
+          <div v-if="!aidCandidates.length" class="aid-empty">请先填写因子名称，暂无建议</div>
+        </div>
+        <span slot="reference"></span>
+      </el-popover>
+
+      <div slot="footer" class="factor-dialog-footer">
+        <span class="factor-footer-spacer"></span>
         <el-button size="small" @click="showFactorDialog = false">取消</el-button>
         <el-button size="small" type="primary" @click="saveFactor">保存</el-button>
       </div>
@@ -722,17 +684,22 @@
         <div class="import-tip">
           <i class="el-icon-info"></i>
           <div>
-            支持 CSV 格式（UTF-8，Excel 可直接另存为 CSV），按标准模板列自动识别；
-            「因子编码」留空将自动生成；重复编码、缺少必填字段的行将被跳过并在预览中提示。
-            事实字段（因子值/单位/年份/地区/出处）以源数据为准；活动标识、匹配关键词、类别、活动单位等推断字段由智能体预填并在预览中标记，请核对。
+            <template v-if="importAcceptHint">
+              {{ importAcceptHint }}
+            </template>
+            <template v-else>
+              支持 CSV 格式（UTF-8，Excel 可直接另存为 CSV），按标准模板列自动识别；
+              「因子编码」留空将自动生成；重复编码、缺少必填字段的行将被跳过并在预览中提示。
+              事实字段（因子值/单位/年份/地区/出处）以源数据为准；活动标识、匹配关键词、类别、活动单位等推断字段由智能体预填并在预览中标记，请核对。
+            </template>
             <el-button type="text" size="mini" icon="el-icon-download" @click="downloadFactorTemplate">下载导入模板</el-button>
           </div>
         </div>
         <div class="import-drop" @click="$refs.importFileInput.click()">
-          <input type="file" ref="importFileInput" accept=".csv" style="display: none;" @change="handleImportFile" />
+          <input type="file" ref="importFileInput" :accept="importAccept" style="display: none;" @change="handleImportFile" />
           <i class="el-icon-upload"></i>
-          <div class="import-drop-text">点击选择 CSV 文件</div>
-          <div class="import-drop-hint">仅支持 .csv，单次建议不超过 1000 条</div>
+          <div class="import-drop-text">{{ importDropText }}</div>
+          <div class="import-drop-hint">{{ importDropHint }}</div>
         </div>
       </div>
 
@@ -794,17 +761,20 @@
 </template>
 
 <script>
-import { listKnowledgeItems, bulkUpsertKnowledgeItems } from '@/api/knowledge'
+import { listKnowledgeItems, bulkUpsertKnowledgeItems, deleteKnowledgeItem, getGwpLibrary, listElectricityFactorRecords, importElectricityFactorRecords } from '@/api/knowledge'
+import * as XLSX from 'xlsx'
 import {
   parseImportText,
   buildCoverageReport,
   buildTemplateCSV,
-  generateBeijingDemoRecords,
-  BEIJING_DEMO_META
+
 } from '@/utils/electricityFactorService'
 import { hourLabel, LEVEL_LABELS } from '@/utils/regionDict'
-import { loadMatchingRules, saveMatchingRules, resetMatchingRules } from '@/utils/factorMatchingService'
-import { normalizeFactor, recordImportBatch } from '@/utils/factorDataContract'
+import { normalizeFactor, recordImportBatch, saveFactorDatabases } from '@/utils/factorDataContract'
+import { runAdapter, FACTOR_IMPORT_ADAPTERS } from '@/utils/factorImportAdapters'
+import { invalidateGwpCache } from '@/utils/gwpRuntime'
+import GWP_SEED_FACTORS from '../data/gwpSeed.generated'
+// 运行时数据来自库（loadDatabases），这里只借用口径路由工具，不读取任何数值
 
 // ===== 地区标准字典（因子匹配的地域结构化基础） =====
 // 标准名 → { code: activityId地区后缀, level: 层级, aliases: 别名 }
@@ -839,42 +809,6 @@ const PROVINCES = [
   { name: '中国西藏', short: '西藏', grid: '西南' }
 ]
 
-// ===== GWP 全球增温潜势系数库（折算参数库，非活动排放因子） =====
-// 工厂函数：默认数据与 localStorage 迁移共用，保证两处数据一致
-function makeGwpDb() {
-  const AR6_SRC = { dataset: 'IPCC AR6 WG1 Table 7.15', publisher: 'IPCC', url: 'https://www.ipcc.ch/report/ar6/wg1/' }
-  const AR5_SRC = { dataset: 'IPCC AR5 WG1 Table 8.7', publisher: 'IPCC', url: 'https://www.ipcc.ch/report/ar5/wg1/' }
-  return {
-    id: 'GWP',
-    name: 'GWP 全球增温潜势系数库',
-    type: '参数库',
-    publisher: 'IPCC',
-    region: '全球',
-    version: 'AR6 Table 7.15',
-    factorCount: 10,
-    status: '启用',
-    sourceTier: 1,
-    icon: 'el-icon-odometer',
-    color: '#00A8A0',
-    formatDesc: '温室气体折算参数库（非活动排放因子） · AR6/AR5 双版本并存 · 不参与智能体活动匹配，由核算引擎分气体折算CO₂e时按标准要求选版本调用（如CBAM用AR5、国内新标准用AR6）',
-    extraColumns: [
-      { key: 'gasSymbol', label: '气体', width: 80, align: 'center' },
-      { key: 'gwpVersion', label: 'GWP版本', width: 90, align: 'center' }
-    ],
-    factors: [
-      { factorId: 'GWP-CV-001', activityId: 'gwp_co2', name: '二氧化碳（CO₂）', category: '转换系数', gasSymbol: 'CO₂', gwpVersion: 'AR6', activityUnit: 'kgCO₂', value: '1', factorUnit: 'kgCO₂e/kgCO₂', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'CO₂', '二氧化碳'], techInfo: 'AR6 GWP-100 · 基准气体（定义为1）' },
-      { factorId: 'GWP-CV-002', activityId: 'gwp_ch4-fossil', name: '甲烷（化石源）', category: '转换系数', gasSymbol: 'CH₄', gwpVersion: 'AR6', activityUnit: 'kgCH₄', value: '29.8', factorUnit: 'kgCO₂e/kgCH₄', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'CH₄', '甲烷'], techInfo: 'AR6 GWP-100 · 化石源甲烷口径（含甲烷氧化为CO₂的间接贡献）' },
-      { factorId: 'GWP-CV-003', activityId: 'gwp_ch4-non-fossil', name: '甲烷（非化石源）', category: '转换系数', gasSymbol: 'CH₄', gwpVersion: 'AR6', activityUnit: 'kgCH₄', value: '27.0', factorUnit: 'kgCO₂e/kgCH₄', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'CH₄', '甲烷', '生物质'], techInfo: 'AR6 GWP-100 · 非化石源（生物质源）甲烷口径' },
-      { factorId: 'GWP-CV-004', activityId: 'gwp_n2o', name: '氧化亚氮（N₂O）', category: '转换系数', gasSymbol: 'N₂O', gwpVersion: 'AR6', activityUnit: 'kgN₂O', value: '273', factorUnit: 'kgCO₂e/kgN₂O', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'N₂O', '氧化亚氮'], techInfo: 'AR6 GWP-100' },
-      { factorId: 'GWP-CV-005', activityId: 'gwp_hfc-134a', name: 'HFC-134a', category: '转换系数', gasSymbol: 'HFC-134a', gwpVersion: 'AR6', activityUnit: 'kgHFC-134a', value: '1526', factorUnit: 'kgCO₂e/kgHFC-134a', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'HFC', '制冷剂'], techInfo: 'AR6 GWP-100 · 常用制冷剂' },
-      { factorId: 'GWP-CV-006', activityId: 'gwp_sf6', name: '六氟化硫（SF₆）', category: '转换系数', gasSymbol: 'SF₆', gwpVersion: 'AR6', activityUnit: 'kgSF₆', value: '24300', factorUnit: 'kgCO₂e/kgSF₆', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'SF₆', '电气绝缘'], techInfo: 'AR6 GWP-100 · 电气设备绝缘气体' },
-      { factorId: 'GWP-CV-007', activityId: 'gwp_nf3', name: '三氟化氮（NF₃）', category: '转换系数', gasSymbol: 'NF₃', gwpVersion: 'AR6', activityUnit: 'kgNF₃', value: '17400', factorUnit: 'kgCO₂e/kgNF₃', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'NF₃', '半导体'], techInfo: 'AR6 GWP-100 · 半导体/光伏制造刻蚀与清洗工艺' },
-      { factorId: 'GWP-CV-008', activityId: 'gwp_cf4', name: '四氟化碳（CF₄，PFC）', category: '转换系数', gasSymbol: 'CF₄', gwpVersion: 'AR6', activityUnit: 'kgCF₄', value: '7380', factorUnit: 'kgCO₂e/kgCF₄', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'PFC', '铝冶炼'], techInfo: 'AR6 GWP-100 · 铝冶炼副产PFC代表气体' },
-      { factorId: 'GWP-CV-101', activityId: 'gwp_ch4_ar5', name: '甲烷（AR5对照）', category: '转换系数', gasSymbol: 'CH₄', gwpVersion: 'AR5', activityUnit: 'kgCH₄', value: '28', factorUnit: 'kgCO₂e/kgCH₄', gasType: 'CO₂e', region: '全球', year: '2013', authoritative: true, techRoute: 'GWP折算', source: AR5_SRC, tags: ['GWP', '折算系数', 'CH₄', 'AR5'], techInfo: 'AR5 GWP-100 · 供CBAM等要求AR5口径的标准调用' },
-      { factorId: 'GWP-CV-102', activityId: 'gwp_n2o_ar5', name: '氧化亚氮（AR5对照）', category: '转换系数', gasSymbol: 'N₂O', gwpVersion: 'AR5', activityUnit: 'kgN₂O', value: '265', factorUnit: 'kgCO₂e/kgN₂O', gasType: 'CO₂e', region: '全球', year: '2013', authoritative: true, techRoute: 'GWP折算', source: AR5_SRC, tags: ['GWP', '折算系数', 'N₂O', 'AR5'], techInfo: 'AR5 GWP-100 · 供CBAM等要求AR5口径的标准调用' }
-    ]
-  }
-}
 
 export default {
   name: 'EmissionFactorLibrary',
@@ -882,13 +816,11 @@ export default {
     return {
       currentView: 'list', // 'list' | 'detail'
       currentDb: null,
-      // 因子匹配规则配置（关键词 → 因子映射）
-      showRuleDialog: false,
-      ruleList: [],
       searchText: '',
       filterType: '',
       factorSearchText: '',
       filterCategory: '',
+      filterFactorKind: '',
       currentPage: 1,
       pageSize: 10,
       // ===== 因子库管理 =====
@@ -900,9 +832,22 @@ export default {
       showFactorDialog: false,
       factorEditMode: false,
       factorEditIndex: -1,
+      factorTab: 'basic',
       categoryOptions: ['能源', '原材料', '资源', '运输', '废气', '废水', '固废', '转换系数'],
+      // 因子种类（factorKind）：区分「排放因子 / 折标系数 / 含碳参数 / GWP / 单位过程 / LCIA」六类，
+      // 与 gasType（气体类型）、category（活动对象）构成三维护分层，支撑核算全流程。
+      factorKindOptions: [
+        { value: 'emission_factor', label: '排放因子' },
+        { value: 'energy_conversion', label: '折标系数' },
+        { value: 'process_parameter', label: '热值/含碳参数' },
+        { value: 'gwp', label: 'GWP 系数' },
+        { value: 'lca_unit_process', label: '生命周期单位过程' },
+        { value: 'lcia_characterization_factor', label: 'LCIA 特征化因子' }
+      ],
+      // 气体类型：排放因子的第二维度；非气体参数（折标/含碳/GWP）留空
+      gasTypeOptions: ['CO₂', 'CH₄', 'N₂O', 'HFC', 'PFC', 'SF₆', 'NF₃', 'CO₂e'],
       factorForm: {
-        name: '', nameEn: '', activityId: '', intensityType: '', category: '能源', gasType: 'CO₂e', year: '', value: '',
+        name: '', nameEn: '', activityId: '', intensityType: '', category: '能源', factorKind: 'emission_factor', gasType: 'CO₂e', year: '', value: '',
         factorUnit: '', activityUnit: '', region: '', qualityType: 'dqr', dqr: 4,
         uncertainty: '±10%', tagsInput: '', techInfo: '', citation: '', techRoute: '', materialOrigin: '', systemBoundary: 'cradle-to-gate'
       },
@@ -917,10 +862,19 @@ export default {
       aidCandidates: [],
       // ===== 分时分区视图状态 =====
       tsFilterLevel: '',
+      tsFilterGranularity: '',
+      tsRows: [],
+      tsTotal: 0,
       tsFilterRegion: '',
       tsDateRange: [],
       tsCurrentPage: 1,
       tsPageSize: 20,
+      // ===== 因子明细分页 =====
+      factorPage: 1,
+      factorPageSize: 20,
+      // 因子表格像素高度（null = 不限制），由 refreshFactorTableHeight 量出
+      factorTableHeight: null,
+      headerCellStyle: { background: '#f8fafc', color: '#0f172a', fontWeight: 600, textAlign: 'center' },
       // 时空导入
       showTsImportDialog: false,
       tsImportStep: 1,
@@ -940,7 +894,16 @@ export default {
           id: 'IPCC', name: 'IPCC排放因子数据库', type: '国际通用', publisher: 'IPCC', region: '全球', version: '待接入原始表格数据', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-s-flag', color: '#F56C6C',
           formatDesc: '库条目保留，燃料因子暂清空。需按IPCC 2006指南原始表1.2~1.4、表2.3逐项复核燃料状态、热值、GWP版本与单位后再导入。', extraColumns: [{ key: 'uncertainty', label: '不确定度', width: 90, align: 'center' }], factors: []
         },
-        makeGwpDb(),
+        // GWP 参数库：条目数/数值均以数据库为准（由 /api/factors/gwp 提供），
+        // 这里只占位保证库表为空时首次播种也有这一行，factorCount 随库刷新。
+        {
+          id: 'GWP', name: 'GWP 全球增温潜势系数库', type: '参数库', publisher: 'IPCC', region: '全球',
+          version: '待同步', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-odometer', color: '#00A8A0',
+          formatDesc: '温室气体折算参数库（非活动排放因子）· AR6/AR5 双版本并存 · 不参与活动匹配，由核算引擎按标准要求选版本调用',
+          extraColumns: [{ key: 'gasSymbol', label: '气体', width: 80 }, { key: 'gasGroup', label: '气体类别', width: 110 }, { key: 'gwpVersion', label: 'GWP版本', width: 90 }],
+          // 首次播种用的种子（自动生成，勿手改）；有库之后以 /api/factors/gwp 为准
+          factors: (GWP_SEED_FACTORS || []).map(f => normalizeFactor(f, { libraryId: 'GWP' }))
+        },
         {
           id: 'ECOINVENT', name: 'Ecoinvent', type: '生命周期数据库', publisher: 'ecoinvent Centre', region: '全球', version: '待接入授权数据', factorCount: 0, status: '启用', sourceTier: 3, icon: 'el-icon-s-grid', color: '#67C23A',
           formatDesc: '库条目保留，因子暂清空。完整数据集需ecoinvent商业授权，接入后按许可证和数据集版本使用。', extraColumns: [{ key: 'nameEn', label: '英文原名', width: 190 }], factors: []
@@ -1007,9 +970,9 @@ export default {
           ]
         },
         {
-          id: 'ELEC-TS', name: '分时分区电碳因子库', type: '时空因子库', publisher: '平台模拟数据（北京2023年均锚定）', region: '北京', version: '2023模拟版（年均锚定）', factorCount: 8760, status: '启用', sourceTier: 4, icon: 'el-icon-lightning', color: '#E6A23C',
-          isTimeSpace: true, temporalGranularity: 'hourly', spatialGranularity: 'province+city', coveragePeriod: '2023-01-01 ~ 2023-12-31', regionCount: 1, dayCount: 365, unit: 'kgCO₂e/kWh',
-          formatDesc: '北京 2023 年全年逐小时模拟电碳因子 · 年均锚定 0.5554 kgCO₂/kWh · 覆盖 365 天 × 24 小时', extraColumns: [{ key: 'regionLevel', label: '层级', width: 90, align: 'center' }, { key: 'date', label: '日期', width: 110, align: 'center' }, { key: 'hourLabel', label: '时段', width: 120, align: 'center' }], factors: [], records: generateBeijingDemoRecords()
+          id: 'ELEC-TS', name: '分时分区电碳因子库', type: '时空因子库', publisher: '待导入电力数据', region: '全国', version: '三级因子模型', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-lightning', color: '#E6A23C',
+          isTimeSpace: true, temporalGranularity: 'month+day+hour', spatialGranularity: 'province+city', coveragePeriod: '', regionCount: 0, dayCount: 0, unit: 'kgCO₂e/kWh',
+          formatDesc: '支持月 / 日 / 小时三级电碳因子独立存储，可按地区与期间查询。', extraColumns: [], factors: [], records: []
         }
       ]
     }
@@ -1022,9 +985,19 @@ export default {
     isTimeSpaceDb() {
       return !!this.currentDb && !!this.currentDb.isTimeSpace
     },
-    /** 时空库：全部记录 */
+    /** 时空库：当前页记录（明细由独立表分页读取） */
     tsRecords() {
-      return (this.currentDb && this.currentDb.records) || []
+      return this.tsRows
+    },
+    tsMetaText() {
+      const summary = this.tsCoverageReport
+      const source = summary.total ? (this.currentDb.publisher || '已导入电力数据') : '待导入电力数据'
+      return `${source} | ${summary.regionCount || 0} 个区域 | ${summary.monthPeriodCount || 0} 个月 | ${summary.datePeriodCount || 0} 天 | ${summary.total || 0} 条`
+    },
+    tsDescription() {
+      return this.tsCoverageReport.total
+        ? '月 / 日 / 小时三级电碳因子独立存储 · 按地区与期间查询'
+        : '支持月 / 日 / 小时三级因子；导入真实数据后启用。'
     },
     /** 时空库：区域选项（去重） */
     tsRegionOptions() {
@@ -1049,43 +1022,89 @@ export default {
     tsLevelOptions() {
       return Array.from(new Set(this.tsRecords.map(r => r.regionLevel)))
     },
-    /** 时空库：筛选后的记录 */
-    tsFilteredRecords() {
-      let list = this.tsRecords
-      if (this.tsFilterLevel) {
-        list = list.filter(r => r.regionLevel === this.tsFilterLevel)
-      }
-      if (this.tsFilterRegion) {
-        list = list.filter(r => r.regionCode === this.tsFilterRegion)
-      }
-      if (this.tsDateRange && this.tsDateRange.length === 2 && this.tsDateRange[0] && this.tsDateRange[1]) {
-        const [s, e] = this.tsDateRange
-        list = list.filter(r => r.date >= s && r.date <= e)
-      }
-      return list
-    },
     /** 时空库：分页后记录 */
     tsPagedRecords() {
-      const start = (this.tsCurrentPage - 1) * this.tsPageSize
-      return this.tsFilteredRecords.slice(start, start + this.tsPageSize)
-    },
-    /** 时空库：可用日期列表 */
-    tsDateOptions() {
-      return Array.from(new Set(this.tsRecords.map(r => r.date))).sort()
+      return this.tsRows
     },
     /** 覆盖度报告（库级） */
     tsCoverageReport() {
-      return buildCoverageReport(this.tsRecords, [])
+      const summary = (this.currentDb && this.currentDb.tsSummary) || {}
+      const records = this.tsRows
+      const derived = buildCoverageReport(records, [])
+      return Object.assign({}, derived, summary, {
+        total: summary.total != null ? summary.total : derived.total,
+        regionCount: summary.regionCount != null ? summary.regionCount : derived.regionCount
+      })
     },
     dbTypes() {
       return [...new Set(this.databases.map(d => d.type))]
     },
+    // 当前库是否已注册按库适配器（决定导入入口接受的原生格式）
+    importAdapter() {
+      return this.currentDb ? (FACTOR_IMPORT_ADAPTERS[this.currentDb.id] || null) : null
+    },
+    // 文件选择框 accept：已注册适配器的库接受其原生格式 + CSV；未注册仅 CSV
+    importAccept() {
+      if (this.importAdapter) return this.importAdapter.accept + ',.csv'
+      return '.csv'
+    },
+    importDropText() {
+      if (this.importAdapter) return '点击选择 ' + this.importAdapter.label + ' 文件'
+      return '点击选择 CSV 文件'
+    },
+    importDropHint() {
+      if (this.importAdapter) return '支持 ' + this.importAdapter.accept + '（原生格式自动识别）及 .csv'
+      return '仅支持 .csv，单次建议不超过 1000 条'
+    },
+    importAcceptHint() {
+      if (!this.importAdapter) return ''
+      return '当前因子库「' + (this.currentDb ? this.currentDb.name : '') + '」已启用按库适配器导入：'
+        + '上传 ' + this.importAdapter.accept + ' 原生格式文件即可自动解析（'
+        + this.importAdapter.label + '）。也可切换回通用 CSV 模板导入。'
+    },
     totalFactorCount() {
-      return this.databases.reduce((sum, d) => sum + d.factors.length, 0)
+      return this.databases.reduce((sum, d) => sum + ((d.factors || []).length), 0)
     },
     // 匹配关键词输入预览
     factorTagsPreview() {
       return this.factorForm.tagsInput.split(/[,，]/).map(t => t.trim()).filter(Boolean)
+    },
+    // 质量表征标签展示（只读）
+    qualityDisplay() {
+      const f = this.factorForm
+      if (f.qualityType === 'auth') return '官方权威'
+      if (f.qualityType === 'dqr') return 'DQR ' + f.dqr + ' 分'
+      if (f.qualityType === 'uncertainty') return '不确定度 ' + f.uncertainty
+      return ''
+    },
+    // 系统边界标签展示（只读，值→中文）
+    systemBoundaryLabel() {
+      return this.boundaryText(this.factorForm.systemBoundary)
+    },
+    // 因子种类中文标签
+    factorKindLabel() {
+      const hit = this.factorKindOptions.find(k => k.value === this.factorForm.factorKind)
+      return hit ? hit.label : this.factorForm.factorKind
+    },
+    // 是否为排放因子（决定气体类型是否可编辑；折标/含碳/GWP 等参数类无需气体类型）
+    isEmissionKind() {
+      return this.factorForm.factorKind === 'emission_factor' || this.factorForm.factorKind === 'lca_unit_process' || this.factorForm.factorKind === 'lcia_characterization_factor'
+    },
+    // 已推导的智能体标签项数（页签角标）
+    agentTagCount() {
+      const f = this.factorForm
+      let n = 0
+      if (f.factorKind) n++
+      if (f.activityId) n++
+      if (f.gasType) n++
+      if (f.activityUnit) n++
+      if (f.intensityType) n++
+      if (f.techRoute) n++
+      if (f.materialOrigin) n++
+      if (f.systemBoundary) n++
+      if (this.qualityDisplay) n++
+      if (this.factorTagsPreview.length) n++
+      return n
     },
     // 地区下拉选项（标准字典）
     gridRegions() {
@@ -1107,79 +1126,46 @@ export default {
     },
     currentDbCategories() {
       if (!this.currentDb) return []
-      return [...new Set(this.currentDb.factors.map(f => f.category))]
+      return [...new Set((this.currentDb.factors || []).map(f => f.category))]
     },
     filteredFactors() {
       if (!this.currentDb) return []
-      return this.currentDb.factors.filter(f => {
+      return (this.currentDb.factors || []).filter(f => {
         const matchSearch = !this.factorSearchText ||
           f.name.includes(this.factorSearchText) ||
           (f.activityId || '').includes(this.factorSearchText) ||
           (f.tags || []).some(t => t.includes(this.factorSearchText))
         const matchCategory = !this.filterCategory || f.category === this.filterCategory
-        return matchSearch && matchCategory
+        const matchFactorKind = !this.filterFactorKind || (f.factorKind || 'emission_factor') === this.filterFactorKind
+        return matchSearch && matchCategory && matchFactorKind
       })
+    },
+    /** 当前页的因子（分页后交给表格渲染，避免几千行一次性铺开） */
+    pagedFactors() {
+      const start = (this.factorPage - 1) * this.factorPageSize
+      return this.filteredFactors.slice(start, start + this.factorPageSize)
+    },
+    factorTotal() {
+      return this.filteredFactors.length
     }
   },
   methods: {
-    // ============ 因子匹配规则配置 ============
-    /** 打开规则配置（从因子库列表页入口进入） */
-    openRuleConfig() {
-      this.ruleList = loadMatchingRules()
-      this.showRuleDialog = true
-    },
-    addRule() {
-      this.ruleList.push({
-        id: 'custom-' + Date.now().toString().slice(-6),
-        name: '新规则',
-        pattern: '',
-        priority: this.ruleList.length + 1,
-        factorId: '', factorName: '', factorValue: '', factorUnit: '',
-        dbName: '', sourcePool: '企业自建(池4)', tech: '', geo: '全国', confidence: 0.90
-      })
-    },
-    removeRule(row) {
-      const idx = this.ruleList.indexOf(row)
-      if (idx > -1) this.ruleList.splice(idx, 1)
-    },
-    saveRules() {
-      for (const r of this.ruleList) {
-        if (!r.name || !r.pattern || !r.factorId || !r.factorValue || !r.factorUnit) {
-          this.$message.warning('规则「' + (r.name || '未命名') + '」存在必填项未填写（名称/关键词/因子ID/因子值/单位）')
-          return
-        }
-        try { new RegExp(r.pattern) } catch (e) {
-          this.$message.warning('规则「' + r.name + '」的关键词正则不合法：' + e.message)
-          return
-        }
-      }
-      const ok = saveMatchingRules(this.ruleList)
-      this.showRuleDialog = false
-      this.$message.success(ok ? '规则已保存，匹配即刻生效' : '保存失败，请重试')
-    },
-    resetRules() {
-      this.$confirm('确定恢复默认规则吗？当前配置将丢失。', '恢复确认', { type: 'warning' })
-        .then(() => {
-          resetMatchingRules()
-          this.ruleList = loadMatchingRules()
-          this.$message.success('已恢复默认规则')
-        }).catch(() => {})
-    },
-
     // ============ 分时分区电碳因子 ============
-    /** 层级标签 */
     levelLabel(level) {
       return LEVEL_LABELS[level] || level
     },
-    /** 层级 tag 类型 */
     levelTagType(level) {
       return { city: 'danger', province: 'warning', grid: 'info', national: 'success' }[level] || ''
     },
-    /** 小时 → 时段标签 */
+    granularityLabel(level) {
+      return { month: '月度', day: '日度', hour: '小时' }[level] || level || '—'
+    },
+    granularityTagType(level) {
+      return { month: 'warning', day: 'success', hour: '' }[level] || 'info'
+    },
     hourText(h) {
       return hourLabel(h)
     },
-    /** 碳强度色阶（用于表格与图例） */
     intensityColor(v) {
       if (v === null || v === undefined) return '#C0C4CC'
       if (v < 0.2) return '#67C23A'
@@ -1188,36 +1174,61 @@ export default {
       if (v < 0.7) return '#F56C6C'
       return '#C45656'
     },
-    /** 分页 */
-    handleTsPageChange(p) {
-      this.tsCurrentPage = p
+    async reloadTsRecords() {
+      if (!this.currentDb || !this.isTimeSpaceDb) return
+      const params = {
+        libraryId: this.currentDb.id,
+        page: this.tsCurrentPage,
+        pageSize: this.tsPageSize
+      }
+      if (this.tsFilterGranularity) params.granularity = this.tsFilterGranularity
+      if (this.tsFilterLevel) params.regionLevel = this.tsFilterLevel
+      if (this.tsFilterRegion) params.regionCode = this.tsFilterRegion
+      if (this.tsDateRange && this.tsDateRange.length === 2 && this.tsDateRange[0] && this.tsDateRange[1]) {
+        params.periodFrom = this.tsDateRange[0]
+        params.periodTo = this.tsDateRange[1]
+      }
+      try {
+        const result = await listElectricityFactorRecords(params)
+        this.tsRows = result.records || []
+        this.tsTotal = result.total || 0
+        this.$set(this.currentDb, 'tsSummary', result.summary || {})
+      } catch (e) {
+        this.tsRows = []
+        this.tsTotal = 0
+        this.$message.error('电碳因子读取失败：' + ((e && e.message) || '未知错误'))
+      }
     },
-    handleTsSizeChange(s) {
+    async handleTsPageChange(p) {
+      this.tsCurrentPage = p
+      await this.reloadTsRecords()
+    },
+    async handleTsSizeChange(s) {
       this.tsPageSize = s
       this.tsCurrentPage = 1
+      await this.reloadTsRecords()
     },
-    /** 重置筛选 */
-    resetTsFilter() {
+    async resetTsFilter() {
+      this.tsFilterGranularity = ''
       this.tsFilterLevel = ''
       this.tsFilterRegion = ''
       this.tsDateRange = []
       this.tsCurrentPage = 1
+      await this.reloadTsRecords()
     },
-    /** 下载时空因子导入模板 */
-    downloadTsTemplate(withMix = false) {
-      const csv = buildTemplateCSV(withMix)
+    downloadTsTemplate() {
+      const csv = buildTemplateCSV()
       const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = withMix ? '分时分区电碳因子导入模板（含发电结构）.csv' : '分时分区电碳因子导入模板.csv'
+      a.download = '分时分区电碳因子导入模板.csv'
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
       this.$message.success('模板已下载')
     },
-    /** 打开时空导入 */
     openTsImport() {
       this.tsImportStep = 1
       this.tsImportFileName = ''
@@ -1229,70 +1240,68 @@ export default {
       this.tsImportMode = 'append'
       this.showTsImportDialog = true
     },
-    /** 选择文件并解析 */
     handleTsImportFile(e) {
-      const file = e.target.files[0]
+      const file = e.target.files && e.target.files[0]
       if (!file) return
       this.tsImportFileName = file.name
-      const reader = new FileReader()
-      reader.onload = (ev) => {
-        const text = ev.target.result
+      const ext = (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase()
+      const parseText = text => {
         const result = parseImportText(text, {
-          source: this.tsImportSource || file.name.replace(/\.csv$/i, ''),
+          source: this.tsImportSource || file.name.replace(/\.[^.]+$/, ''),
           quality: this.tsImportQuality
         })
         this.tsImportRecords = result.records
         this.tsImportErrors = result.errors
         this.tsImportReport = buildCoverageReport(result.records, result.errors)
-
         if (!result.records.length) {
-          this.$message.error('未解析到有效记录，请检查文件格式与必填列')
+          this.$message.error('未解析到有效记录，请检查列名与数据格式')
           return
         }
         this.tsImportStep = 2
         if (result.unrecognizedRegions.length) {
-          this.$message.warning(`有 ${result.unrecognizedRegions.length} 个区域名无法识别：${result.unrecognizedRegions.slice(0, 5).join('、')}`)
+          this.$message.warning(`有 ${result.unrecognizedRegions.length} 个地区名无法识别：${result.unrecognizedRegions.slice(0, 5).join('、')}`)
         }
       }
-      reader.readAsText(file, 'UTF-8')
+      const reader = new FileReader()
+      if (ext === '.csv') {
+        reader.onload = ev => parseText(ev.target.result)
+        reader.readAsText(file, 'UTF-8')
+      } else if (ext === '.xlsx' || ext === '.xls') {
+        reader.onload = ev => {
+          try {
+            const workbook = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' })
+            const sheet = workbook.Sheets[workbook.SheetNames[0]]
+            const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false })
+            const csv = rows.map(row => row.map(cell => {
+              const value = String(cell == null ? '' : cell)
+              return /[",\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value
+            }).join(',')).join('\n')
+            parseText(csv)
+          } catch (error) {
+            this.$message.error('Excel 读取失败：' + ((error && error.message) || '文件格式不支持'))
+          }
+        }
+        reader.readAsArrayBuffer(file)
+      } else {
+        this.$message.error('仅支持 .xlsx、.xls 或 .csv 文件')
+      }
     },
-    /** 确认导入 */
-    doTsImport() {
+    async doTsImport() {
       if (!this.currentDb || !this.tsImportRecords.length) return
-      if (this.tsImportMode === 'replace') {
-        this.currentDb.records = []
+      try {
+        const result = await importElectricityFactorRecords({
+          libraryId: this.currentDb.id,
+          mode: this.tsImportMode,
+          records: this.tsImportRecords
+        })
+        this.showTsImportDialog = false
+        this.tsCurrentPage = 1
+        await this.reloadTsRecords()
+        this.$message.success(`导入完成：新增 ${result.added || 0} 条${result.skipped ? `，跳过重复 ${result.skipped} 条` : ''}`)
+      } catch (e) {
+        this.$message.error('导入失败：' + ((e && e.message) || '未知错误'))
       }
-      const existing = new Set(this.currentDb.records.map(r => `${r.regionCode}|${r.date}|${r.hour}`))
-      let added = 0
-      let skipped = 0
-      this.tsImportRecords.forEach(r => {
-        const key = `${r.regionCode}|${r.date}|${r.hour}`
-        if (existing.has(key)) {
-          skipped++
-          return
-        }
-        existing.add(key)
-        this.currentDb.records.push(r)
-        added++
-      })
-      // 刷新库统计
-      this.refreshTsDbMeta()
-      this.showTsImportDialog = false
-      this.$message.success(`导入完成：新增 ${added} 条${skipped ? `，跳过重复 ${skipped} 条` : ''}`)
-      this.tsCurrentPage = 1
     },
-    /** 刷新时空库元信息 */
-    refreshTsDbMeta() {
-      const db = this.currentDb
-      if (!db || !db.records) return
-      const dates = Array.from(new Set(db.records.map(r => r.date))).sort()
-      const regions = new Set(db.records.map(r => r.regionCode))
-      db.factorCount = db.records.length
-      db.regionCount = regions.size
-      db.dayCount = dates.length
-      db.coveragePeriod = dates.length ? `${dates[0]} ~ ${dates[dates.length - 1]}` : ''
-    },
-    /** 重置时空导入 */
     resetTsImport() {
       this.tsImportStep = 1
       this.tsImportFileName = ''
@@ -1317,6 +1326,18 @@ export default {
     },
     handleSizeChange(val) { this.pageSize = val; this.currentPage = 1 },
     handlePageChange(val) { this.currentPage = val },
+    // ===== 因子明细分页 =====
+    handleFactorSizeChange(val) {
+      this.factorPageSize = val
+      this.factorPage = 1
+    },
+    handleFactorPageChange(val) { this.factorPage = val },
+    /** 删到空页/筛选后越界时回退到最后一页 */
+    clampFactorPage() {
+      const maxPage = Math.max(1, Math.ceil(this.filteredFactors.length / this.factorPageSize))
+      if (this.factorPage > maxPage) this.factorPage = maxPage
+      if (this.factorPage < 1) this.factorPage = 1
+    },
     typeTagType(type) {
       const map = { '生命周期数据库': '', '国际通用': 'danger', '行业专用': 'warning', '参数库': 'success', '国家官方': 'success' }
       return map[type] || 'info'
@@ -1324,6 +1345,24 @@ export default {
     categoryTagType(cat) {
       const map = { '能源': 'warning', '原材料': '', '运输': 'success', '资源': 'info', '废气': 'danger', '废水': 'info', '固废': 'danger' }
       return map[cat] || 'info'
+    },
+    // 因子种类中文标签（表格列用，接受 value 参数，与表单 factorKindLabel 互补）
+    factorKindLabelOf(kind) {
+      const k = kind || 'emission_factor'
+      const hit = this.factorKindOptions.find(x => x.value === k)
+      return hit ? hit.label : k
+    },
+    // 因子种类标签配色
+    factorKindTagType(kind) {
+      const map = {
+        'emission_factor': 'warning',
+        'energy_conversion': 'success',
+        'process_parameter': 'info',
+        'gwp': 'danger',
+        'lca_unit_process': '',
+        'lcia_characterization_factor': 'danger'
+      }
+      return map[kind] || 'info'
     },
     // 质量表征三态文本（匹配档案用）
     qualityText(row) {
@@ -1342,11 +1381,23 @@ export default {
       if (row.citation) return row.citation
       return this.currentDb.publisher + ' · ' + this.currentDb.version
     },
-    enterDatabase(row) {
+    async enterDatabase(row) {
       this.currentDb = row
       this.currentView = 'detail'
       this.factorSearchText = ''
       this.filterCategory = ''
+      this.filterFactorKind = ''
+      this.factorPage = 1
+      if (row.isTimeSpace) {
+        this.tsRows = []
+        this.tsTotal = 0
+        this.tsCurrentPage = 1
+        this.tsFilterGranularity = ''
+        this.tsFilterLevel = ''
+        this.tsFilterRegion = ''
+        this.tsDateRange = []
+        await this.reloadTsRecords()
+      }
     },
     backToList() {
       this.currentView = 'list'
@@ -1540,8 +1591,25 @@ export default {
       if (/原生|一次/.test(name)) return '原生'
       return ''
     },
+    // 系统边界：按名称/类别推断（生命周期边界，默认摇篮到大门）
+    inferSystemBoundary(name, category) {
+      const n = (name || '') + ' ' + (category || '')
+      if (/运输|物流|出行|公里|吨公里|人公里/.test(n)) return 'cradle-to-gate'
+      if (/燃烧|锅炉|火炬|供暖|供热|直接排放|柴油|汽油|煤油|天然气|LNG|燃气/.test(n)) return 'direct-combustion'
+      if (/工序|加工|大门到大门|制造/.test(n)) return 'gate-to-gate'
+      if (/摇篮到坟墓|全生命周期|报废|回收处置|废弃物处置|填埋|焚烧(?!.*直接)/.test(n)) return 'cradle-to-grave'
+      if (/电网|电力|热力|蒸汽|外购电|上游|原料|钢|铝|水泥|塑料|化工|金属|材料/.test(n)) return 'cradle-to-gate'
+      return 'cradle-to-gate'
+    },
     // 表单一键预填：填充未填的第三档字段（不覆盖已填值）
-    autoFillFactorForm() {
+    // 输入因子名称后自动触发（防抖），让只读标签即时呈现
+    scheduleAgentPreFill() {
+      clearTimeout(this._preFillTimer)
+      this._preFillTimer = setTimeout(() => {
+        this.autoFillFactorForm(true)
+      }, 400)
+    },
+    autoFillFactorForm(silent) {
       let filled = 0
       if (!this.factorForm.activityId) {
         const sug = this.suggestActivityId(this.factorForm.name, this.factorForm.category, this.factorForm.region)
@@ -1577,8 +1645,19 @@ export default {
         const mo = this.inferMaterialOrigin(this.factorForm.name)
         if (mo) { this.factorForm.materialOrigin = mo; filled++ }
       }
-      if (filled) this.$message.success('智能体已预填 ' + filled + ' 项，请核对')
-      else this.$message.info('暂无可预填项')
+      if (!this.factorForm.systemBoundary) {
+        const sb = this.inferSystemBoundary(this.factorForm.name, this.factorForm.category)
+        if (sb) { this.factorForm.systemBoundary = sb; filled++ }
+      }
+      // 气体口径与活动单位（由因子单位确定性推导，且为只读标签；仅排放类解析气体）
+      if (this.isEmissionKind) {
+        const pg = this.parseGasType(this.factorForm.factorUnit)
+        if (pg && pg !== this.factorForm.gasType) { this.factorForm.gasType = pg; filled++ }
+      }
+      const pau = this.inferActivityUnit(this.factorForm.factorUnit)
+      if (pau && pau !== this.factorForm.activityUnit) { this.factorForm.activityUnit = pau; filled++ }
+      if (filled && !silent) this.$message.success('智能体已预填 ' + filled + ' 项，请核对')
+      else if (!filled && !silent) this.$message.info('暂无可预填项')
     },
     // ===== 气体口径与单位交叉校验 =====
     // 从因子单位解析气体口径（gasType = 单位分子的结构化解析结果），兼容 CO₂e/CO2e/CO2-eq/CO2eq 等变体
@@ -1592,6 +1671,7 @@ export default {
     },
     // 单位输入变化时自动同步气体口径与活动数据单位（解析成功才覆盖）
     syncGasTypeFromUnit() {
+      if (!this.isEmissionKind) return
       const parsed = this.parseGasType(this.factorForm.factorUnit)
       if (parsed) this.factorForm.gasType = parsed
       if (!this.factorForm.activityUnit) {
@@ -1616,26 +1696,65 @@ export default {
         console.warn('[factor-library] persist failed', e && e.message)
       })
     },
+    /**
+     * 加载因子库：**以库为准**。
+     * 数据库是唯一数据源——不再用代码内置的 databases 覆盖/补齐库里的内容；
+     * 内置 data 仅用于首屏占位（库表为空时一次性播种）。
+     */
     async loadDatabases() {
       try {
         const res = await listKnowledgeItems('factors')
         if (res.data.length) {
-          const trustedIds = ['CPCD', 'IPCC', 'GWP', 'ECOINVENT', 'ELCD', 'NATIONAL-GEF', 'ELEC-TS']
-          const builtIns = this.databases.filter(db => trustedIds.indexOf(db.id) > -1)
-          const remoteById = {}
-          res.data.forEach(db => { remoteById[db.id] = db })
-          this.databases = builtIns.map(db => {
-            const remote = remoteById[db.id]
-            if (!remote) return db
-            // 空的分时分区库使用内置北京模拟数据，避免历史空库覆盖默认数据
-            if (db.id === 'ELEC-TS' && !(remote.records || []).length) return db
-            return remote
-          }).concat(res.data.filter(db => trustedIds.indexOf(db.id) === -1))
+          this.databases = res.data
+          // 类别脏数据清洗：非标准 taxonomy 的 category（如 IPCC 原始代码、EF3.1 空值）重新推断归类
+          this.normalizeLoadedCategories()
+          // 同步进程内缓存：匹配服务 / 核算引擎读的就是这份缓存
+          saveFactorDatabases(res.data)
+          await this.hydrateGwpFromDb()
           return
         }
         await this.persistDatabases()
       } catch (e) {
         console.warn('[factor-library] load failed', e && e.message)
+      }
+    },
+    /**
+     * 类别清洗：把库里的脏 category（不在 8 类标准 taxonomy 内的原始值/空值）按名称重新推断。
+     * 推断不出标准类别的因子，统一归入「能源」兜底（与 normalizeFactor 的缺省一致）。
+     * 仅清理、不覆盖已合法的 category，避免误伤人工归类的因子。
+     */
+    normalizeLoadedCategories() {
+      const valid = new Set(this.categoryOptions)
+      let cleaned = 0
+      this.databases.forEach(db => {
+        ;(db.factors || []).forEach(f => {
+          if (f.category && valid.has(f.category)) return
+          const inferred = this.inferCategory(f.name) || '能源'
+          if (f.category !== inferred) {
+            f.category = inferred
+            cleaned++
+          }
+        })
+      })
+      if (cleaned) console.info('[factor-library] category cleaned:', cleaned)
+    },
+    /**
+     * GWP 参数库：列表页元数据在 knowledge_item，因子明细在 /api/factors/gwp。
+     * 这里只做「拼装」，不产出任何数值——数值唯一来源是数据库。
+     */
+    async hydrateGwpFromDb() {
+      const target = this.databases.find(d => d.id === 'GWP')
+      if (!target) return
+      try {
+        const { library, factors } = await getGwpLibrary({})
+        invalidateGwpCache()
+        if (!library) return
+        Object.assign(target, library)
+        target.factors = factors || []
+        target.factorCount = (factors || []).length
+        this.$set(this.databases, this.databases.indexOf(target), target)
+      } catch (e) {
+        console.warn('[factor-library] GWP hydrate failed', e && e.message)
       }
     },
     // ===== 因子库管理 =====
@@ -1683,16 +1802,27 @@ export default {
         this.$message.success('因子库已创建，进入后可新增因子')
       }
       await this.persistDatabases()
+      await this.hydrateGwpFromDb()
       this.showDbDialog = false
     },
     async deleteDb(row) {
-      this.$confirm('确定删除因子库「' + row.name + '」及其全部 ' + row.factors.length + ' 条因子？删除后不可恢复。', '删除确认', { type: 'warning' }).then(async () => {
+      this.$confirm('确定删除因子库「' + row.name + '」及其全部 ' + ((row.factors || []).length) + ' 条因子？删除后不可恢复。', '删除确认', { type: 'warning' }).then(async () => {
+        // 库为准：先真正删库，删库失败就不动本地数组，避免“看起来删了、刷新又回来”
+        try {
+          await deleteKnowledgeItem('factors', row.id)
+        } catch (e) {
+          if (!(e && (e.status === 404 || (e.response && e.response.status === 404)))) {
+            this.$message.error('删除失败：' + ((e && e.message) || '未知错误'))
+            return
+          }
+        }
         this.databases = this.databases.filter(d => d.id !== row.id)
         if (this.currentDb && this.currentDb.id === row.id) {
           this.currentView = 'list'
           this.currentDb = null
         }
         await this.persistDatabases()
+      await this.hydrateGwpFromDb()
         this.$message.success('已删除')
       }).catch(() => {})
     },
@@ -1714,8 +1844,9 @@ export default {
     openFactorAdd() {
       this.factorEditMode = false
       this.factorEditIndex = -1
+      this.factorTab = 'basic'
       this.factorForm = {
-        name: '', nameEn: '', activityId: '', intensityType: '', category: '能源', gasType: 'CO₂e', year: String(new Date().getFullYear()),
+        name: '', nameEn: '', activityId: '', intensityType: '', category: '能源', factorKind: 'emission_factor', gasType: 'CO₂e', year: String(new Date().getFullYear()),
         value: '', factorUnit: '', activityUnit: '', region: '全国',
         qualityType: 'dqr', dqr: 4, uncertainty: '±10%', tagsInput: '', techInfo: '', citation: '', techRoute: '', materialOrigin: '', systemBoundary: 'cradle-to-gate'
       }
@@ -1724,10 +1855,11 @@ export default {
     openFactorEdit(row) {
       this.factorEditMode = true
       this.factorEditIndex = this.currentDb.factors.indexOf(row)
+      this.factorTab = 'basic'
       const qualityType = row.authoritative ? 'auth' : (row.dqr ? 'dqr' : 'uncertainty')
       this.factorForm = {
         name: row.name, nameEn: row.nameEn || '', activityId: row.activityId || '', intensityType: row.intensityType || '',
-        category: row.category, gasType: row.gasType, year: row.year,
+        category: row.category, factorKind: row.factorKind || 'emission_factor', gasType: row.gasType, year: row.year,
         value: row.value, factorUnit: row.factorUnit, activityUnit: row.activityUnit || '',
         region: row.region, qualityType,
         dqr: row.dqr || 4, uncertainty: row.uncertainty || '±10%',
@@ -1736,23 +1868,37 @@ export default {
       }
       this.showFactorDialog = true
     },
+    // 因子种类切换：非排放类清空气体类型（折标/含碳/GWP 等参数类无需 gasType）
+    onFactorKindChange(val) {
+      if (!this.isEmissionKind) this.factorForm.gasType = ''
+    },
     async saveFactor() {
       const f = this.factorForm
-      if (!f.name || !f.value || !f.factorUnit || !f.activityUnit) {
-        this.$message.warning('因子名称、因子值、因子单位、活动数据单位为必填项')
+      if (!f.name || !f.value || !f.factorUnit) {
+        this.$message.warning('因子名称、因子值、因子单位为必填项')
         return
       }
-      // 气体口径与单位交叉校验（矛盾即拦截）
-      const parsedGas = this.parseGasType(f.factorUnit)
-      if (parsedGas && parsedGas !== f.gasType) {
-        this.$message.warning('气体口径与因子单位矛盾：单位「' + f.factorUnit + '」的分子为 ' + parsedGas + '，与所选口径 ' + f.gasType + ' 不一致，请修正')
+      // 保存前强制用智能体推导值覆盖只读字段（防残留手改值）
+      this.autoFillFactorForm(true)
+      // 活动单位 / 气体口径：由因子单位确定性推导，覆盖用户残留值
+      const derivedActivityUnit = this.inferActivityUnit(f.factorUnit)
+      if (derivedActivityUnit) f.activityUnit = derivedActivityUnit
+      // 仅排放类因子从单位解析气体类型；折标系数/含碳参数/GWP 等参数类无 gasType，不得误填
+      if (this.isEmissionKind) {
+        const parsedGas = this.parseGasType(f.factorUnit)
+        if (parsedGas) f.gasType = parsedGas
+      } else {
+        f.gasType = ''
+      }
+      if (!f.activityUnit) {
+        this.$message.warning('无法从因子单位「' + f.factorUnit + '」推导活动数据单位，请修正因子单位')
         return
       }
       const factor = {
         factorId: this.factorEditMode
           ? this.currentDb.factors[this.factorEditIndex].factorId
           : this.genFactorId(this.currentDb, f.category),
-        name: f.name, category: f.category, gasType: f.gasType, year: f.year,
+        name: f.name, category: f.category, factorKind: f.factorKind || 'emission_factor', gasType: f.gasType, year: f.year,
         value: f.value, factorUnit: f.factorUnit, activityUnit: f.activityUnit, region: this.normalizeRegion(f.region),
         tags: this.factorTagsPreview
       }
@@ -1773,6 +1919,7 @@ export default {
       }
       this.currentDb.factorCount = this.currentDb.factors.length
       await this.persistDatabases()
+      await this.hydrateGwpFromDb()
       this.showFactorDialog = false
       this.$message.success(this.factorEditMode ? '因子已更新' : '因子已新增：' + factor.factorId)
     },
@@ -1782,6 +1929,8 @@ export default {
         if (idx > -1) this.currentDb.factors.splice(idx, 1)
         this.currentDb.factorCount = this.currentDb.factors.length
         await this.persistDatabases()
+        await this.hydrateGwpFromDb()
+        this.clampFactorPage()
         this.$message.success('已删除')
       }).catch(() => {})
     },
@@ -1813,10 +1962,11 @@ export default {
       return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
     },
     downloadFactorTemplate() {
-      const headers = ['因子编码', '活动标识', '因子名称', '英文原名', '类别', '气体口径', '强度口径', '因子值', '因子单位', '活动数据单位', '适用地区', '年份', '质量表征类型', 'DQR评分', '不确定度', '匹配关键词', '技术适用条件', '出处', '技术路线', '材料属性', '系统边界', '场景编码', '标准编码', '来源库', '来源版本', '来源记录ID', '授权说明', '生效日期', '失效日期']
+      const headers = ['因子编码', '活动标识', '因子名称', '英文原名', '类别', '因子种类', '气体口径', '强度口径', '因子值', '因子单位', '活动数据单位', '适用地区', '年份', '质量表征类型', 'DQR评分', '不确定度', '匹配关键词', '技术适用条件', '出处', '技术路线', '材料属性', '系统边界', '场景编码', '标准编码', '来源库', '来源版本', '来源记录ID', '授权说明', '生效日期', '失效日期']
       const rows = [
-        ['', 'electricity_generation_pv', '光伏发电排放因子', 'Photovoltaic', '能源', 'CO₂e', '', '0.048', 'kgCO₂e/kWh', 'kWh', '全国', '2023', 'DQR评分', '4', '', '光伏,绿电,电力', '适用于自发自用光伏电力', 'CPCD 2026版', '光伏发电', '', 'cradle-to-gate', 'footprint,pef', '', 'CPCD', '2026版', 'CPCD-EN-004', '', '', ''],
-        ['', 'material_steel_eaf', '电炉再生钢材', '', '原材料', 'CO₂e', '', '0.67', 'kgCO₂e/kg', 'kg', '全国', '2024', 'DQR评分', '4', '', '钢材,电炉,废钢,再生钢', '全废钢电炉冶炼', '行业统计', '电炉', '再生', 'cradle-to-gate', 'footprint,pef', '', 'CUSTOM', 'v1.0', '', '', '', '']
+        ['', 'electricity_generation_pv', '光伏发电排放因子', 'Photovoltaic', '能源', 'emission_factor', 'CO₂e', '', '0.048', 'kgCO₂e/kWh', 'kWh', '全国', '2023', 'DQR评分', '4', '', '光伏,绿电,电力', '适用于自发自用光伏电力', 'CPCD 2026版', '光伏发电', '', 'cradle-to-gate', 'footprint,pef', '', 'CPCD', '2026版', 'CPCD-EN-004', '', '', ''],
+        ['', 'material_steel_eaf', '电炉再生钢材', '', '原材料', 'emission_factor', 'CO₂e', '', '0.67', 'kgCO₂e/kg', 'kg', '全国', '2024', 'DQR评分', '4', '', '钢材,电炉,废钢,再生钢', '全废钢电炉冶炼', '行业统计', '电炉', '再生', 'cradle-to-gate', 'footprint,pef', '', 'CUSTOM', 'v1.0', '', '', '', ''],
+        ['', 'fuel-coal_tce', '原煤折标系数', '', '能源', 'energy_conversion', '', '', '0.7143', 'tce/t', 't', '全国', '2023', '', '', '', '', '按低位发热量折算标准煤', '', '', '', '', '', '', '', '', '', '', '', '']
       ]
       const csv = '\uFEFF' + [headers].concat(rows).map(r => r.map(this.csvEscape).join(',')).join('\n')
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
@@ -1831,9 +1981,19 @@ export default {
     handleImportFile(e) {
       const file = e.target.files[0]
       if (!file) return
+      // ===== 按库适配器导入：当前库已注册适配器时，走适配器解析（xlsx/xml 等非 CSV 格式）=====
+      const dbId = this.currentDb ? this.currentDb.id : ''
+      const adapter = FACTOR_IMPORT_ADAPTERS[dbId]
+      const ext = (file.name.match(/\.([^.]+)$/) || [])[1] ? ('.' + (file.name.match(/\.([^.]+)$/) || [])[1]).toLowerCase() : ''
+      const isCsv = ext === '.csv'
+      if (adapter && !isCsv) {
+        this.handleAdapterImportFile(file, dbId, adapter, ext)
+        return
+      }
+      // ===== 通用 CSV 导入（原逻辑）=====
       const HEADER_MAP = {
         '因子编码': 'factorId', '活动标识': 'activityId', '因子名称': 'name', '英文原名': 'nameEn',
-        '类别': 'category', '气体口径': 'gasType', '强度口径': 'intensityType', '因子值': 'value',
+        '类别': 'category', '因子种类': 'factorKind', '气体口径': 'gasType', '强度口径': 'intensityType', '因子值': 'value',
         '因子单位': 'factorUnit', '活动数据单位': 'activityUnit', '适用地区': 'region', '年份': 'year',
         '质量表征类型': 'qualityType', 'DQR评分': 'dqr', '不确定度': 'uncertainty',
         '匹配关键词': 'tags', '技术适用条件': 'techInfo', '出处': 'citation',
@@ -1857,7 +2017,7 @@ export default {
         }
         const parsed = []
         const errors = []
-        const existingIds = new Set(this.currentDb.factors.map(f => f.factorId))
+        const existingIds = new Set((this.currentDb.factors || []).map(f => f.factorId))
         for (let r = 1; r < rows.length; r++) {
           const cells = rows[r]
           if (!cells || cells.every(c => !String(c).trim())) continue
@@ -1898,17 +2058,23 @@ export default {
           if (qType === 'DQR评分' && !(parseFloat(get('dqr')) > 0)) qualityBad = true
           if (qType === '不确定度' && !get('uncertainty')) qualityBad = true
           const fid = get('factorId')
+          // 因子种类：排放类才有气体口径；折标/含碳/GWP 等参数类 gasType 留空
+          const fk = get('factorKind') || 'emission_factor'
+          const isEmission = fk === 'emission_factor' || fk === 'lca_unit_process' || fk === 'lcia_characterization_factor'
           // 气体口径与单位交叉校验：显式填写>单位解析>默认CO₂e；显式值与单位矛盾则报错
           const unitParsed = this.parseGasType(get('factorUnit'))
           const explicitGasRaw = get('gasType')
           const explicitGas = explicitGasRaw ? (this.parseGasType(explicitGasRaw) || explicitGasRaw) : ''
-          let gasType = 'CO₂e'
+          let gasType = ''
           let gasConflict = false
-          if (explicitGas) {
-            gasType = explicitGas
-            if (unitParsed && unitParsed !== explicitGas) gasConflict = true
-          } else if (unitParsed) {
-            gasType = unitParsed
+          if (isEmission) {
+            gasType = 'CO₂e'
+            if (explicitGas) {
+              gasType = explicitGas
+              if (unitParsed && unitParsed !== explicitGas) gasConflict = true
+            } else if (unitParsed) {
+              gasType = unitParsed
+            }
           }
           if (miss.length) {
             errors.push({ rowNo: r + 1, reason: '缺少必填：' + miss.join('、') })
@@ -1928,7 +2094,7 @@ export default {
           }
           const factor = {
             factorId: fid || null,
-            name: get('name'), category: categoryVal || '能源', gasType: gasType,
+            name: get('name'), category: categoryVal || '能源', factorKind: fk, gasType: gasType,
             value: get('value'), factorUnit: get('factorUnit'), activityUnit: activityUnitVal,
             region: this.normalizeRegion(get('region')) || '全国', year: get('year') || String(new Date().getFullYear()),
             tags: get('tags').split(/[,，]/).map(t => t.trim()).filter(Boolean),
@@ -1985,6 +2151,90 @@ export default {
       }
       reader.readAsText(file, 'UTF-8')
     },
+    // 按库适配器导入：解析原始库文件 → 统一因子行 → 复用 CSV 的预填/预览/入库链路
+    handleAdapterImportFile(file, dbId, adapter, ext) {
+      const acceptExts = (adapter.accept || '').split(',').map(s => s.trim().toLowerCase())
+      if (!acceptExts.includes(ext)) {
+        this.$message.warning('「' + adapter.label + '」仅支持 ' + adapter.accept + ' 格式，请切换对应因子库后再导入')
+        return
+      }
+      const reader = new FileReader()
+      reader.onload = (ev) => {
+        let result
+        try {
+          result = runAdapter(dbId, ev.target.result, { systemModel: 'cut-off' })
+        } catch (err) {
+          this.$message.error('解析失败：' + (err && err.message ? err.message : err))
+          return
+        }
+        if (!result.rows.length && result.errors.length) {
+          this.$message.error('解析失败：' + result.errors[0].reason)
+          return
+        }
+        // 适配器产出的 factorRow 字段对齐 normalizeFactor 输入（factorValue 需映射为导入预览的 value 字段）
+        const parsed = []
+        const errors = []
+        const existingIds = new Set((this.currentDb.factors || []).map(f => f.factorId))
+        result.rows.forEach((fr, idx) => {
+          const rowNo = idx + 1
+          const name = (fr.name || '').trim()
+          const value = fr.factorValue != null && fr.factorValue !== '' ? String(fr.factorValue) : ''
+          const miss = []
+          if (!name) miss.push('因子名称')
+          if (!value) miss.push('因子值')
+          if (!fr.factorUnit) miss.push('因子单位')
+          if (miss.length) {
+            errors.push({ rowNo, reason: '缺少必填：' + miss.join('、') })
+            return
+          }
+          if (fr.factorId && existingIds.has(fr.factorId)) {
+            errors.push({ rowNo, reason: '因子编码 ' + fr.factorId + ' 已存在' })
+            return
+          }
+          if (fr.factorId) existingIds.add(fr.factorId)
+          const factor = {
+            factorId: fr.factorId || null,
+            name: name,
+            nameEn: fr.nameEn,
+            category: fr.category || this.inferCategory(name) || '能源',
+            factorKind: fr.factorKind || 'emission_factor',
+            gasType: (fr.factorKind && fr.factorKind !== 'emission_factor' && fr.factorKind !== 'lca_unit_process' && fr.factorKind !== 'lcia_characterization_factor')
+              ? ''
+              : (fr.gasType || this.parseGasType(fr.factorUnit) || 'CO₂e'),
+            value: value,
+            factorUnit: fr.factorUnit,
+            activityUnit: fr.activityUnit || this.inferActivityUnit(fr.factorUnit),
+            region: this.normalizeRegion(fr.region) || '全国',
+            year: fr.year || String(new Date().getFullYear()),
+            tags: fr.tags || [],
+            sourceLibraryId: dbId,
+            sourceVersionId: this.currentDb ? this.currentDb.version : '',
+            sourceRecordId: fr.sourceRecordId,
+            systemBoundary: fr.systemBoundary,
+            methodology: fr.methodology,
+            systemModel: fr.systemModel,
+            gwpVersion: fr.gwpVersion,
+            dataQuality: fr.dataQuality,
+            dqr: fr.dqr,
+            uncertainty: fr.uncertainty,
+            authoritative: fr.authoritative,
+            citation: fr.citation,
+            techRoute: fr.techRoute,
+            materialOrigin: fr.materialOrigin
+          }
+          if (fr.activityId) factor.activityId = fr.activityId
+          if (fr.regionLevel) factor.regionLevel = fr.regionLevel
+          parsed.push(factor)
+        })
+        result.errors.forEach(er => errors.push(er))
+        this.importFileName = file.name
+        this.importRows = parsed
+        this.importErrors = errors
+        this.importStep = 2
+      }
+      if (ext === '.spold' || ext === '.xml') reader.readAsText(file, 'UTF-8')
+      else reader.readAsArrayBuffer(file)
+    },
     async doImport() {
       const batchId = 'batch-' + Date.now()
       const normalizedRows = this.importRows.map(f => {
@@ -1998,9 +2248,11 @@ export default {
           publisher: this.currentDb ? this.currentDb.publisher : ''
         })
       })
+      if (!Array.isArray(this.currentDb.factors)) this.$set(this.currentDb, 'factors', [])
       normalizedRows.forEach(f => this.currentDb.factors.push(f))
       this.currentDb.factorCount = this.currentDb.factors.length
       await this.persistDatabases()
+      await this.hydrateGwpFromDb()
       recordImportBatch({
         batchId,
         fileName: this.importFileName,
@@ -2020,10 +2272,54 @@ export default {
       this.importRows = []
       this.importErrors = []
       if (this.$refs.importFileInput) this.$refs.importFileInput.value = ''
+    },
+    /* ---------------- 因子表格自适应高度（内部滚动的前提） ----------------
+       el-table 只有拿到「像素值」的 max-height 才会把 body-wrapper 变成滚动容器；
+       max-height="100%" 在 flex 链里常常解析不出，表格按内容撑满 → 没有滚动条。
+       这里直接量 table-scroll 的可视高度写进去，并监听窗口 / 容器尺寸变化。 */
+    bindFactorTableAutoHeight() {
+      if (!this._factorTableResizeBound) {
+        this._factorTableResizeBound = true
+        window.addEventListener('resize', this.onFactorTableResize)
+      }
+      this.$nextTick(() => {
+        this.refreshFactorTableHeight()
+        const box = this.$refs.factorTableBox
+        if (box && typeof ResizeObserver !== 'undefined' && !this._factorTableObserver) {
+          this._factorTableObserver = new ResizeObserver(() => this.refreshFactorTableHeight())
+          this._factorTableObserver.observe(box)
+        }
+      })
+    },
+    onFactorTableResize() {
+      if (this._factorTableRaf) cancelAnimationFrame(this._factorTableRaf)
+      this._factorTableRaf = requestAnimationFrame(() => this.refreshFactorTableHeight())
+    },
+    refreshFactorTableHeight() {
+      const box = this.$refs.factorTableBox
+      if (!box || this.currentView === 'list' || this.isTimeSpaceDb) return
+      // 减去 table-scroll 的上下 padding（4px + 0）并留 2px 余量，避免出现外层滚动条
+      const h = Math.floor(box.clientHeight - 6)
+      if (h > 160 && Math.abs(h - this.factorTableHeight) > 2) {
+        this.factorTableHeight = h
+      }
     }
   },
   mounted() {
     this.loadDatabases()
+    this.bindFactorTableAutoHeight()
+  },
+  activated() {
+    // keep-alive 场景下重新进场也要重算，避免拿到离开时的高度
+    this.$nextTick(this.refreshFactorTableHeight)
+  },
+  beforeDestroy() {
+    window.removeEventListener('resize', this.onFactorTableResize)
+    if (this._factorTableRaf) cancelAnimationFrame(this._factorTableRaf)
+    if (this._factorTableObserver) {
+      this._factorTableObserver.disconnect()
+      this._factorTableObserver = null
+    }
   }
 }
 </script>
@@ -2050,11 +2346,6 @@ export default {
 .page-title i { color: #0067FE; }
 .page-desc { font-size: 13px; color: #909399; margin: 0; }
 
-/* 因子匹配规则配置 */
-.rule-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
-.rule-tip { margin-left: auto; font-size: 13px; color: #909399; }
-.rule-table-scroll { max-height: 60vh; overflow-y: auto; }
-.rule-table-scroll .el-input__inner { padding: 0 6px; font-size: 13px; }
 .stats-row { display: flex; gap: 16px; margin-bottom: 16px; flex-shrink: 0; }
 .stat-card {
   flex: 1; background: #fff; border-radius: 8px; padding: 16px 20px;
@@ -2153,6 +2444,42 @@ export default {
 .aid-cand:hover { background: rgba(0,103,254,0.06); }
 .aid-empty { font-size: 13px; color: #C0C4CC; text-align: center; padding: 12px; }
 .aid-sug { color: #00A8A0; }
+
+/* 因子详情表单：两区拆分（基础信息 / 智能体标签） */
+.factor-zone-label {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 14px; font-weight: 600; color: #303133;
+  padding: 8px 0 6px; border-bottom: 1px solid #ebeef5; margin-bottom: 10px;
+}
+.factor-zone-label .factor-zone-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: #0067FE;
+}
+.factor-zone-label.factor-zone-agent { color: #E6A23C; }
+.factor-zone-label.factor-zone-agent .factor-zone-dot { background: #E6A23C; }
+.factor-zone-label .el-button { border: none; }
+.agent-tag-panel {
+  background: #fafbfc; border: 1px dashed #e6ebf2; border-radius: 6px;
+  padding: 10px 12px; margin-bottom: 14px;
+}
+.agent-tag-row {
+  display: flex; align-items: center; min-height: 26px;
+  padding: 3px 0; border-bottom: 1px solid #f2f4f7;
+}
+.agent-tag-row:last-child { border-bottom: none; }
+.agent-tag-label {
+  width: 80px; flex-shrink: 0; font-size: 13px; color: #909399;
+}
+.agent-tag-value { color: #303133; }
+.agent-tag-empty { font-size: 13px; color: #C0C4CC; }
+.agent-tag-tags { align-items: flex-start; }
+/* 因子对话框底部：取消/保存右对齐 */
+.factor-dialog-footer { display: flex; align-items: center; }
+.factor-footer-spacer { flex: 1; }
+/* 因子表单页签 */
+.factor-tabs { margin-bottom: 4px; }
+.factor-tabs .el-tabs__content { overflow: visible; }
+.agent-tab-badge { margin-left: 4px; vertical-align: middle; }
+.agent-tab-badge .el-badge__content { top: 0; }
 .q-num { font-size: 13px; font-weight: 700; color: #0067FE; font-family: 'Consolas', monospace; }
 .q-bar { width: 40px; height: 5px; border-radius: 3px; background: #ebeef5; overflow: hidden; }
 .q-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #67C23A, #0067FE); }
@@ -2182,31 +2509,80 @@ export default {
   font-weight: 600;
   color: var(--text-primary, #0f172a);
 }
+/* 详情页表格：纵向滚动交给 el-table 自身（表头固定 + 底部横向滚动条常驻），
+   max-height 由 JS 量成像素（见 refreshFactorTableHeight）注入到行内样式，
+   这里不能再写 height/max-height:100%，否则会与行内样式打架导致不滚动 */
 .table-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: 4px 4px 0 4px;
 }
-/* 因子库详情视图：因子表格滚动容器 */
-.detail-table-scroll {
-  flex: 1;
+.table-scroll > .el-table.factor-detail-table {
+  flex: 0 0 auto;
   min-height: 0;
-  overflow: auto;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  box-shadow: var(--shadow-card);
-  padding: 4px 4px 0 4px;
 }
+/* el-table 内部滚动条：纵向常驻可见，横向默认即可 */
+.factor-detail-table >>> .el-table__body-wrapper::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.factor-detail-table >>> .el-table__body-wrapper::-webkit-scrollbar-track {
+  background: #f5f7fa;
+  border-radius: 5px;
+}
+.factor-detail-table >>> .el-table__body-wrapper::-webkit-scrollbar-thumb {
+  background: #c8d0dc;
+  border-radius: 5px;
+  border: 2px solid #f5f7fa;
+}
+.factor-detail-table >>> .el-table__body-wrapper::-webkit-scrollbar-thumb:hover {
+  background: #a8b4c4;
+}
+.factor-detail-table >>> .el-table__body-wrapper::-webkit-scrollbar-corner {
+  background: #f5f7fa;
+}
+/* 因子库详情视图：与列表页保持同一套「白卡片 + 标题栏 + 滚动态表格 + 分页条」视觉 */
+.detail-toolbar {
+  margin: 8px 12px 0;
+  flex-shrink: 0;
+}
+.format-desc-bar {
+  margin: 8px 12px 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #909399;
+  background: #f6f8fb;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.format-desc-bar i { margin-right: 4px; }
+.inline-tip {
+  margin-left: 12px;
+  font-size: 13px;
+  color: #909399;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inline-tip i { margin-right: 6px; }
+.pg-hint {
+  color: #909399;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pg-hint b { color: #303133; font-weight: 600; }
 .pagination-bar {
   display: flex;
   justify-content: flex-end;
   align-items: center;
+  gap: 12px;
   padding: 8px 12px;
   border-top: 1px solid var(--border-color);
   flex-shrink: 0;
 }
+.pagination-bar .pg-hint { margin-right: auto; }
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -2361,3 +2737,4 @@ export default {
   border-bottom: 1px solid var(--border-color);
 }
 </style>
+

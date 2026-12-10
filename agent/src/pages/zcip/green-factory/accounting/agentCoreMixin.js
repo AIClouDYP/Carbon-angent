@@ -5,8 +5,20 @@
  */
 
 import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
-import { listAccountingTasks, createAccountingTask, updateAccountingTask, deleteAccountingTask } from '@/api/accounting'
+import { listAccountingTasks, createAccountingTask, updateAccountingTask, deleteAccountingTask, createReportArchive } from '@/api/accounting'
+import { listStandards } from '@/api/standards'
 import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
+import { computeIndicator } from '../../agent-center/data/formulaService'
+import { unifyCollectModel, rowBaseValue, rowBaseUnit, isUnified } from '../../agent-center/data/collectUnitTool'
+import {
+  PHASE_SCHEMA_VERSION,
+  normalizePhaseDetails,
+  migrateLegacyStepIndex,
+  resolveStepIndex,
+  buildTaskSnapshot,
+  archiveIdForTask,
+  buildArchivePayload
+} from './greenFactoryTaskState'
 
 const STORAGE_KEY = 'zcf_task_list'
 
@@ -296,7 +308,8 @@ export default {
 
       // ===== 5 阶段定义 =====
       phases: [
-        { key: 'STANDARD_ADAPT', name: '标准规则适配', icon: 'el-icon-reading', desc: '加载标准·信息带出·资格核验·材料匹配', libraries: ['政策标准库', '组织资源库', '佐证材料库'] },
+        { key: 'STANDARD_ADAPT', name: '标准规则适配', icon: 'el-icon-reading', desc: '评价标准·产品信息·企业信息·自评资格', libraries: ['政策标准库', '组织资源库', '佐证材料库'] },
+        { key: 'MODEL_SETUP', name: '核算模型搭建', icon: 'el-icon-set-up', desc: '按标准指标搭建参数模型·绑定数据源与因子', libraries: ['政策标准库', '组织资源库', '组织模板库'] },
         { key: 'DATA_COLLECTION', name: '数据收集与校验', icon: 'el-icon-s-data', desc: '活动数据收集·因子匹配·质量校验', libraries: ['统一数据底座', '排放因子库', '佐证材料库'] },
         { key: 'EVALUATION', name: '指标核算与评价', icon: 'el-icon-cpu', desc: '核算·核心指标评价', libraries: ['政策标准库', '核算公式库'] },
         { key: 'MATERIAL_REPORT', name: '数据溯源与材料归档', icon: 'el-icon-document', desc: '证据链·材料目录·归档下载', libraries: ['佐证材料库', '报告与方案库'] }
@@ -323,9 +336,9 @@ export default {
         {
           icon: 'el-icon-s-home',
           title: '欢迎使用绿色工厂自评价智能体',
-          text: '这里是绿色工厂自评价工作空间。基于绿色工厂评价标准，为您提供4阶段智能自评辅助服务，涵盖标准适配、数据收集、核算评价、数据溯源与归档全流程。',
+          text: '这里是绿色工厂自评价工作空间。基于绿色工厂评价标准，为您提供5阶段智能自评辅助服务，涵盖标准适配、核算模型搭建、数据收集、核算评价、数据溯源与归档全流程。',
           features: [
-            { icon: 'el-icon-reading', title: '4阶段流程', desc: '标准适配→数据收集→核算评价→溯源归档', color: '#0067FE' },
+            { icon: 'el-icon-reading', title: '5阶段流程', desc: '标准适配→模型搭建→数据收集→核算评价→溯源归档', color: '#0067FE' },
             { icon: 'el-icon-s-data', title: '五化指标', desc: '能源低碳化·资源高效化·生产洁净化·产品绿色化·用地集约化', color: '#0067FE' },
             { icon: 'el-icon-share', title: '9个基础库', desc: '标准/资源/模板/底座/因子/公式/大纲模板/材料/建设方案全支撑', color: '#ED7B2F' }
           ],
@@ -335,7 +348,7 @@ export default {
         {
           icon: 'el-icon-chat-dot-round',
           title: '智能对话区',
-          text: '页面中间为对话区，直接向小易提问或下达指令。输入企业名称即可开始自评，小易会引导您完成4阶段流程。',
+          text: '页面中间为对话区，直接向小易提问或下达指令。输入企业名称即可开始自评，小易会引导您完成5阶段流程。',
           features: [
             { icon: 'el-icon-video-play', title: '快速开始', desc: '输入企业名称即可创建自评项目', color: '#0067FE' },
             { icon: 'el-icon-magic-stick', title: '智能问答', desc: '「指标分类」「基础库」「溯源链」即问即答', color: '#0067FE' },
@@ -359,19 +372,19 @@ export default {
         {
           icon: 'el-icon-folder-opened',
           title: '自评项目列表',
-          text: '页面右侧为自评项目列表，展示所有已创建的绿色工厂自评项目。点击项目卡片即可进入4阶段自评辅助流程。',
+          text: '页面右侧为自评项目列表，展示所有已创建的绿色工厂自评项目。点击项目卡片即可进入5阶段自评辅助流程。',
           features: [
             { icon: 'el-icon-aim', title: '进度跟踪', desc: '实时显示每个项目的当前阶段和进度', color: '#0067FE' },
             { icon: 'el-icon-right', title: '一键进入', desc: '点击卡片即可继续推进自评流程', color: '#0067FE' },
             { icon: 'el-icon-delete', title: '项目管理', desc: '支持删除已完成的自评项目', color: '#F56C6C' }
           ],
-          tip: '进入项目后，右侧将切换为4阶段任务进度面板。',
+          tip: '进入项目后，右侧将切换为5阶段任务进度面板。',
           iconStyle: {}
         },
         {
           icon: 'el-icon-set-up',
-          title: '4阶段任务进度',
-          text: '进入具体自评项目后，右侧展示4阶段任务进度面板。每个阶段显示当前状态（进行中/已完成）、进度条和关联基础库。输入"下一步"即可推进流程。',
+          title: '5阶段任务进度',
+          text: '进入具体自评项目后，右侧展示5阶段任务进度面板。每个阶段显示当前状态（进行中/已完成）、进度条和关联基础库。输入"下一步"即可推进流程。',
           features: [
             { icon: 'el-icon-reading', title: '阶段1·标准适配', desc: '加载标准·信息带出·资格核验·材料匹配', color: '#0067FE' },
             { icon: 'el-icon-s-data', title: '阶段2·数据收集', desc: '活动数据收集·因子匹配·质量校验', color: '#0067FE' },
@@ -477,7 +490,9 @@ export default {
           label: '《绿色工厂评价通则》（GB/T 36132-2025）',
           baselineYear: '2025',
           standard: '《绿色工厂评价通则》（GB/T 36132-2025）',
-          sceneOptions: [{ key: 'manufacturing', label: '制造型企业' }, { key: 'computing', label: '零碳算力设施' }]
+        standardCode: 'GB/T 36132-2025',
+        standardVersion: '2025',
+        sceneOptions: [{ key: 'manufacturing', label: '制造型企业' }]
         }
       ],
 
@@ -884,6 +899,9 @@ export default {
 
       // ===== 阶段专属内容演示数据（小米汽车工厂） =====
       phaseDetails: {
+        model: {
+          indicatorModels: []
+        },
         0: {
           standard: {
             name: '绿色工厂评价通则（GB/T 36132-2025）',
@@ -1693,6 +1711,8 @@ export default {
       fullPreviewVisible: false,
       isPolishing: false,
       isReportArchived: false,
+      isArchivingReport: false,
+      archiveId: '',
       // 因上游阶段变更需重新确认的下游阶段索引（方案A：可编辑回溯 + 失效标记）
       invalidatedStages: [],
       // 四道关键确认留痕（谁/何时/确认了什么，方案 saveConfirmRecord Tool）
@@ -1779,7 +1799,7 @@ export default {
       },
       // 产品构成展示文本（从产品产量参数汇总）
       productComposeText() {
-        const groups = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
+        const groups = (this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []
         const found = []
         groups.forEach(g => {
           (g.subs || []).forEach(s => {
@@ -1796,7 +1816,7 @@ export default {
       },
       // 阶段2 按一级指标分组
       collectByCategory() {
-        const groups = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
+        const groups = (this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []
         const order = ['能源低碳化', '资源高效化', '生产洁净化', '产品绿色化', '用地集约化']
         const map = {}
         groups.forEach(g => {
@@ -1813,33 +1833,49 @@ export default {
         return order.filter(c => map[c]).map(c => map[c])
       },
       // 阶段3 指标（跟随强度口径动态调整指标1）
+      /**
+       * 阶段3 指标值：优先生成「公式库求值」结果，写死值仅作无法求值时的演示兜底。
+       * 口径：标准配置决定指标结构与约束，Skill 只组装默认值，页面不硬编码结果。
+       * 返回 newValue / newDetail / calcSource 三个字段，供模板区分「计算值」与「演示值」。
+       */
+      /** 指标展示值：能由公式库求值就用计算值，否则退回写死的演示值（并在 detail 标注） */
+      indicatorValue(ind) {
+        const r = this.formulaResult(ind)
+        if (r.ok) return { value: r.value, detail: r.detail, fromFormula: true, clause: r.clause }
+        return { value: (ind && ind.value) || '', detail: (ind && ind.detail) || '', fromFormula: false, reason: r.reason }
+      },
       dynamicIndicators() {
-        const inds = (this.phaseDetails[2] && this.phaseDetails[2].indicators) || []
-        if (this.intensityBasis !== 'product') return inds
-        const g = ((this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []).find(x => x.no === '1')
-        if (!g) return inds
-        // 综合能耗 = 独立计量产品明细 + 共用计量项
-        let energy = this.sharedTotal(g)
-        Object.keys(g.productItems || {}).forEach(k => { energy += this.itemSum(g, k) })
-        // 总产量
-        let output = 0
-        Object.keys(g.productOutputs || {}).forEach(k => {
-          const ov = g.productOutputs[k]
-          output += parseFloat(String(ov && ov.value !== undefined ? ov.value : ov)) || 0
-        })
-        const val = output ? (energy / output).toFixed(4) : ''
+        const inds = (this.phaseDetails[3] && this.phaseDetails[3].indicators) || []
         return inds.map(i => {
-          if (i.no !== '1') return i
-          return Object.assign({}, i, {
-            value: val,
-            unit: 'tce/辆',
-            detail: '综合能耗 ' + energy.toFixed(1) + ' tce ÷ 总产量 ' + output + ' 辆 = ' + val + ' tce/辆'
-          })
+          // 指标 1（能源消耗强度）在产品口径下分母换成总产量，需单独处理；其余指标统一走公式库
+          if (i.no === '1' && this.intensityBasis === 'product') {
+            const g = ((this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []).find(x => x.no === '1')
+            if (g) {
+              // 综合能耗 = 独立计量产品明细 + 共用计量项（与 subs.E 口径一致）
+              let energy = this.sharedTotal(g)
+              Object.keys(g.productItems || {}).forEach(k => { energy += this.itemSum(g, k) })
+              let output = 0
+              Object.keys(g.productOutputs || {}).forEach(k => {
+                const ov = g.productOutputs[k]
+                output += parseFloat(String(ov && ov.value !== undefined ? ov.value : ov)) || 0
+              })
+              const val = output ? (energy / output).toFixed(4) : ''
+              return Object.assign({}, i, {
+                value: val,
+                unit: 'tce/辆',
+                detail: '综合能耗 ' + energy.toFixed(1) + ' tce ÷ 总产量 ' + output + ' 辆 = ' + val + ' tce/辆',
+                calcSource: 'formula'
+              })
+            }
+          }
+          const v = this.indicatorValue(i)
+          if (!v.fromFormula) return i
+          return Object.assign({}, i, { value: v.value, detail: v.detail, calcSource: 'formula' })
         })
       },
       // 阶段2 待处理统计（三态：待补充 / 待确认）
       collectPendingCount() {
-        const groups = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
+        const groups = (this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []
         let missing = 0
         let pending = 0
         const check = obj => {
@@ -1988,7 +2024,7 @@ export default {
         return '需改进后申报'
       },
       greenScoreSummary() {
-        const inds = (this.phaseDetails[2] && this.phaseDetails[2].indicators) || []
+        const inds = (this.phaseDetails[3] && this.phaseDetails[3].indicators) || []
         return {
           total: inds.length,
           met: inds.filter(i => i.status === 'met').length,
@@ -2014,11 +2050,11 @@ export default {
     },
     // 阶段4：建设目标按核心/自主目标分组（目标设定、年度分解、差距分析三表共用）
     phase5GoalGroups() {
-      const rows = (this.phaseDetails[3] && this.phaseDetails[3].goals ? this.phaseDetails[3].goals.rows : []) || []
+      const rows = (this.phaseDetails[4] && this.phaseDetails[4].goals ? this.phaseDetails[4].goals.rows : []) || []
       return { core: rows.filter(r => r.core), self: rows.filter(r => !r.core) }
     },
     phase5GapGroups() {
-      const p4 = this.phaseDetails[3] || {}
+      const p4 = this.phaseDetails[4] || {}
       const gaps = p4.gaps || []
       const goalOf = n => ((p4.goals && p4.goals.rows ? p4.goals.rows.find(r => r.name === n) : null) || {})
       return {
@@ -2039,14 +2075,14 @@ export default {
     },
     // 阶段4：建设期年度目标年份列表（起始年起至期满年前一年；单年建设期为空）
     goalMidYears() {
-      const g = this.phaseDetails[3].goals
+      const g = this.phaseDetails[4].goals
       const arr = []
       for (let y = g.startYear; y < g.endYear; y++) arr.push(y)
       return arr
     },
     // 阶段4：建设期结束年份选择器可选范围（不早于起始年 · 不晚于 2030 政策上限）
     goalEndYearPickerOptions() {
-      const g = this.phaseDetails[3].goals
+      const g = this.phaseDetails[4].goals
       return {
         disabledDate(time) {
           const y = time.getFullYear()
@@ -2057,6 +2093,22 @@ export default {
     // 新建任务：当前所选评价依据（决定评价年度/标准/资格条件）
     newTaskPlan() {
       return this.planVersions.find(v => v.id === this.newTaskForm.planId) || this.planVersions[0]
+    },
+    // 旧四阶段任务迁移到当前五阶段
+    migrateLegacyStepIndex(idx) {
+      return migrateLegacyStepIndex(idx)
+    },
+    buildIndicatorModels() {
+      const std = (this.phaseDetails[0] && this.phaseDetails[0].standard) || {}
+      const inds = Array.isArray(std.indicators) && std.indicators.length ? std.indicators : STANDARD_LIBRARY['GB/T 36132-2025'].indicators
+      const sourceOptions = ['统一数据底座', '组织资源库', '企业台账', '佐证材料库', '人工填报']
+      return inds.map((ind, index) => ({
+        key: 'MODEL-' + (ind.code || ind.no || index + 1),
+        name: ind.name || ind.indicator,
+        category: ind.category || '',
+        formulaId: ind.formulaId || '',
+        subModules: [{ symbol: 'P' + (index + 1), name: (ind.name || '评价指标') + '参数', itemLabel: '参数', sources: [{ name: '待绑定参数', unit: ind.unit || '', source: '待确认' }], sourceOptions }]
+      }))
     },
     // 评价年度选择器可选范围：政策评价年度前推3年 ~ 当前年份（稳定计算属性，供 picker-options 引用）
     baselineYearPickerOptions() {
@@ -2071,7 +2123,7 @@ export default {
     // 阶段4：数据溯源报告参数明细（从阶段3采集清单真实聚合——每行=指标/子模块/参数/活动数据/数据来源/因子/因子来源）
     evidenceParamRows() {
       const rows = []
-      const cm = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
+      const cm = (this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []
       cm.forEach(m => {
         m.subs.forEach(sub => {
           (sub.rows || []).forEach(r => {
@@ -2092,7 +2144,7 @@ export default {
     // 阶段4：建设期结束年份（v-model 受控：get 读 goals，set 进 changeGoalPeriod 联动重算）
     goalEndYearModel: {
       get() {
-        return String(this.phaseDetails[3].goals.endYear)
+        return String(this.phaseDetails[4].goals.endYear)
       },
       set(v) {
         if (v) this.changeGoalPeriod(Number(v))
@@ -2111,34 +2163,37 @@ export default {
           action: () => this.saveHistoryEdit()
         }
       }
-      if (i === 1) {
+      if (i === 2) {
+        if (this.collectPendingCount.total) {
+          return {
+            label: '下一项待处理（' + this.collectPendingCount.total + '）',
+            icon: 'el-icon-bottom',
+            hint: '待补充 ' + this.collectPendingCount.missing + ' 项 · 待确认 ' + this.collectPendingCount.pending + ' 项，逐项核对后推进',
+            type: 'primary',
+            action: () => this.locateNextPending()
+          }
+        }
         return {
           label: '数据确认',
           icon: 'el-icon-check',
-          hint: this.collectPendingCount.total ? ('尚有 ' + this.collectPendingCount.total + ' 项待处理，可点「全部确认」或逐项确认') : '数据收集与校验完成，确认后进入指标核算与评价',
+          hint: '数据收集与校验完成，确认后进入指标核算与评价',
           type: 'primary',
-          action: () => {
-            if (this.collectPendingCount.total) {
-              this.$message.warning('尚有 ' + this.collectPendingCount.total + ' 项待处理，请先确认（可点「全部确认」）')
-              return
-            }
-            this.nextPhase()
-          }
-        }
-      }
-      if (i === 2) {
-        return {
-          label: '确认核算结果并进入材料编制',
-          icon: 'el-icon-right',
-          hint: '确认 14 项指标核算结果与得分无误后，进入数据溯源与材料归档',
-          type: 'primary',
-          action: () => {
-            this.recordConfirm('confirm3', '核算与评价结果确认', '确认 14 项指标核算结果与对标赋分结果')
-            this.nextPhase()
-          }
+          action: () => this.nextPhase()
         }
       }
       if (i === 3) {
+        return {
+          label: '确认核算结果并进入材料编制',
+          icon: 'el-icon-right',
+          hint: '确认 ' + ((this.phaseDetails[3] && this.phaseDetails[3].indicators) || []).length + ' 项指标核算结果与得分无误后，进入数据溯源与材料归档',
+          type: 'primary',
+          action: () => {
+            this.recordConfirm('confirm3', '核算与评价结果确认', '确认 ' + ((this.phaseDetails[3] && this.phaseDetails[3].indicators) || []).length + ' 项指标核算结果与对标赋分结果')
+            this.nextPhase()
+          }
+        }
+      }
+      if (i === 4) {
         return {
           label: '完成自评',
           icon: 'el-icon-check',
@@ -2152,9 +2207,9 @@ export default {
       }
       if (i === 0) {
         return {
-          label: '确认并进入数据收集与校验',
+          label: '确认并进入核算模型搭建',
           icon: 'el-icon-right',
-          hint: '完成右侧企业信息与自评资格条件确认后推进',
+          hint: '完成右侧评价标准、产品信息、企业信息与自评资格条件确认后推进',
           type: 'primary',
           action: () => {
             const c = this.qualiConclusion()
@@ -2182,32 +2237,15 @@ export default {
           hint: '确认核算模型无误后进入数据收集与校验',
           type: 'primary',
           action: () => {
+            const models = (this.phaseDetails.model && this.phaseDetails.model.indicatorModels) || []
+            if (!models.length) {
+              this.$message.warning('尚未生成核算模型，请先确认标准指标并生成参数模型')
+              return
+            }
             this.recordConfirm('confirm2', '核算模型确认', '确认核算模型三级结构、指标归属与计算路径')
             this.nextPhase()
           }
         }
-      }
-      if (i === 4 && !this.phaseOps.goalConfirmed) {
-        return {
-          label: '确认建设目标',
-          icon: 'el-icon-aim',
-          hint: '确认期末目标与年度目标轨迹后，将对照目标给出优化建议（目标可调高，不得低于官方目标要求）',
-          type: 'primary',
-          action: () => this.toggleGoalConfirm()
-        }
-      }
-      if (i === 4 && this.phaseOps.adoptedMeasures.length > 0) {
-        return {
-          label: '生成改善计划并进入材料编制',
-          icon: 'el-icon-document',
-          hint: '采纳改善措施后生成改善计划，随即进入阶段四数据溯源与材料归档',
-          type: 'primary',
-          action: () => this.generatePlan()
-        }
-      }
-      if (i === 5) {
-        // 阶段4为最终阶段：无「推进」动作，底部操作（存档/导出/专家复核）由右侧内容区操作面板承载
-        return null
       }
       return null
     },
@@ -2239,6 +2277,56 @@ export default {
   },
 
   methods: {
+    formulaResult(ind) {
+      const cm = (this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []
+      const std = this.selectedStandard || 'GB/T 36132-2025'
+      const autoUnify = Array.isArray(cm) && cm.some(g => ((g && g.subs) || []).some(s => ((s && s.rows) || []).some(r => r && r.data && !isUnified(r))))
+      const r = computeIndicator({ name: ind && ind.name, scenario: 'GF', standardCode: std, collectModel: cm, autoUnify })
+      if (!r.ok) return { ok: false, reason: r.error, missing: r.missing || [] }
+      const unit = ind.unit || ''
+      const digits = unit === '%' ? 1 : (unit.indexOf('/') > -1 ? 4 : 2)
+      const shown = Number.isFinite(r.value) ? r.value.toFixed(digits) : ''
+      const expr = (r.entry && (r.entry.expression || r.entry.formula)) || ''
+      const parts = (r.trace || []).map(t => t.symbol + ' = ' + (Math.round(t.value * 100) / 100))
+      return {
+        ok: true,
+        value: shown,
+        detail: ind.name + '：' + expr + (parts.length ? '；' + parts.join('，') : '') + ' → ' + shown + (unit ? ' ' + unit : ''),
+        vars: r.vars,
+        trace: r.trace,
+        clause: r.clause || ''
+      }
+    },
+    // 评价依据从后端政策标准库加载，只展示绿色工厂场景且已生效的标准
+    async loadPlanVersionsFromBackend() {
+      try {
+        const res = await listStandards({ parseStatus: 'effective' })
+        const rows = (res.data || []).filter(s => Array.isArray(s.scenarios) && s.scenarios.includes('GF'))
+        const plans = rows.map(s => ({
+          id: 'std-' + s.code + '@' + (s.version || ''),
+          label: '《' + s.name + '》（' + s.code + '）',
+          baselineYear: String(s.year || new Date().getFullYear() - 1),
+          standard: '《' + s.name + '》（' + s.code + '）',
+          standardCode: s.code,
+          standardVersion: s.version || '',
+          scope: s.scope || '',
+          structured: s.structured || null,
+          sceneOptions: [{ key: 'manufacturing', label: '制造型企业' }]
+        }))
+        const fallback = this.planVersions.find(p => p.standardCode === 'GB/T 36132-2025') || this.planVersions[0]
+        const ordered = plans.sort((a, b) => {
+          const aGeneral = a.standardCode === 'GB/T 36132-2025' ? 0 : 1
+          const bGeneral = b.standardCode === 'GB/T 36132-2025' ? 0 : 1
+          return aGeneral - bGeneral || String(b.standardCode).localeCompare(String(a.standardCode), 'zh-CN')
+        })
+        this.planVersions = ordered.length ? ordered : [fallback]
+        if (!this.planVersions.some(p => p.id === this.newTaskForm.planId)) {
+          this.newTaskForm.planId = this.planVersions[0].id
+        }
+      } catch (e) {
+        console.error('[gf-standard] load failed', e && e.message)
+      }
+    },
     // 单击参数行：聚焦 + 左侧联动引导（兼容产品明细 / 普通参数两种结构）
     focusCollectParam(grp, it, productName) {
       this.currentCollectIndicator = grp.indicator
@@ -2298,7 +2386,7 @@ export default {
     },
     // 一键确认全部待确认参数（覆盖计算型/判定型/共用项/产量）
     confirmAllParams() {
-      const model = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
+      const model = (this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []
       let n = 0
       const mark = (obj) => {
         const v = obj.value
@@ -2505,7 +2593,7 @@ export default {
           '评价标准：<b>《绿色工厂评价通则》（GB/T 36132-2025）</b> · 制造型企业 · 评价年度 ' + this.baselineYear + ' 年<br/>' +
           '企业信息 <b>11 项</b>已由组织资源库带出，资格核验 <b style="color:#52c41a;">' + passCount + ' / ' + allChecks.length + ' 项</b>通过，证明材料自动匹配 6 份。<br/>' +
           '静态硬资格（法人 / 规上企业 / 产业政策 / 污染物达标 / 无淘汰装备）不满足时建议先整改，也可继续试算。<br/>' +
-          '→ 核对右侧「企业信息」与「自评资格条件」后，点击底部「确认并进入核算模型搭建」' +
+          '→ 按「评价标准 → 产品信息 → 企业信息 → 自评资格」核对后，点击底部「确认并进入数据收集与校验」' +
           '</div>',
         timestamp: '刚刚',
         suggestions: ['下载材料清单', '上传自评材料']
@@ -2542,33 +2630,60 @@ export default {
       this.applicantType = task.caseType === 'computing' ? 'computing' : 'manufacturing'
       this.baselineYear = task.baselineYear ? String(task.baselineYear) : this.baselineYear
       this.currentPlanLabel = task.planLabel || '《绿色工厂评价通则》（GB/T 36132-2025）'
-      this.scenarioMode = 'improve'
+      this.currentPlanId = task.planId || this.currentPlanId
+      // 当前阶段由进度条和右侧作业区承载；旧任务中的纯阶段切换导航消息不再回放
+      const persistedMessages = Array.isArray(task.messages)
+        ? task.messages.filter(m => {
+          if (!m || m.role !== 'assistant') return true
+          const content = m.content || ''
+          if (/— 已完成<\/strong>/.test(content) && /当前阶段/.test(content)) return false
+          if (/【阶段2 · 数据收集】当前参数/.test(content)) return false
+          return true
+        })
+        : []
+      this.scenarioMode = (task.taskSnapshot && task.taskSnapshot.scenarioMode) || 'improve'
       this.currentTaskId = task.id
       this.currentFactoryName = task.factoryName
-      this.currentStepIndex = task.currentStepIndex
-      this.maxStepIndex = task.currentStepIndex
-      // 恢复到阶段4时：按阶段4核算结果自动判定评价场景
-      if (this.currentStepIndex === 3) {
-        this.applyAutoScenario()
+      const step = resolveStepIndex(task)
+      this.currentStepIndex = step
+      this.maxStepIndex = step
+      task.currentStepIndex = step
+      task.phaseSchemaVersion = PHASE_SCHEMA_VERSION
+      const snapshot = task.taskSnapshot || null
+      if (snapshot && snapshot.phaseDetails) {
+        this.phaseDetails = normalizePhaseDetails(snapshot.phaseDetails)
+      } else {
+        this.phaseDetails = normalizePhaseDetails(this.phaseDetails)
+      }
+      if (!this.phaseDetails[1].indicatorModels || !this.phaseDetails[1].indicatorModels.length) {
+        this.phaseDetails[1].indicatorModels = this.buildIndicatorModels()
+      }
+      if (snapshot && Array.isArray(snapshot.products) && snapshot.products.length) {
+        this.products = JSON.parse(JSON.stringify(snapshot.products))
+      }
+      this.intensityBasis = (snapshot && snapshot.intensityBasis) || this.intensityBasis
+      if (snapshot && snapshot.materialSkillConfig) {
+        this.materialSkillConfig = JSON.parse(JSON.stringify(snapshot.materialSkillConfig))
       }
       this.pageMode = 'task-active'
-      // 重置阶段交互状态（防止跨任务污染：确认标记/目标确认/采纳措施/页签）
-      this.phaseOps.resultConfirmed = false
-      this.phaseOps.goalConfirmed = false
-      this.phaseOps.planGenerated = false
-      this.phaseOps.adoptedMeasures = []
-      this.phaseOps.dataTab = 'validation'
-      this.invalidatedStages = []
-      // 恢复到阶段4：改善措施默认全部已采纳（用户可逐项取消）
-      if (this.currentStepIndex === 3) this.initAdoptedMeasures()
-      this.isReportArchived = false
-      this.confirmRecords = []
+      // 优先恢复任务快照；旧任务无快照时保持安全默认值
+      this.phaseOps = Object.assign({
+        resultConfirmed: false,
+        goalConfirmed: false,
+        planGenerated: false,
+        adoptedMeasures: [],
+        dataTab: 'validation'
+      }, snapshot && snapshot.phaseOps ? JSON.parse(JSON.stringify(snapshot.phaseOps)) : {})
+      this.invalidatedStages = Array.isArray(snapshot && snapshot.invalidatedStages) ? snapshot.invalidatedStages.slice() : []
+      this.isReportArchived = !!(snapshot && snapshot.isReportArchived)
+      this.archiveId = (snapshot && snapshot.archiveId) || ''
+      this.confirmRecords = Array.isArray(snapshot && snapshot.confirmRecords) ? JSON.parse(JSON.stringify(snapshot.confirmRecords)) : []
+      if (this.currentStepIndex >= 3 && !this.phaseOps.adoptedMeasures.length) this.initAdoptedMeasures()
+      this.updateTaskProgress(false)
       // 优先使用任务保存的对话记录，否则初始化完整阶段引导
-      if (task.messages && task.messages.length > 0) {
-        this.messages = JSON.parse(JSON.stringify(task.messages))
-      } else {
-        this.messages = [this.makePhaseIntroMsg()]
-      }
+      this.messages = persistedMessages.length > 0
+        ? JSON.parse(JSON.stringify(persistedMessages))
+        : [this.makePhaseIntroMsg()]
       this.$nextTick(this.scrollToBottom)
     },
 
@@ -2646,6 +2761,27 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
       this.$message.success('承诺书模板已下载（企业信息已预填），打印签字盖章后扫描回传佐证材料库')
     },
     // ===== 阶段2 数据收集（指标 → 参数 → 详情）=====
+    // 数据收集完成后统一单位：原始值留在 data.rawValue/rawUnit，计算值写 data.baseValue/baseUnit
+    // 公式库求值与阶段2 换算列都只读 baseValue，页面不再各自做 IF 链换算
+    normalizeCollectUnits(phaseIdx) {
+      const idx = phaseIdx === undefined ? 2 : phaseIdx
+      const p = this.phaseDetails[idx]
+      if (!p || !Array.isArray(p.collectModel)) return { count: 0, converted: 0, skipped: 0, errors: [] }
+      return unifyCollectModel(p.collectModel)
+    },
+    // 采集行换算显示：与原始单位不同时才显示「→ 计算值」，换算失败给出原因
+    collectRowBrief(r) {
+      if (!r || !r.data) return ''
+      const d = r.data
+      const raw = d.rawValue !== undefined ? d.rawValue : d.value
+      const rawUnit = d.rawUnit !== undefined ? d.rawUnit : d.unit
+      if (d.convertError) return '单位待核对：' + d.convertError
+      const base = rowBaseValue(r)
+      const baseUnit = rowBaseUnit(r)
+      if (base === null || base === undefined || isNaN(base) || !baseUnit) return ''
+      if (String(rawUnit) === String(baseUnit)) return ''
+      return '→ ' + base + ' ' + baseUnit
+    },
     // 扁平化：把指标下所有子模块的参数合并为一维列表
     flattenParams(grp) {
       const out = []
@@ -2686,7 +2822,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 定位下一项待处理（滚动 + 左侧引导联动）
     locateNextPending() {
-      const groups = this.phaseDetails[1].collectModel || []
+      const groups = this.phaseDetails[2].collectModel || []
       const list = []
       groups.forEach((g, gi) => {
         this.flattenParams(g).forEach((r, ri) => {
@@ -2710,7 +2846,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
       })
       // 左侧引导联动（统一走 focusCollectParam）
       this.focusCollectParam(
-        this.phaseDetails[1].collectModel[item.gi],
+        this.phaseDetails[2].collectModel[item.gi],
         item.param,
         item.indicator === '共用计量' ? '共用计量' : (item.param && item.param._productName) || ''
       )
@@ -2936,7 +3072,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
 
     uploadMaterialForModel(idx) {
-      const mh = this.phaseDetails[1].materialHints[idx]
+      const mh = (this.phaseDetails[1].materialHints || [])[idx]
       if (!mh) return
       if (mh.status === 'done') {
         this.$message.info('《' + mh.name + '》已完成识别，无需重复上传')
@@ -3061,37 +3197,24 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     // 阶段3引导语（三段式精简：校验结论 → 待处理明细按需展开 → 下一步动作）
     buildValGuideHtml() {
       const pc = this.collectPendingCount || { missing: 0, pending: 0, total: 0 }
-      const inds = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
+      const inds = (this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []
       const catCount = {}
       inds.forEach(g => { catCount[g.category] = (catCount[g.category] || 0) + 1 })
       const catText = Object.keys(catCount).map(c => c + ' ' + catCount[c]).join(' · ')
-      let html = '<strong style="color:#0067FE;">【阶段2 · 数据收集与校验】</strong><br/>' +
-        '<div style="padding:10px 12px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;margin:8px 0;line-height:1.9;">' +
-        '按 <b>评价指标 → 计算参数 → 参数详情</b> 组织，共 <b>' + inds.length + ' 项指标</b>（' + catText + '）。<br/>' +
-        '每项参数包含：数值、数据源（底座/材料）、状态（待补充 / 待确认 / 已确认）。<br/>' +
-        '<b>单位产品类指标</b>按产品分组：独立计量产品各自成组，分摊产品共用计量项后按产量比例分摊。' +
-        '</div>' +
-        '当前待处理：<b style="color:#E6A23C;">待补充 ' + pc.missing + ' · 待确认 ' + pc.pending + '</b>（共 ' + pc.total + ' 项）<br/>' +
-        '<div style="font-size:12px;color:#64748b;line-height:1.9;margin-top:6px;">' +
-        '<b style="color:#1f2d3d;">操作指引：</b><br/>' +
-        '· <b>逐项推进</b> — 点顶部「下一项待处理」，自动定位并推送参数详情<br/>' +
-        '· <b>查看详情</b> — 单击右侧任意参数行<br/>' +
-        '· <b>确认数据</b> — 点参数行的状态标签（待确认 → 已确认）<br/>' +
-        '· <b>补充佐证</b> — 点数据源旁的「选择 / 上传」图标' +
-        '</div>' +
-        '<br/>→ 全部参数确认后，点击底部确认按钮推进阶段 3 指标核算与评价'
+      let html = '共 <b>' + inds.length + ' 项指标</b>（' + catText + '），当前待处理 <b style="color:#E6A23C;">' + pc.total + ' 项</b>（待补充 ' + pc.missing + ' · 待确认 ' + pc.pending + '）。<br/>' +
+        '按「指标 → 参数 → 详情」逐项核对；底部「下一项待处理」可自动定位，全部确认后显示「数据确认」。'
       return html
     },
     // 阶段4引导语（三段式精简：核算结论 → 需关注项 → 下一步动作，明细归右侧面板）
     buildEvalGuideHtml() {
-      const inds = this.phaseDetails[2].indicators
+      const inds = (this.phaseDetails[3] && this.phaseDetails[3].indicators) || []
       const targetCnt = inds.filter(i => i.status === 'target').length
       const improvingCnt = inds.filter(i => i.status === 'improving').length
       const ongoingCnt = inds.filter(i => i.status === 'ongoing').length
       const naCnt = inds.filter(i => i.status === 'na').length
       const failInds = inds.filter(i => i.status === 'fail')
       return '<strong style="color:#0067FE;">【阶段3 · 指标核算与评价】</strong><br/>' +
-        '14 项指标核算完成（' + this.baselineYear + ' 年度），结果与计算过程见右侧「指标核算结果 / 核算明细」。<br/>' +
+        inds.length + ' 项指标核算完成（' + this.baselineYear + ' 年度），结果与计算过程见右侧「指标核算结果 / 核算明细」。<br/>' +
         '核心 3 项评价结果（通知三（三））：满足目标要求 <b style="color:#52c41a;">' + targetCnt + ' 项</b> · 满足基本要求 <b>' + improvingCnt + ' 项</b>' +
         (failInds.length ? ' · <b style="color:#f56c6c;">不满足基本要求 ' + failInds.length + ' 项</b>。' : '。') +
         (failInds.length ? '<div style="margin:6px 0;line-height:1.7;font-size:12px;"><strong style="color:#E6A23C;">⚠ 需关注</strong><br/>' + failInds.map(i => '· ' + i.name + '：现状 ' + i.value + '，未达基本要求 ' + i.basic).join('<br/>') + '</div>' : '') +
@@ -3100,7 +3223,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 阶段4引导语·确认前（目标设定任务：预填说明 → 调整要点 → 确认动作）
     buildOptGuideHtml() {
-      const g = this.phaseDetails[3].goals
+      const g = this.phaseDetails[4].goals
       const coreCnt = g.rows.filter(r => r.core).length
       const selfCnt = g.rows.length - coreCnt
       return '<strong style="color:#0067FE;">【阶段4 · 建设目标与优化建议】</strong> ⏳ 待确认<br/>' +
@@ -3109,7 +3232,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 阶段4引导语·确认后（结果审阅任务：锁定说明 → 已生成内容 → 调整/推进路径）
     buildGoalConfirmedGuideHtml() {
-      const g = this.phaseDetails[3].goals
+      const g = this.phaseDetails[4].goals
       const coreCnt = g.rows.filter(r => r.core).length
       const selfCnt = g.rows.length - coreCnt
       return '<strong style="color:#0067FE;">【阶段4 · 建设目标与优化建议】</strong> ✅ 已确认<br/>' +
@@ -3133,7 +3256,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 参数总数（动态统计）
     paramTotalCount() {
-      const model = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
+      const model = (this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []
       let n = 0
       const walk = (obj) => {
         if (!obj || typeof obj !== 'object') return
@@ -3147,7 +3270,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 下载待补充/待确认清单（txt）
     downloadValChecklist() {
-      const items = this.phaseDetails[1].validationItems
+      const items = (this.phaseDetails[2] && this.phaseDetails[2].validationItems) || []
       const pend = items.filter(v => v.status !== 'resolved')
       const lines = ['绿色工厂自评价 — 待补充 / 待确认清单', '生成时间：' + new Date().toLocaleString('zh-CN'), '']
       pend.forEach((v, i) => {
@@ -3200,7 +3323,8 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
       this.openGreenAttachmentPicker()
     },
     removeValFile(idx) {
-      this.phaseDetails[1].uploadedFiles.splice(idx, 1)
+      if (!this.phaseDetails[2].uploadedFiles) this.phaseDetails[2].uploadedFiles = []
+      this.phaseDetails[2].uploadedFiles.splice(idx, 1)
       this.$message.info('已移除该文件')
     },
     // 逐项确认的材料关联（演示：关联佐证材料库已有材料 / 上传新材料）
@@ -3212,7 +3336,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 阶段4「建设目标」段落文本动态生成（随建设期/评价年度联动，data 初始化阶段不可用故在 created 及建设期变更时刷新）
     syncTargetParagraph() {
-      const g = this.phaseDetails[3] && this.phaseDetails[3].goals
+      const g = this.phaseDetails[4] && this.phaseDetails[4].goals
       if (!g) return
       const text = '（二）建设目标\n建设期 ' + g.startYear + '—' + g.endYear + ' 年（建设期不晚于 2030 年政策上限），以 ' + this.baselineYear + ' 年为评价年度，围绕核心指标目标要求与企业自主建设目标提出建设目标，明确建设路线图、时间表和不同阶段建设重点。'
       const sec = this.materialSkillConfig.coreOutput.sections.find(s => s.blocks && s.blocks.some(b => b.dynamic === 'targetParagraph'))
@@ -3223,7 +3347,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 阶段4：切换建设期（期满年）→ 重新分解中间年度目标（演示：线性插值示意，实际按措施贡献分年分解）
     changeGoalPeriod(endYear) {
-      const g = this.phaseDetails[3].goals
+      const g = this.phaseDetails[4].goals
       if (!endYear || endYear < g.startYear) {
         this.$message.warning('建设期结束年份不得早于起始年（' + g.startYear + '）')
         return
@@ -3253,7 +3377,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     toggleGoalConfirm(silent) {
       // R040201 衍生校验：评价年度须早于建设期起始年（评价现状在建设期之前）
       const by = Number(this.baselineYear)
-      const sy = this.phaseDetails[3] && this.phaseDetails[3].goals ? Number(this.phaseDetails[3].goals.startYear) : NaN
+      const sy = this.phaseDetails[4] && this.phaseDetails[4].goals ? Number(this.phaseDetails[4].goals.startYear) : NaN
       if (!isNaN(by) && !isNaN(sy) && by >= sy) {
         this.$message.warning('评价年度（' + this.baselineYear + '）须早于建设期起始年（' + sy + '），请调整建设期或评价年度后再确认')
         return
@@ -3345,7 +3469,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 已采纳措施汇总：合计年减排量 + 四方向分解
     adoptedMeasureSummary() {
-      const list = (this.phaseDetails[3] && this.phaseDetails[3].measures) || []
+      const list = (this.phaseDetails[4] && this.phaseDetails[4].measures) || []
       const rows = list
         .filter(m => this.phaseOps.adoptedMeasures.includes(m.name))
         .map(m => Object.assign({}, m, { reductionValue: this.measureReduction(m) }))
@@ -3362,7 +3486,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 建设目标差距 × 已采纳措施对照：措施贡献与剩余差距随「是否采用」实时联动
     goalMeasureCompare() {
-      const gaps = (this.phaseDetails[3] && this.phaseDetails[3].gaps) || []
+      const gaps = (this.phaseDetails[4] && this.phaseDetails[4].gaps) || []
       const rows = this.adoptedMeasureSummary().rows
       return gaps.map(g => {
         const list = rows.filter(m => m.targetIndicator === g.name)
@@ -3395,15 +3519,52 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
       this.nextPhase()
     },
     // 阶段4：报告存档（归档至报告与方案库，同时标记任务完成）——关键确认④材料审核
-    handleArchiveReport() {
-      this.isReportArchived = true
-      const task = this.taskList.find(t => t.id === this.currentTaskId)
-      if (task) {
-        task.status = 'completed'
-        this.saveTasks()
+    async handleArchiveReport() {
+      if (this.isReportArchived || this.archiveId) {
+        this.$message.info('本次自评材料已归档，无需重复提交')
+        return
       }
-      this.recordConfirm('confirm4', '材料审核', '确认建设方案七章内容与证明材料无误，归档至报告与方案库')
-      this.$message.success('建设方案已成功归档至报告与方案库（证据链签名防篡改）！')
+      const task = this.taskList.find(t => t.id === this.currentTaskId)
+      if (!task) {
+        this.$message.warning('当前任务不存在，无法归档')
+        return
+      }
+      this.updateTaskProgress()
+      const snapshot = buildTaskSnapshot({
+        phaseDetails: this.phaseDetails,
+        phaseOps: this.phaseOps,
+        currentStepIndex: this.currentStepIndex,
+        maxStepIndex: this.maxStepIndex,
+        invalidatedStages: this.invalidatedStages,
+        confirmRecords: this.confirmRecords,
+        isReportArchived: false,
+        messages: this.messages,
+        products: this.products,
+        intensityBasis: this.intensityBasis,
+        applicantType: this.applicantType,
+        scenarioMode: this.scenarioMode,
+        baselineYear: this.baselineYear,
+        currentPlanId: this.currentPlanId,
+        currentPlanLabel: this.currentPlanLabel,
+        materialSkillConfig: this.materialSkillConfig
+      })
+      const payload = buildArchivePayload({ task, score: this.greenScore, snapshot })
+      this.isArchivingReport = true
+      try {
+        const report = await createReportArchive(payload)
+        this.archiveId = report.id || archiveIdForTask(task.id)
+        this.isReportArchived = true
+        task.status = 'completed'
+        task.archiveId = this.archiveId
+        if (this.phaseDetails[4]) this.phaseDetails[4].archived = '报告与方案库 · ' + payload.name
+        this.recordConfirm('confirm4', '材料审核', '确认评价指标自评表、证据链与证明材料无误，归档至报告与方案库')
+        this.updateTaskProgress()
+        this.$message.success('评价材料已归档至报告与方案库，可在归档记录中回查')
+      } catch (error) {
+        this.$message.error('归档失败：' + ((error && error.message) || '请稍后重试'))
+      } finally {
+        this.isArchivingReport = false
+      }
     },
     // 关键确认留痕：记录谁/何时/确认了什么（方案 saveConfirmRecord Tool）
     recordConfirm(key, name, what) {
@@ -3436,13 +3597,13 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     // 阶段4：打开章节预览/编辑器
     // 阶段4：数据溯源完整报告下载（与预览一致：参数总览 + 阶段3真实聚合的核算参数明细 + 核心指标证据链）
     downloadEvidenceReport() {
-      const ev = this.phaseDetails[3].evidence
+      const ev = this.phaseDetails[4].evidence
       const name = this.currentFactoryName || '企业'
       const rows = this.evidenceParamRows
       const paramTable = rows.map(r =>
         '<tr><td>' + r.indicator + '</td><td>' + r.sub + '</td><td>' + r.item + '</td><td>' + r.data + '</td><td>' + r.dataSource + '</td><td>' + r.factor + '（' + r.factorSource + '）</td></tr>'
       ).join('')
-      const chainRows = this.phaseDetails[3].evidenceChain.map((ec, i) =>
+      const chainRows = this.phaseDetails[4].evidenceChain.map((ec, i) =>
         '<h3>' + (i + 1) + '. ' + ec.indicator + '（' + ec.result + ' · ' + ec.status + '）</h3>' +
         '<table class="tbl"><tr><th style="width:110px;">计算过程</th><td>' + ec.calc + '</td></tr>' +
         (ec.inputs || []).map(inp =>
@@ -3518,7 +3679,7 @@ ${chainRows}
     getTableRows(block) {
       // 评价指标评分表（GB/T 36132-2025 表 C.1 格式）
       if (block.dynamic === 'scoreTable') {
-        const inds = (this.phaseDetails[2] && this.phaseDetails[2].indicators) || []
+        const inds = (this.phaseDetails[3] && this.phaseDetails[3].indicators) || []
         const rows = inds.map(i => ({
           category: i.category + '（' + this.categoryWeight(i.category) + '%）',
           no: i.no,
@@ -3560,9 +3721,9 @@ ${chainRows}
       }
       // 表1：从阶段4 indicators（11项实际值/目标要求）+ 阶段4 goals（核心指标年度目标、建设期）动态生成
       if (block.dynamic === 'targetTable') {
-        const goals = this.phaseDetails[3] && this.phaseDetails[3].goals
+        const goals = this.phaseDetails[4] && this.phaseDetails[4].goals
         if (!goals) return []
-        const inds = this.phaseDetails[2].indicators
+        const inds = (this.phaseDetails[3] && this.phaseDetails[3].indicators) || []
         // 指标元信息映射（类别/编号/单位/是否核心指标）
         const metaMap = {
           '能源消耗强度': { category: '能源低碳化', no: '1', unit: 'tce/万元', core: true },
@@ -3623,7 +3784,7 @@ ${chainRows}
     // 阶段4：解析表格块的列定义（targetTable 的年份列随建设期长度动态生成，保证单一数据源；单年建设期无中间年列）
     getTableColumns(block) {
       if (block.dynamic === 'targetTable') {
-        const g = this.phaseDetails[3] && this.phaseDetails[3].goals
+        const g = this.phaseDetails[4] && this.phaseDetails[4].goals
         if (!g) return block.columns || []
         const sy = g.startYear
         const ey = g.endYear
@@ -3711,7 +3872,19 @@ ${chainRows}
       const plan = this.planVersions.find(p => p.id === planId)
       if (!plan) return
       this.currentPlanLabel = plan.label
+      this.currentPlanId = plan.id
       this.baselineYear = plan.baselineYear
+      if (this.phaseDetails && this.phaseDetails[0]) {
+        const std = plan.structured || {}
+        this.phaseDetails[0].standard = {
+          ...(this.phaseDetails[0].standard || {}),
+          name: plan.standard,
+          code: plan.standardCode,
+          version: plan.standardVersion,
+          scope: plan.scope,
+          indicators: Array.isArray(std.indicators) ? JSON.parse(JSON.stringify(std.indicators)) : (this.phaseDetails[0].standard || {}).indicators
+        }
+      }
       this.$message.success('已切换评价依据：' + plan.standard)
     },
     openNewTaskDialog() {
@@ -3737,16 +3910,18 @@ ${chainRows}
       const name = this.autoFactoryName
       const plan = this.newTaskPlan
       const baseYear = String(this.newTaskForm.baselineYear || plan.baselineYear)
-      // 同主体 + 同评价年度：提示复用既有任务（年度复评语义），防重复
-      const sameYear = this.taskList.find(t => t.factoryName === name && String(t.baselineYear) === baseYear)
-      if (sameYear) {
-        this.$confirm(`「${name}」已存在评价年度 ${baseYear} 的自评任务，是否直接进入该任务？`, '任务已存在', {
+      // 任务唯一键：企业 + 评价依据（标准/版本）+ 评价年度
+      const planKey = (plan.standardCode || plan.standard || '') + '@' + (plan.standardVersion || plan.version || '')
+      const taskKey = t => ((t.standardCode || '') + '@' + (t.standardVersion || '')) || ((t.planLabel || t.standard || '') + '@' + (t.baselineYear || ''))
+      const sameTask = this.taskList.find(t => t.factoryName === name && String(t.baselineYear) === baseYear && taskKey(t) === planKey)
+      if (sameTask) {
+        this.$confirm(`「${name}」已存在评价依据 ${plan.standard}、评价年度 ${baseYear} 的自评任务，是否直接进入该任务？`, '任务已存在', {
           confirmButtonText: '进入已有任务',
           cancelButtonText: '取消',
           type: 'info'
         }).then(() => {
           this.showNewTaskDialog = false
-          this.continueTask(sameYear)
+          this.continueTask(sameTask)
         }).catch(() => {})
         return
       }
@@ -3761,6 +3936,9 @@ ${chainRows}
       }
       // 评价年度以用户最终确认值为准（支持试算调整，不强制等于政策要求年）
       task.baselineYear = baseYear
+      task.standardCode = plan.standardCode || ''
+      task.standardVersion = plan.standardVersion || ''
+      task.planId = plan.id
       this.showNewTaskDialog = false
       this.$nextTick(() => {
         this.continueTask(task)
@@ -3769,56 +3947,33 @@ ${chainRows}
       const sceneLabel = (plan.sceneOptions.find(s => s.key === caseType) || {}).label || caseType
       this.$message.success('已创建「' + name + '」自评项目（' + sceneLabel + ' · 评价年度 ' + baseYear + ' 年）' + warnSuffix)
     },
-    // 评价场景自动判定（不暴露切换UI）：阶段4核心指标全部满足目标要求→巩固提升，否则→改善中
+    // 首次进入核算/材料阶段时按核算结果选择默认目标模板；任务恢复不覆盖快照
     applyAutoScenario() {
-      const inds = this.phaseDetails[2].indicators || []
+      const inds = (this.phaseDetails[3] && this.phaseDetails[3].indicators) || []
       const allTarget = inds.length > 0 && inds.every(i => i.status === 'target')
       const mode = allTarget ? 'consolidate' : 'improve'
-      if (mode !== this.scenarioMode) {
-        this.switchScenario(mode)
-      }
-    },
-    // 切换评价场景（改善中 / 已达标巩固提升），同步替换阶段4的目标/差距/措施/诊断
-    switchScenario(mode) {
-      if (mode === this.scenarioMode) return
-      const p4 = this.phaseDetails[3]
-      // 首次切换时快照改善中场景，便于恢复
-      if (!this.improveScenario) {
-        this.improveScenario = {
-          goals: JSON.parse(JSON.stringify(p4.goals)),
-          gaps: JSON.parse(JSON.stringify(p4.gaps)),
-          measures: JSON.parse(JSON.stringify(p4.measures)),
-          diagnosis: p4.diagnosis
-        }
-      }
-      if (mode === 'consolidate') {
-        const c = this.consolidateScenario
-        p4.goals = JSON.parse(JSON.stringify(c.goals))
-        p4.gaps = JSON.parse(JSON.stringify(c.gaps))
-        p4.measures = JSON.parse(JSON.stringify(c.measures))
-        p4.diagnosis = c.diagnosis
-        this.phaseOps.adoptedMeasures = []
-        this.phaseOps.goalConfirmed = false
-        this.phaseOps.planGenerated = false
-        this.initAdoptedMeasures()
-        this.$message.success('已切换为「已达标·巩固提升」场景，核心指标全部达到目标要求')
-      } else {
-        const m = this.improveScenario
-        p4.goals = JSON.parse(JSON.stringify(m.goals))
-        p4.gaps = JSON.parse(JSON.stringify(m.gaps))
-        p4.measures = JSON.parse(JSON.stringify(m.measures))
-        p4.diagnosis = m.diagnosis
-        this.phaseOps.adoptedMeasures = []
-        this.phaseOps.goalConfirmed = false
-        this.phaseOps.planGenerated = false
-        this.initAdoptedMeasures()
-        this.$message.success('已切换为「改善中」场景')
-      }
-      this.scenarioMode = mode
+      this.applyScenarioDefaults(mode)
     },
     // 阶段4：改善措施默认全部「已采纳」（AI 推荐 = 默认纳入建设方案，用户可逐项取消采纳）
     initAdoptedMeasures() {
-      this.phaseOps.adoptedMeasures = (this.phaseDetails[3].measures || []).map(m => m.name)
+      const phase = this.phaseDetails[4] || {}
+      this.phaseOps.adoptedMeasures = (phase.measures || []).map(m => m.name)
+    },
+    // 巩固提升场景使用独立目标模板；改善场景沿用当前案例模板
+    applyScenarioDefaults(mode) {
+      const p4 = this.phaseDetails[4]
+      const source = mode === 'consolidate' ? this.consolidateScenario : null
+      if (source) {
+        p4.goals = JSON.parse(JSON.stringify(source.goals))
+        p4.gaps = JSON.parse(JSON.stringify(source.gaps || []))
+        p4.measures = JSON.parse(JSON.stringify(source.measures || []))
+        p4.diagnosis = source.diagnosis
+      }
+      this.phaseOps.adoptedMeasures = []
+      this.phaseOps.goalConfirmed = false
+      this.phaseOps.planGenerated = false
+      this.initAdoptedMeasures()
+      this.scenarioMode = mode
     },
     // 切换完整案例数据（制造型企业 / 算力设施），整体替换 phaseDetails
     loadCase(type) {
@@ -3827,12 +3982,14 @@ ${chainRows}
           this.manufacturingSnapshot = JSON.parse(JSON.stringify(this.phaseDetails))
           this._manufacturingMaterialConfig = JSON.parse(JSON.stringify(this.materialSkillConfig))
         }
-        this.phaseDetails = JSON.parse(JSON.stringify(this.computingPhaseDetails))
+        this.phaseDetails = normalizePhaseDetails(this.computingPhaseDetails)
         this.materialSkillConfig = JSON.parse(JSON.stringify(this.computingMaterialSkillConfig))
       } else {
         if (this.manufacturingSnapshot) {
-          this.phaseDetails = JSON.parse(JSON.stringify(this.manufacturingSnapshot))
+          this.phaseDetails = normalizePhaseDetails(this.manufacturingSnapshot)
           this.materialSkillConfig = JSON.parse(JSON.stringify(this._manufacturingMaterialConfig || this.materialSkillConfig))
+        } else {
+          this.phaseDetails = normalizePhaseDetails(this.phaseDetails)
         }
       }
     },
@@ -3864,7 +4021,7 @@ ${chainRows}
         return
       }
       // 阶段3推进前置校验：待处理事项须清零（与底部确认栏一致，拦截 chat"数据确认/下一步"绕过）
-      if (this.currentStepIndex === 1 && this.pendingValCount() > 0) {
+      if (this.currentStepIndex === 2 && this.pendingValCount() > 0) {
         this.$message.warning('尚有 ' + this.pendingValCount() + ' 项待处理事项，请先在右侧「待补充 / 待确认」页签处理')
         return
       }
@@ -3876,12 +4033,7 @@ ${chainRows}
         const phase = this.phases[this.currentStepIndex]
         // 重新确认通过：清除该阶段的失效标记
         this.clearInvalidated(confirmIdx)
-        // 进入阶段4：按阶段4核算结果自动判定评价场景（核心指标全部达标→巩固提升，否则→改善中）
-        if (phase.key === 'OPTIMIZATION') {
-          this.applyAutoScenario()
-          // 改善措施默认全部「已采纳」（AI 推荐 = 默认纳入建设方案，用户可逐项取消）
-          this.initAdoptedMeasures()
-        }
+
         // 阶段专属引导（阶段2：核算模型操作方式 + 材料识别清单；阶段3：双页签数据校验；阶段4：指标核算结果与两级判定）
         let extra = ''
         if (phase.key === 'DATA_COLLECTION') {
@@ -3890,14 +4042,11 @@ ${chainRows}
         if (phase.key === 'EVALUATION') {
           extra = this.buildEvalGuideHtml()
         }
-        if (phase.key === 'OPTIMIZATION') {
-          extra = this.buildOptGuideHtml()
-        }
         if (phase.key === 'MATERIAL_REPORT') {
           extra = this.buildReportGuideHtml()
         }
         if (phase.key === 'MODEL_SETUP') {
-          const mhs = this.phaseDetails[1].materialHints
+          const mhs = this.phaseDetails[1].materialHints || []
           const matList = mhs.map(m =>
             '<div style="display:flex;gap:6px;font-size:12px;margin:2px 0;line-height:1.5;">' +
             '<span style="color:#0067FE;">·</span>' +
@@ -3918,33 +4067,51 @@ ${chainRows}
           content: '<strong>✅ ' + prev.name + ' — 已完成</strong><br/><br/>' +
             '<div style="padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;">' +
             '<strong style="color:#0067FE;">▶ 当前阶段 ' + (this.currentStepIndex + 1) + '/' + this.phases.length + ' · ' + phase.name + '</strong><br/>' +
-            phase.desc + '<br/>' +
-            '关联基础库：' + (phase.libraries.length ? phase.libraries.join('、') : '无（智能体内部分析）') + '<br/>' +
-            '右侧内容区已切换为本阶段内容，按提示完成确认后推进。' +
+            phase.desc +
             (extra ? '<br/><br/>' + extra : '') +
             '</div>',
           timestamp: '刚刚',
           suggestions: this.getReplySuggestions()
         })
-        this.updateTaskProgress()
+        // 阶段切换导航不写入任务对话历史，只保留业务消息
+        this.updateTaskProgress(false)
         this.$nextTick(this.scrollToBottom)
       }
     },
 
-    updateTaskProgress() {
+    updateTaskProgress(syncMessages = true) {
       if (!this.currentTaskId) return
       const task = this.taskList.find(t => t.id === this.currentTaskId)
       if (task) {
-        task.currentStepIndex = this.currentStepIndex
-        task.updatedAt = new Date().toLocaleString('zh-CN')
-        // 同步对话记录到任务
-        if (this.pageMode === 'task-active') {
+        if (this.pageMode === 'task-active' && syncMessages) {
           task.messages = JSON.parse(JSON.stringify(this.messages))
         }
+        task.currentStepIndex = this.currentStepIndex
+        task.phaseSchemaVersion = PHASE_SCHEMA_VERSION
+        task.modelSnapshot = JSON.parse(JSON.stringify(this.phaseDetails.model || {}))
+        task.taskSnapshot = buildTaskSnapshot({
+          phaseDetails: this.phaseDetails,
+          phaseOps: this.phaseOps,
+          currentStepIndex: this.currentStepIndex,
+          maxStepIndex: this.maxStepIndex,
+          invalidatedStages: this.invalidatedStages,
+          confirmRecords: this.confirmRecords,
+          isReportArchived: this.isReportArchived,
+          archiveId: this.archiveId,
+          messages: task.messages || this.messages,
+          products: this.products,
+          intensityBasis: this.intensityBasis,
+          applicantType: this.applicantType,
+          scenarioMode: this.scenarioMode,
+          baselineYear: this.baselineYear,
+          currentPlanId: this.currentPlanId,
+          currentPlanLabel: this.currentPlanLabel,
+          materialSkillConfig: this.materialSkillConfig
+        })
+        task.updatedAt = new Date().toLocaleString('zh-CN')
         this.saveTasks()
       }
     },
-
     // ===== 持久化 =====
     saveTasks() {
       this.syncTasksToBackend()
@@ -3999,6 +4166,10 @@ ${chainRows}
     getPhaseName(idx) {
       return this.phases[idx] ? this.phases[idx].name : '未知'
     },
+    // 任务展示用标准简称：优先标准编号，兼容旧任务 planLabel
+    getTaskStandard(task) {
+      return task.standardCode || task.standard || (task.planLabel || '').replace(/^《|》$/g, '') || '未指定标准'
+    },
 
     getLibrariesByPhase(idx) {
       return this.libraries.filter(lib => lib.stages.includes(idx))
@@ -4021,11 +4192,12 @@ ${chainRows}
       this.invalidatedStages = []
       this.confirmRecords = []
       this.isReportArchived = false
+      this.archiveId = ''
       // 重置阶段数据（资格现状/材料关联/材料识别状态/执行过程/核算模型增删等恢复初始）
       if (this.applicantType === 'computing' && this._initialComputingPhaseDetails) {
-        this.phaseDetails = JSON.parse(JSON.stringify(this._initialComputingPhaseDetails))
+        this.phaseDetails = normalizePhaseDetails(this._initialComputingPhaseDetails)
       } else if (this._initialPhaseDetails) {
-        this.phaseDetails = JSON.parse(JSON.stringify(this._initialPhaseDetails))
+        this.phaseDetails = normalizePhaseDetails(this._initialPhaseDetails)
       }
       // 重置任务记录
       const task = this.taskList.find(t => t.id === this.currentTaskId)
@@ -4101,7 +4273,7 @@ ${chainRows}
       this.messages.push({
         id: Date.now(),
         role: 'assistant',
-        content: '<strong>您好，我是绿色工厂自评价智能体！</strong><br/><br/>基于绿色工厂评价标准，为您提供 <strong>4 阶段智能自评辅助</strong> 服务。<br/><br/>在下方输入企业名称即可开始自评辅助流程。',
+        content: '<strong>您好，我是绿色工厂自评价智能体！</strong><br/><br/>基于绿色工厂评价标准，为您提供 <strong>5 阶段智能自评辅助</strong> 服务。<br/><br/>在下方输入企业名称即可开始自评辅助流程。',
         timestamp: '刚刚'
       })
       this.$nextTick(this.scrollToBottom)
@@ -4114,21 +4286,22 @@ ${chainRows}
 
   created() {
     // 保存阶段数据初始快照（非响应式），供重置时恢复
+    this.phaseDetails = normalizePhaseDetails(this.phaseDetails)
     this._initialPhaseDetails = JSON.parse(JSON.stringify(this.phaseDetails))
+    this.computingPhaseDetails = normalizePhaseDetails(this.computingPhaseDetails)
     this._initialComputingPhaseDetails = JSON.parse(JSON.stringify(this.computingPhaseDetails))
-    // 阶段4「建设目标」段落：data 初始化时 phaseDetails 不可用，至此再按当前建设期生成
-    this.syncTargetParagraph()
   },
 
   async mounted() {
     // 数据版本控制：结构/文案变更时清空旧缓存，避免显示旧数据
     try {
-      const VER = 'gf-2026-10-23-v4stage-14ind'
+      const VER = 'gf-2026-12-10-v5stage-snapshot'
       if (localStorage.getItem('gf_state_version') !== VER) {
         localStorage.removeItem(STORAGE_KEY)
         localStorage.setItem('gf_state_version', VER)
       }
     } catch (e) { /* ignore */ }
+    await this.loadPlanVersionsFromBackend()
     await this.loadTasks()
     // 空任务列表保持真实空状态，不注入演示案例。
     try {
@@ -4138,3 +4311,16 @@ ${chainRows}
     } catch (e) { /* ignore */ }
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+

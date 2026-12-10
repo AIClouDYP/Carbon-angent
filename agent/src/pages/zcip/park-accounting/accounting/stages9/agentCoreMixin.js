@@ -1,9 +1,13 @@
 import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@/utils/factorMatchingService'
+import { convertQuantity } from '../../../agent-center/data/units'
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
 import { loadParkStandardsForAgent, ensureSeed, loadStandardsForScenarioFromBackend, getBoundaryDefaults } from '@/utils/policyStandardService'
 import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
 import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
+import { resolveFormula } from '@/pages/zcip/agent-center/data/formulaService'
+import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collectUnitBasis'
+import { forEachModelFlow, unifyFlow, recalcFlows, basisSummaryLines } from '@/pages/zcip/agent-center/data/collectUnitRecalc'
 ﻿export default {
   data() {
     return {
@@ -547,7 +551,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
       validationStep: 0,
       validationActiveTab: 'validation',
       validationItems: this.createDefaultValidationItems(),
-      supplementFiles: []
+      supplementFiles: [],
+      // 采集层单位统一（阶段4 内部口径 / 阶段6 重算留痕；阶段4 不对外展示）
+      collectUnitStat: null,
+      collectUnitCalc: null
     }
   },
   watch: {
@@ -790,7 +797,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
           // 指标结果
           result: {
             name: '单位能耗碳排放',
-            formula: `${this.formatNum(totalEmission)} tCO₂ ÷ ${this.formatNum(totalEnergy)} tce`,
+            formula: this.indicatorFormulaText('单位能耗碳排放', [
+              { text: `${this.formatNum(totalEmission)} tCO₂` },
+              { text: `${this.formatNum(totalEnergy)} tce` }
+            ]),
             value: carbonPerTce.toFixed(3),
             unit: 'tCO₂/tce'
           }
@@ -823,7 +833,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
           ],
           result: {
             name: '清洁能源消费比重',
-            formula: `${this.formatNum(nonFossilTce)} tce ÷ ${this.formatNum(totalEnergy)} tce × 100%`,
+            formula: this.indicatorFormulaText('清洁能源消费比重', [
+              { text: `${this.formatNum(nonFossilTce)} tce` },
+              { text: `${this.formatNum(totalEnergy)} tce` }
+            ]),
             value: cleanRatio.toFixed(1),
             unit: '%'
           }
@@ -856,7 +869,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
           ],
           result: {
             name: '产品能效达标比例',
-            formula: `${effPassCount} 类 ÷ ${productCount} 类 × 100%`,
+            formula: this.indicatorFormulaText('产品能效达标比例', [
+              { text: `${effPassCount} 类` },
+              { text: `${productCount} 类` }
+            ]),
             value: productCount > 0 ? (effPassCount / productCount * 100).toFixed(0) : '0',
             unit: '%'
           }
@@ -889,7 +905,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
           ],
           result: {
             name: '工业固废综合利用率',
-            formula: `${this.formatNum(solidUsed)} t ÷ ${this.formatNum(solidTotal)} t × 100%`,
+            formula: this.indicatorFormulaText('工业固废综合利用率', [
+              { text: `${this.formatNum(solidUsed)} t` },
+              { text: `${this.formatNum(solidTotal)} t` }
+            ]),
             value: solidRatio.toFixed(1),
             unit: '%'
           }
@@ -922,7 +941,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
           ],
           result: {
             name: '工业余能利用率',
-            formula: `${this.formatNum(wasteEnergyUsed)} GJ ÷ ${this.formatNum(wasteEnergyTotal)} GJ × 100%`,
+            formula: this.indicatorFormulaText('工业余能利用率', [
+              { text: `${this.formatNum(wasteEnergyUsed)} GJ` },
+              { text: `${this.formatNum(wasteEnergyTotal)} GJ` }
+            ]),
             value: wasteEnergyRatio.toFixed(1),
             unit: '%'
           }
@@ -955,7 +977,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
           ],
           result: {
             name: '中水回用率',
-            formula: `${this.formatNum(waterUsed)} t ÷ ${this.formatNum(waterTotal)} t × 100%`,
+            formula: this.indicatorFormulaText('中水回用率', [
+              { text: `${this.formatNum(waterUsed)} t` },
+              { text: `${this.formatNum(waterTotal)} t` }
+            ]),
             value: waterRatio.toFixed(1),
             unit: '%'
           }
@@ -1288,7 +1313,38 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
     parkEnergyDetail() {
       return this._parkEnergyDetail || []
     },
-    /** 阶段8：单位能耗碳排放 */
+    /**
+     * 按指标 / 排放源名称取计算口径（表达式文本，供展示与溯源）。
+     * 降级链（契约 §6）：① 公式库（scope 含 PARK + standardRefs 命中当前标准）→ ② 通用工具
+     *   → ③ 标准库 structured.formulas → ④ 页面兜底
+     * 命中层级写入 this._formulaSource。
+     */
+    getFormulaByName(name, kind) {
+      const hit = resolveFormula({
+        name,
+        scenario: 'PARK',
+        standardCode: this.selectedStandard,
+        kind: kind || 'emission',
+        standardFormulas: (this.selectedStandardConfig && this.selectedStandardConfig.formulas) || [],
+        fallback: '活动数据 × 排放因子'
+      })
+      this._formulaSource = { source: hit.source, id: hit.entry && hit.entry.id ? hit.entry.id : '', clause: hit.clause || '' }
+      return hit.formula
+    },
+    /**
+     * 指标口径展示：公式库表达式模板 + 代入实际取值。
+     * pairs 形如 [{ text:'1.23 万吨CO₂' }, { text:'43,677 tce' }]，text 已是展示串（rows 里存的就是展示值）。
+     */
+    indicatorFormulaText(name, pairs) {
+      const expr = this.getFormulaByName(name, 'indicator')
+      const text = (pairs || []).map(p => (p && p.text) || '').filter(Boolean).join('、')
+      return text ? `${expr}（代入：${text}）` : expr
+    },
+    /**
+     * 阶段8：单位能耗碳排放
+     * 口径本体系公式库 FL-049（标准 PARK-09：E园区 ÷ 园区综合能源消费量），
+     * 页面只负责取数与单位换算（tCO₂ ÷ tce）。
+     */
     parkCarbonPerTce() {
       const total = this.parkEmissionCalc.total
       const tce = this.parkTotalEnergy
@@ -3615,24 +3671,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
       }).catch(() => {})
     },
     // ===== C-PSTGT-E 智能因子匹配引擎 (v2.0 全景闭环核心算法) =====
-    // 单元换算辅助：支持 MWh<->kWh, t<->kg, Nm3<->m3 等
+    // 单元换算统一由共享工具 units.js 提供（支持 万kWh / 吨 / 万Nm³ 等写法与量纲校验），
+    // 不再各自维护 IF 链；无法换算时返回原值并带 error，由调用方在证据链里展示。
     normalizeUnitAndQuantity(val, rawUnit, targetUnit) {
-      let v = parseFloat(val) || 0
-      let multiplier = 1
-      const u1 = (rawUnit || '').trim().toLowerCase()
-      const u2 = (targetUnit || '').trim().toLowerCase()
-      if (u1 === u2) return { val: v, multiplier: 1, converted: false }
-      // 电能
-      if (u1 === 'mwh' && u2 === 'kwh') { v *= 1000; multiplier = 1000 }
-      else if (u1 === 'kwh' && u2 === 'mwh') { v /= 1000; multiplier = 0.001 }
-      // 质量
-      else if (u1 === 't' && u2 === 'kg') { v *= 1000; multiplier = 1000 }
-      else if (u1 === 'kg' && u2 === 't') { v /= 1000; multiplier = 0.001 }
-      else if (u1 === 'g' && u2 === 'kg') { v /= 1000; multiplier = 0.001 }
-      // 体积
-      else if (u1 === 'nm³' && u2 === 'm³') { multiplier = 1 }
-      else if (u1 === 'l' && u2 === 'm³') { v /= 1000; multiplier = 0.001 }
-      return { val: v, multiplier, converted: multiplier !== 1 }
+      return convertQuantity(val, rawUnit, targetUnit)
     },
 
     // 执行 C-PSTGT-E 完整决策链匹配
@@ -3641,8 +3683,9 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
       const taskRegion = (this.boundaryConfig && this.boundaryConfig.region) || '华东'
       // 调用公共轻量匹配服务
       const trace = matchFactor(item, 'footprint', { region: taskRegion, standard, stageKey })
-      item.factor = trace.selected.factorValue
-      item.factorUnit = trace.selected.factorUnit
+      // 规则引用的因子失效等情况下 selected 为空：不写入 undefined，交由界面按 evidenceTrace 提示转人工确认
+      item.factor = trace.selected ? trace.selected.factorValue : ''
+      item.factorUnit = trace.selected ? trace.selected.factorUnit : ''
       item.evidenceTrace = trace
       return trace
     },
@@ -4566,11 +4609,11 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
               inputs: [
                 { name: '市电', value: '2800', unit: 'kWh', factor: '0.581', factorUnit: 'kgCO₂e/kWh', flowType: 'elementary', listType: 'energy' },
                 { name: '光伏电', value: '180', unit: 'kWh', factor: '0.048', factorUnit: 'kgCO₂e/kWh', flowType: 'elementary', listType: 'energy' },
-                { name: 'CO2', value: '0.12', unit: 't', factor: '0.705', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'resource' },
+                { name: 'CO₂', value: '0.12', unit: 't', factor: '0.705', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'resource' },
                 { name: '水', value: '120', unit: 't', factor: '0.193', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'resource' }
               ],
               outputs: [
-                { name: 'CO2', value: '0.12', unit: 't', factor: '1.401', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'waste_gas' },
+                { name: 'CO₂', value: '0.12', unit: 't', factor: '1.401', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'waste_gas' },
                 { name: '废水', value: '85', unit: 'm³', factor: '0.296', factorUnit: 'kgCO₂e/m³', flowType: 'elementary', listType: 'wastewater' }
               ]
             },
@@ -4877,6 +4920,35 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
       }
 
       return issues
+    },
+    // ===== 采集层单位统一（阶段4 采集收尾 + 阶段6 补充后重算，同一份口径） =====
+    // 园区口径：与产品碳足迹/PEF 一致，按「流」计（value × unit、factor × factorUnit → baseValue/baseUnit）。
+    collectUnitBasis(phase) {
+      const unitStat = this.collectUnitUnify(this.modelStages || [], { phase: phase || 4 })
+      const calcStat = this.collectUnitRecalc(this.modelStages || [], { phase: phase || 6 })
+      this.collectUnitStat = unitStat
+      this.collectUnitCalc = calcStat
+      return { unitStat, calcStat, summary: basisSummaryLines(unitStat, calcStat) }
+    },
+    recalcEmissionsAfterSupplement() {
+      return this.collectUnitBasis(6)
+    },
+    collectUnitUnify(modelStages, opt) {
+      const stat = newBasisStat((opt && opt.phase) || 4)
+      forEachModelFlow(modelStages, (flow, proc) => {
+        const res = unifyFlow(flow)
+        tallyBasis(stat, res, { process: proc && proc.name, unit: flow.name })
+      })
+      return stat
+    },
+    collectUnitRecalc(modelStages, opt) {
+      return recalcFlows(modelStages, { scenario: 'PARK', standardCode: this.selectedStandard || '', phase: (opt && opt.phase) || 6 })
+    },
+    collectUnitSummary(phase) {
+      if (!this.collectUnitCalc) return ''
+      const lines = basisSummaryLines(this.collectUnitStat, this.collectUnitCalc)
+      if (!lines.length) return ''
+      return '**【单位口径统一 · 阶段' + (phase || 4) + '】**\n' + lines.map(x => '- ' + x).join('\n')
     },
     async loadParkStandardsFromBackend() {
       try {

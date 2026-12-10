@@ -1,37 +1,7 @@
-function makeGwpDb() {
-  const AR6_SRC = { dataset: 'IPCC AR6 WG1 Table 7.15', publisher: 'IPCC', url: 'https://www.ipcc.ch/report/ar6/wg1/' }
-  const AR5_SRC = { dataset: 'IPCC AR5 WG1 Table 8.7', publisher: 'IPCC', url: 'https://www.ipcc.ch/report/ar5/wg1/' }
-  return {
-    id: 'GWP',
-    name: 'GWP 全球增温潜势系数库',
-    type: '参数库',
-    publisher: 'IPCC',
-    region: '全球',
-    version: 'AR6 Table 7.15',
-    factorCount: 10,
-    status: '启用',
-    sourceTier: 1,
-    icon: 'el-icon-odometer',
-    color: '#00A8A0',
-    formatDesc: '温室气体折算参数库（非活动排放因子） · AR6/AR5 双版本并存 · 不参与智能体活动匹配，由核算引擎分气体折算CO₂e时按标准要求选版本调用（如CBAM用AR5、国内新标准用AR6）',
-    extraColumns: [
-      { key: 'gasSymbol', label: '气体', width: 80, align: 'center' },
-      { key: 'gwpVersion', label: 'GWP版本', width: 90, align: 'center' }
-    ],
-    factors: [
-      { factorId: 'GWP-CV-001', activityId: 'gwp_co2', name: '二氧化碳（CO₂）', category: '转换系数', gasSymbol: 'CO₂', gwpVersion: 'AR6', activityUnit: 'kgCO₂', value: '1', factorUnit: 'kgCO₂e/kgCO₂', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'CO₂', '二氧化碳'], techInfo: 'AR6 GWP-100 · 基准气体（定义为1）' },
-      { factorId: 'GWP-CV-002', activityId: 'gwp_ch4-fossil', name: '甲烷（化石源）', category: '转换系数', gasSymbol: 'CH₄', gwpVersion: 'AR6', activityUnit: 'kgCH₄', value: '29.8', factorUnit: 'kgCO₂e/kgCH₄', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'CH₄', '甲烷'], techInfo: 'AR6 GWP-100 · 化石源甲烷口径（含甲烷氧化为CO₂的间接贡献）' },
-      { factorId: 'GWP-CV-003', activityId: 'gwp_ch4-non-fossil', name: '甲烷（非化石源）', category: '转换系数', gasSymbol: 'CH₄', gwpVersion: 'AR6', activityUnit: 'kgCH₄', value: '27.0', factorUnit: 'kgCO₂e/kgCH₄', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'CH₄', '甲烷', '生物质'], techInfo: 'AR6 GWP-100 · 非化石源（生物质源）甲烷口径' },
-      { factorId: 'GWP-CV-004', activityId: 'gwp_n2o', name: '氧化亚氮（N₂O）', category: '转换系数', gasSymbol: 'N₂O', gwpVersion: 'AR6', activityUnit: 'kgN₂O', value: '273', factorUnit: 'kgCO₂e/kgN₂O', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'N₂O', '氧化亚氮'], techInfo: 'AR6 GWP-100' },
-      { factorId: 'GWP-CV-005', activityId: 'gwp_hfc-134a', name: 'HFC-134a', category: '转换系数', gasSymbol: 'HFC-134a', gwpVersion: 'AR6', activityUnit: 'kgHFC-134a', value: '1526', factorUnit: 'kgCO₂e/kgHFC-134a', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'HFC', '制冷剂'], techInfo: 'AR6 GWP-100 · 常用制冷剂' },
-      { factorId: 'GWP-CV-006', activityId: 'gwp_sf6', name: '六氟化硫（SF₆）', category: '转换系数', gasSymbol: 'SF₆', gwpVersion: 'AR6', activityUnit: 'kgSF₆', value: '24300', factorUnit: 'kgCO₂e/kgSF₆', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'SF₆', '电气绝缘'], techInfo: 'AR6 GWP-100 · 电气设备绝缘气体' },
-      { factorId: 'GWP-CV-007', activityId: 'gwp_nf3', name: '三氟化氮（NF₃）', category: '转换系数', gasSymbol: 'NF₃', gwpVersion: 'AR6', activityUnit: 'kgNF₃', value: '17400', factorUnit: 'kgCO₂e/kgNF₃', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'NF₃', '半导体'], techInfo: 'AR6 GWP-100 · 半导体/光伏制造刻蚀与清洗工艺' },
-      { factorId: 'GWP-CV-008', activityId: 'gwp_cf4', name: '四氟化碳（CF₄，PFC）', category: '转换系数', gasSymbol: 'CF₄', gwpVersion: 'AR6', activityUnit: 'kgCF₄', value: '7380', factorUnit: 'kgCO₂e/kgCF₄', gasType: 'CO₂e', region: '全球', year: '2021', authoritative: true, techRoute: 'GWP折算', source: AR6_SRC, tags: ['GWP', '折算系数', 'PFC', '铝冶炼'], techInfo: 'AR6 GWP-100 · 铝冶炼副产PFC代表气体' },
-      { factorId: 'GWP-CV-101', activityId: 'gwp_ch4_ar5', name: '甲烷（AR5对照）', category: '转换系数', gasSymbol: 'CH₄', gwpVersion: 'AR5', activityUnit: 'kgCH₄', value: '28', factorUnit: 'kgCO₂e/kgCH₄', gasType: 'CO₂e', region: '全球', year: '2013', authoritative: true, techRoute: 'GWP折算', source: AR5_SRC, tags: ['GWP', '折算系数', 'CH₄', 'AR5'], techInfo: 'AR5 GWP-100 · 供CBAM等要求AR5口径的标准调用' },
-      { factorId: 'GWP-CV-102', activityId: 'gwp_n2o_ar5', name: '氧化亚氮（AR5对照）', category: '转换系数', gasSymbol: 'N₂O', gwpVersion: 'AR5', activityUnit: 'kgN₂O', value: '265', factorUnit: 'kgCO₂e/kgN₂O', gasType: 'CO₂e', region: '全球', year: '2013', authoritative: true, techRoute: 'GWP折算', source: AR5_SRC, tags: ['GWP', '折算系数', 'N₂O', 'AR5'], techInfo: 'AR5 GWP-100 · 供CBAM等要求AR5口径的标准调用' }
-    ]
-  }
-}
+// GWP 全球增温潜势系数库：数值与口径路由表统一由 agent/src/utils/gwpLibrary.js 提供（全平台单一事实源）
+// 本目录 gwpLibrary.js 是它的 CJS 镜像（ESM 无法被 server 直接 require），由 scripts/sync-gwp-library.js 从源头生成，请勿手改
+const { makeGwpDb } = require('./gwpLibrary')
+
 
 // Beijing 2023 hourly simulated electricity factors (8760 records).
 // Calibrated so the annual arithmetic mean equals 0.5554 kgCO2/kWh.
@@ -161,8 +131,8 @@ module.exports = [
           ]
         },
         {
-          id: 'ELEC-TS', name: '分时分区电碳因子库', type: '时空因子库', publisher: '平台模拟数据（北京2023年均锚定）', region: '北京', version: BEIJING_TS_VERSION, factorCount: BEIJING_TS_RECORDS.length, status: '启用', sourceTier: 4, icon: 'el-icon-lightning', color: '#E6A23C',
-          isTimeSpace: true, temporalGranularity: 'hourly', spatialGranularity: 'province+city', coveragePeriod: '2023-01-01 ~ 2023-12-31', regionCount: 1, dayCount: 365, unit: 'kgCO₂e/kWh',
-          formatDesc: '北京 2023 年全年逐小时模拟电碳因子 · 年均锚定 0.5554 kgCO₂/kWh · 覆盖 365 天 × 24 小时', extraColumns: [{ key: 'regionLevel', label: '层级', width: 90, align: 'center' }, { key: 'date', label: '日期', width: 110, align: 'center' }, { key: 'hourLabel', label: '时段', width: 120, align: 'center' }], factors: [], records: BEIJING_TS_RECORDS
+          id: 'ELEC-TS', name: '分时分区电碳因子库', type: '时空因子库', publisher: '待导入电力数据', region: '全国', version: '三级因子模型', factorCount: 0, status: '启用', sourceTier: 1, icon: 'el-icon-lightning', color: '#E6A23C',
+          isTimeSpace: true, temporalGranularity: 'month+day+hour', spatialGranularity: 'province+city', coveragePeriod: '', regionCount: 0, dayCount: 0, unit: 'kgCO₂e/kWh',
+          formatDesc: '支持月 / 日 / 小时三级电碳因子独立存储，可按地区与期间查询。', extraColumns: [], factors: [], records: []
         }
       ]

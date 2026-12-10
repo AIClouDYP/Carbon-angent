@@ -1064,6 +1064,8 @@ export default {
 
       // ===== 阶段4→5：确认数据，进入因子匹配 =====
       if (this.currentStepIndex === 3 && (lower.includes('确认数据') || lower.includes('因子匹配'))) {
+        // 阶段4 采集收尾：把采集到的活动量统一到因子分母口径（内部口径，不对外展示）
+        this.collectUnitBasis(4)
         return {
           content: `**【阶段四：活动数据 - 完成】**\n活动数据已锁定，所有实测数据已归档。`,
           followUpContent: `**【阶段五：核算因子】**\n排放因子库已自动匹配各单元过程对应因子，右侧模型已显示因子绑定标签。\n\n请确认因子匹配结果：`,
@@ -1291,6 +1293,8 @@ export default {
           timestamp: new Date().toLocaleTimeString('zh-CN')
         })
         this.$message.info('已登记材料，请人工审核后填报')
+        // 阶段6：补充材料登记后按统一口径重算，并留痕
+        this.recalcEmissionsAfterSupplement()
         this.saveStageSnapshot()
         this.scrollToBottom()
         return
@@ -1330,6 +1334,8 @@ export default {
         })
       } finally {
         this.isTyping = false
+        // 阶段6：补充材料解析后按统一口径重算，并留痕
+        this.recalcEmissionsAfterSupplement()
         this.scrollToBottom()
         this.saveStageSnapshot()
       }
@@ -1364,6 +1370,10 @@ export default {
       })
       this.currentStepIndex = 6
       this.validationStep = 5
+      // 阶段6：校验确认后按统一口径重算排放量，并给出汇总
+      this.recalcEmissionsAfterSupplement()
+      const unitSum = this.collectUnitSummary ? this.collectUnitSummary(6) : ''
+      if (unitSum) this.messages.push({ id: 'MSG-' + (Date.now() + 2), role: 'assistant', content: unitSum, timestamp: now() })
       this.saveStageSnapshot()
       this.scrollToBottom()
     },

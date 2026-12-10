@@ -101,11 +101,17 @@ export const SCENARIO_ROUTING_MAP = {
 }
 
 // ============================================================================
-// 2. 物料匹配规则表（运维可维护：关键词模式 → 因子，支持场景覆盖与地域细分）
-//    结构说明：每条规则 = 一个物料类别；pattern 为正则关键词；scenarioOverrides 为特殊场景覆盖；
-//             regionValues 为可选的地域因子值映射（电力等地域敏感因子用，缺省回退 factorValue）。
+// 2. 因子匹配 Skill 的关键词→因子绑定规则（运维可维护）
+//    归属：「Skill 管理 → 因子匹配（factor-matching）」配置字段 factorPriority，
+//          不在因子库页面维护（因子库只负责「存什么因子」）。
+//    契约：规则只引用因子（factorId），不复制因子值/单位/来源库；
+//          运行时按 factorId 从排放因子库现取，保证与因子库本体一致
+//          （见 docs/业务设计/平台/因子数据.md 原则3）。
+//    结构：每条规则 = 物料关键词（正则）+ 绑定的因子 ID + 可选场景/地域覆盖；
+//          overrides 同样只存 factorId。
 // ============================================================================
 const RULES_STORAGE_KEY = 'carbon-factor-matching-rules'
+const RULES_SCHEMA_VERSION = 2
 
 const DEFAULT_MATCHING_RULES = [
   {
@@ -114,23 +120,16 @@ const DEFAULT_MATCHING_RULES = [
     pattern: '电|动力',
     priority: 1,
     factorId: 'NGEF-EN-004',
-    factorName: '区域电力平均因子',
-    factorValue: '0.5500',
-    factorUnit: 'kgCO₂/kWh',
-    dbName: '国家温室气体排放因子库',
-    sourcePool: '国家官方公告(池1)',
-    tech: '电网综合平均',
-    geo: '按生产地区域',
     confidence: 0.98,
-    regionValues: { '华北': '0.6361', '南方': '0.4042' },
-    scenarioOverrides: {
-      'footprint': { factorId: 'NGEF-EN-004', factorName: '华东区域电力平均因子', factorValue: '0.5500', factorUnit: 'kgCO₂/kWh', dbName: '国家温室气体排放因子库', sourcePool: '国家官方公告(池1)', tech: '电网综合平均', geo: '华东', confidence: 0.98 },
-      'pef': { factorId: 'NGEF-EN-004', factorName: '华东区域电力平均因子', factorValue: '0.5500', factorUnit: 'kgCO₂/kWh', dbName: '国家温室气体排放因子库', sourcePool: '国家官方公告(池1)', tech: '电网综合平均', geo: '华东', confidence: 0.98 },
-      'beijing-carbon': { factorId: 'BJ-ETS-001', factorName: '北京电网碳排放核算因子（主管部门指定）', factorValue: '0.6040', factorUnit: 'kgCO₂/kWh', dbName: '北京市碳市场指定库', sourcePool: '国家官方/主管部门指定(池1)', tech: '履约指定口径', geo: '北京', confidence: 1.0 },
-      'zero-carbon-factory': { factorId: 'NGEF-EN-002', factorName: '全国电力平均因子（不含市场化非化石电量）', factorValue: '0.6096', factorUnit: 'kgCO₂/kWh', dbName: '国家温室气体排放因子库', sourcePool: '国家官方公告(池1)', tech: '化石能源基准', geo: '全国', confidence: 0.95 }
+    regionFactorIds: { '华北': 'NGEF-EN-004', '南方': 'NGEF-EN-004' },
+    scenarioFactorIds: {
+      'footprint': 'NGEF-EN-004',
+      'pef': 'NGEF-EN-004',
+      'beijing-carbon': 'BJ-ETS-001',
+      'zero-carbon-factory': 'NGEF-EN-002'
     },
     excludedReason: '区域电力消费侧二氧化碳因子（口径为消费侧CO₂，未含发电上游与全生命周期）'
-  },
+  }
 ]
 
 const DEFAULT_FALLBACK_RULE = null
@@ -139,9 +138,51 @@ const DEFAULT_FALLBACK_RULE = null
 // 3. 规则配置读写（运维维护入口，Skill 管理界面调用）
 // ============================================================================
 
+/** 规则表里只允许这些字段，其余（factorValue/factorUnit/dbName…）一律不落盘 */
+const RULE_ALLOWED_KEYS = ['id', 'name', 'pattern', 'priority', 'factorId', 'confidence', 'regionFactorIds', 'scenarioFactorIds', 'excludedReason']
+
+function sanitizeRule(rule) {
+  const out = {}
+  RULE_ALLOWED_KEYS.forEach(key => {
+    if (rule[key] !== undefined && rule[key] !== null) out[key] = rule[key]
+  })
+  out.priority = Number(out.priority) || 1
+  out.confidence = out.confidence != null ? Number(out.confidence) : 0.90
+  if (out.regionFactorIds && typeof out.regionFactorIds !== 'object') delete out.regionFactorIds
+  if (out.scenarioFactorIds && typeof out.scenarioFactorIds !== 'object') delete out.scenarioFactorIds
+  return out
+}
+
+/** 旧版（v1）规则含副本因子值/场景覆盖对象，读取时降级为纯引用，避免副本继续生效 */
+function migrateLegacyRule(rule = {}) {
+  const migrated = {
+    id: rule.id,
+    name: rule.name,
+    pattern: rule.pattern,
+    priority: rule.priority,
+    factorId: rule.factorId,
+    confidence: rule.confidence,
+    excludedReason: rule.excludedReason
+  }
+  if (rule.regionValues && rule.factorId) {
+    const regionFactorIds = {}
+    Object.keys(rule.regionValues).forEach(region => { regionFactorIds[region] = rule.factorId })
+    migrated.regionFactorIds = regionFactorIds
+  }
+  if (rule.scenarioOverrides) {
+    const scenarioFactorIds = {}
+    Object.keys(rule.scenarioOverrides).forEach(key => {
+      const override = rule.scenarioOverrides[key] || {}
+      if (override.factorId) scenarioFactorIds[key] = override.factorId
+    })
+    if (Object.keys(scenarioFactorIds).length) migrated.scenarioFactorIds = scenarioFactorIds
+  }
+  return sanitizeRule(migrated)
+}
+
 /**
- * 读取物料匹配规则（优先 localStorage 运维维护版本，兜底代码默认值）
- * @returns {Array} 规则数组（按 priority 升序）
+ * 读取因子匹配规则（优先 localStorage 运维维护版本，兜底代码默认值）
+ * @returns {Array} 规则数组（按 priority 升序，只含 factorId 引用）
  */
 export function loadMatchingRules() {
   try {
@@ -149,7 +190,8 @@ export function loadMatchingRules() {
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed && Array.isArray(parsed.rules) && parsed.rules.length) {
-        return parsed.rules
+        const isLegacy = parsed.version !== RULES_SCHEMA_VERSION
+        return parsed.rules.map(rule => (isLegacy ? migrateLegacyRule(rule) : sanitizeRule(rule)))
       }
     }
   } catch (e) { /* ignore */ }
@@ -157,15 +199,27 @@ export function loadMatchingRules() {
 }
 
 /**
- * 保存物料匹配规则（运维人员在 Skill 管理界面编辑后调用）
+ * 保存因子匹配规则（Skill 管理 → 因子匹配 Skill 保存后调用）
+ * 只落盘引用字段，避免规则表出现与因子库不一致的因子值副本。
  * @param {Array} rules 规则数组
  * @returns {boolean} 是否成功
  */
 export function saveMatchingRules(rules) {
   try {
-    localStorage.setItem(RULES_STORAGE_KEY, JSON.stringify({ version: 1, rules }))
+    const sanitized = (rules || []).map(sanitizeRule)
+    localStorage.setItem(RULES_STORAGE_KEY, JSON.stringify({ version: RULES_SCHEMA_VERSION, rules: sanitized }))
     return true
   } catch (e) { return false }
+}
+
+/**
+ * 按 factorId 从排放因子库现取因子（规则表只存引用，值以因子库为准）
+ * @param {string} factorId
+ * @returns {object|null} 统一契约因子
+ */
+export function resolveRuleFactor(factorId) {
+  if (!factorId) return null
+  return loadUnifiedFactors({ includeGwp: true }).find(f => f.factorId === factorId) || null
 }
 
 /**
@@ -457,23 +511,44 @@ export function matchFactor(item, scenarioKey = 'footprint', taskContext = {}) {
   const rule = rules.find(r => new RegExp(r.pattern).test(itemName))
 
   if (rule) {
-    // 场景覆盖优先：特殊场景用不同因子（如电力按场景细分）
-    const override = rule.scenarioOverrides ? rule.scenarioOverrides[scenarioKey] : null
-    const f = override || rule
-    // 地域细分：regionValues 命中则覆盖 factorValue
-    const factorValue = (f.regionValues && f.regionValues[taskRegion]) || f.factorValue
-    selected = {
-      factorId: f.factorId,
-      factorName: f.factorName,
-      factorValue,
-      factorUnit: f.factorUnit,
-      dbName: f.dbName,
-      sourcePool: f.sourcePool,
-      tech: f.tech,
-      geo: f.geo
+    // 引用解析：规则只存 factorId，因子值/单位/来源以因子库为准
+    const scenarioFactorId = rule.scenarioFactorIds ? rule.scenarioFactorIds[scenarioKey] : null
+    const regionFactorId = rule.regionFactorIds ? rule.regionFactorIds[taskRegion] : null
+    const effectiveFactorId = scenarioFactorId || regionFactorId || rule.factorId
+    const libFactor = resolveRuleFactor(effectiveFactorId)
+    if (!libFactor) {
+      // 规则指向的因子在因子库中不存在/已停用：不回退演示值，转人工确认并留痕
+      return {
+        traceId: 'trace-unmatched-' + Date.now(),
+        itemName,
+        itemUnit,
+        scenario: cfg.scenarioName,
+        standard: cfg.standard,
+        matched: false,
+        selected: null,
+        candidates: [{ factorId: effectiveFactorId || '', name: '', excluded: true, reason: '规则「' + rule.name + '」引用的因子在因子库中不可用' }],
+        antiManipulation: { status: 'WARNING', warning: '因子匹配规则「' + rule.name + '」引用的因子 ' + (effectiveFactorId || '(未配置)') + ' 在排放因子库中不存在或已停用，请到「Skill 管理 → 因子匹配」修正绑定' },
+        decisionChain: '场景路由(' + cfg.scenarioName + ') → 命中规则「' + rule.name + '」 → 引用因子失效 → 转人工确认',
+        timestamp: new Date().toLocaleString('zh-CN')
+      }
     }
-    confidence = f.confidence || 0.90
-    candidates.push({ factorId: f.factorId, name: f.factorName, excluded: false, reason: '命中规则「' + rule.name + '」' + (override ? '（场景覆盖：' + cfg.scenarioName + '）' : '') })
+    selected = {
+      factorId: libFactor.factorId,
+      factorName: libFactor.name,
+      factorValue: libFactor.factorValue,
+      factorUnit: libFactor.factorUnit,
+      dbName: libFactor.sourceLibraryId,
+      sourcePool: libFactor.authoritative ? '国家官方/权威因子库' : '排放因子库',
+      tech: libFactor.techRoute,
+      geo: libFactor.region
+    }
+    confidence = rule.confidence || 0.90
+    candidates.push({
+      factorId: libFactor.factorId,
+      name: libFactor.name,
+      excluded: false,
+      reason: '命中规则「' + rule.name + '」' + (scenarioFactorId ? '（场景覆盖：' + cfg.scenarioName + '）' : (regionFactorId ? '（地域覆盖：' + taskRegion + '）' : ''))
+    })
     if (rule.excludedReason) {
       candidates.push({ factorId: '', name: rule.excludedReason, excluded: true, reason: '排除: ' + rule.excludedReason })
     }

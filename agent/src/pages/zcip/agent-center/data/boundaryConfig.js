@@ -36,8 +36,8 @@ export const BOUNDARY_FIELD_DEFS = {
 
 const PCF_FIELDS = ['lifecycleScope', 'includedLifecycleStages', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'timeBoundary', 'availableFactorLibraries', 'allowedScopes', 'allowedUnitTypes']
 const PEF_FIELDS = ['lifecycleScope', 'includedLifecycleStages', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'impactCategories', 'timeBoundary', 'availableFactorLibraries']
-const ORG_FIELDS = ['lifecycleScope', 'unitType', 'unitDetail', 'baseYear', 'timeBoundary', 'availableFactorLibraries']
-const BJ_FIELDS = ['lifecycleScope', 'unitType', 'unitDetail', 'aggregationRule', 'materialityRule', 'timeBoundary', 'availableFactorLibraries']
+const ORG_FIELDS = ['lifecycleScope', 'baseYear', 'timeBoundary', 'availableFactorLibraries']
+const BJ_FIELDS = ['lifecycleScope', 'aggregationRule', 'materialityRule', 'timeBoundary', 'availableFactorLibraries']
 const PARK_FIELDS = ['lifecycleScope', 'unitType', 'unitDetail', 'aggregationRule', 'includedEmissionCategories', 'timeBoundary', 'availableFactorLibraries']
 
 export const BOUNDARY_DEFAULTS = {
@@ -79,10 +79,9 @@ export const BOUNDARY_DEFAULTS = {
     scenarioKey: 'ORG', scenarioLabel: '组织碳核算',
     purpose: '定义组织核算的合并方法、排放范围与基准年；时间边界和可用因子库范围属于公共配置。设施级记录、组织级汇总和避免重复计算属于标准约束。',
     fields: ORG_FIELDS,
-    labels: { lifecycleScope: '组织边界方法', unitType: '核算范围', unitDetail: '核算范围说明', baseYear: '基准年', timeBoundary: '核算期', availableFactorLibraries: '可用排放因子库范围' },
+    labels: { lifecycleScope: '组织边界方法', baseYear: '基准年', timeBoundary: '核算期', availableFactorLibraries: '可用排放因子库范围' },
     defaults: {
-      lifecycleScope: '运营控制权法', unitType: 'scope12',
-      unitDetail: '范围一直接排放 + 范围二外购电力热力排放',
+      lifecycleScope: '运营控制权法',
       baseYear: '2024',
       timeBoundary: '2025-01-01 - 2025-12-31',
       availableFactorLibraries: []
@@ -92,10 +91,9 @@ export const BOUNDARY_DEFAULTS = {
     scenarioKey: 'BJ', scenarioLabel: '北京碳市场',
     purpose: '定义北京重点排放单位核算的法人/设施边界、直接与间接排放范围、数据归集方式和重要性阈值；报告期和可用因子库范围属于公共配置。',
     fields: BJ_FIELDS,
-    labels: { lifecycleScope: '核算主体边界', unitType: '核算排放范围', unitDetail: '核算范围说明', aggregationRule: '数据归集方式', materialityRule: '重要性/实质性标准', timeBoundary: '年度报告期', availableFactorLibraries: '可用排放因子库范围' },
+    labels: { lifecycleScope: '核算主体边界', aggregationRule: '数据归集方式', materialityRule: '重要性/实质性标准', timeBoundary: '年度报告期', availableFactorLibraries: '可用排放因子库范围' },
     defaults: {
-      lifecycleScope: '运营控制权法', unitType: 'scope12',
-      unitDetail: '化石燃料燃烧排放 + 工业生产过程排放 + 外购电力、热力隐含排放（DB11/T 1787 口径）',
+      lifecycleScope: '运营控制权法',
       aggregationRule: '按设施归集',
       materialityRule: '年度二氧化碳排放量大于5000吨（含），或占报告主体年度排放量大于20%（含）的排放设施为重点排放设施。',
       timeBoundary: '2025-01-01 - 2025-12-31',

@@ -390,7 +390,7 @@ export default {
           status: 'CREATED',
           progress: 5,
           totalEmission: null,
-          unit: 'kgCO2e',
+          unit: 'kgCO₂e',
           createdAt: new Date().toLocaleString('zh-CN'),
           completedAt: null,
           emissionScopes: [...this.form.scopes],

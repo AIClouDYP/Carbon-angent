@@ -1,3 +1,4 @@
+import { getSkillConfigById } from './skillPrompts'
 /**
  * 阶段3：模型材料解析 / 模型构建 Skill 的场景规则。
  * Skill 是通用能力，场景只提供材料、层级、过程与输出约束。
@@ -34,11 +35,11 @@ const SCENARIO_RULES = {
   },
   ORG: {
     materials: ['组织与设施清单', '能源消耗台账', '燃料采购台账', '工业过程物料台账', '运输与废弃物记录'],
-    hierarchy: ['组织', '设施/厂区', '排放范围与排放源类别', '排放源'],
-    sources: ['组织边界与设施清单', '排放源类别', '能源台账', '燃料采购台账', '标准规定排放源'],
-    structure: '排放范围/排放源类别 → 排放单元 → 活动数据/排放因子',
-    processRules: '按组织边界和设施归集；按范围一、范围二、范围三组织排放单元；每个排放单元保留活动数据和排放因子参数位。',
-    constraints: '不得建成产品生命周期拓扑；排放源类别与范围须服从标准和阶段2组织边界；不得输出因子或排放量。'
+    hierarchy: ['组织', '排放范围', '排放源类别（大类）', '排放源', '排放单元'],
+    sources: ['标准规定排放源类别', '阶段2范围', '企业设施类型', '能源台账', '燃料采购台账'],
+    structure: '排放范围 → 排放源类别（大类） → 排放源 → 排放单元 → 活动数据/排放因子',
+    processRules: '先读取标准约束和阶段2范围，再由组织模型构建Skill展开已选范围内的全部大类；大类初始化不依赖当前是否识别到排放源；企业模板、企业资源或上传材料只补充排放源与排放单元。设施/厂区是排放源或排放单元的资源归属属性，不单独作为清单树层级。',
+    constraints: '不得建成产品生命周期拓扑；标准必选大类不得删除，标准禁止大类不得展示；阶段2只裁剪范围，不决定大类全集；无法归类内容进入待确认区；不得输出因子或排放量。'
   },
   BJ: {
     materials: ['核算主体与设施清单', '能源消耗台账', '燃料采购台账', '工业过程物料台账', '监测与计量记录'],
@@ -131,27 +132,278 @@ export function buildModelConstructionPrompt(scenarioKey) {
     '【场景约束】',
     rules.constraints,
     '',
+    scenarioKey === 'ORG' ? '【排放源候选】' : '',
+    scenarioKey === 'ORG' ? '- 排放源以 ORG_SOURCE_MASTER 为唯一主数据；标准映射只定义分类和分组，不得复制排放源。' : '',
+    scenarioKey === 'ORG' ? '- 每个分类通过 standardMapping 引用 sourceMaster 中的 sourceKey，并为该分类指定展示分组 key。' : '',
+    scenarioKey === 'ORG' ? '- 每个分类通过 standardMapping 引用 sourceMaster 中的 sourceKey，并为该分类指定展示分组 key。' : '',
+    scenarioKey === 'ORG' ? '```json' : '',
+    scenarioKey === 'ORG' ? JSON.stringify({ sourceMaster: ORG_SOURCE_MASTER, standardMapping: ORG_STANDARD_SOURCE_MAPPING }, null, 2) : '',
+    scenarioKey === 'ORG' ? '```' : '',
+    scenarioKey === 'ORG' ? '' : '',
     '【输出契约】',
-    '只输出JSON：{"scenarioKey":"' + scenarioKey + '","model":{"stages":[]},"traceability":[],"warnings":[],"errors":[],"unresolved":[]}',
-    '阶段对象包含key、title、processes；过程包含processCode、name、layerType、level、parentRef、inputs、outputs。'
+    scenarioKey === 'ORG'
+      ? '只输出JSON：{"scenarioKey":"ORG","model":{"stages":[],"categories":[],"sourceCandidates":[]},"traceability":[],"warnings":[],"errors":[],"unresolved":[]}'
+      : '只输出JSON：{"scenarioKey":"' + scenarioKey + '","model":{"stages":[]},"traceability":[],"warnings":[],"errors":[],"unresolved":[]}',
+    scenarioKey === 'ORG'
+      ? 'categories包含classificationKey、title、required、locked、source；sourceCandidates按大类提供排放源候选name、sourceType、required、clauseRefs。'
+      : '阶段对象包含key、title、processes；过程包含processCode、name、layerType、level、parentRef、inputs、outputs。'
   ].join('\n')
 }
 
+/**
+ * 组织碳大类全集契约。
+ *
+ * 标准决定大类是否必选、允许或禁止；模型构建 Skill 将标准结构展开为页面可消费的大类全集。
+ * 阶段 2 只负责裁剪排放范围，页面不得自行维护第二套大类清单。
+ */
+/** 组织碳标准分类体系；分类键必须保留标准原义，不跨标准强行映射。 */
+export const ORG_CLASSIFICATION_SCHEMES = {
+  'GHG Protocol': {
+    key: 'ghg-scopes',
+    name: 'GHG Protocol 范围',
+    options: [
+      { key: 'scope1', label: '范围1 · 直接排放' },
+      { key: 'scope2', label: '范围2 · 外购能源间接排放' },
+      { key: 'scope3', label: '范围3 · 价值链间接排放' }
+    ],
+    defaultSelected: ['scope1', 'scope2']
+  },
+  'ISO 14064-1': {
+    key: 'iso-categories',
+    name: 'ISO 14064-1 类别',
+    options: [
+      { key: 'cat1', label: '类别1 · 直接排放与移除' },
+      { key: 'cat2', label: '类别2 · 输入能源间接排放' },
+      { key: 'cat3', label: '类别3 · 运输间接排放' },
+      { key: 'cat4', label: '类别4 · 组织使用产品的间接排放' },
+      { key: 'cat5', label: '类别5 · 组织产品相关的间接排放' },
+      { key: 'cat6', label: '类别6 · 其他间接排放' }
+    ],
+    defaultSelected: ['cat1', 'cat2', 'cat3', 'cat4', 'cat5', 'cat6']
+  },
+  'GB/T 32150': {
+    key: 'gbt-scopes',
+    name: 'GB/T 32150 排放范围',
+    options: [
+      { key: 'scope1', label: '范围一 · 直接排放' },
+      { key: 'scope2', label: '范围二 · 外购能源间接排放' }
+    ],
+    defaultSelected: ['scope1', 'scope2']
+  }
+}
+
+const ORG_STANDARD_FALLBACK_CATEGORIES = {
+  'GHG Protocol': [
+    { key: 'ghg-fuel', classificationKey: 'scope1', title: '化石燃料燃烧', required: true },
+    { key: 'ghg-process', classificationKey: 'scope1', title: '工业生产过程排放', required: true },
+    { key: 'ghg-fugitive', classificationKey: 'scope1', title: '逃逸排放', required: true },
+    { key: 'ghg-energy', classificationKey: 'scope2', title: '净购入电力、热力排放', required: true },
+    { key: 'ghg-transport', classificationKey: 'scope3', title: '运输与配送', required: false },
+    { key: 'ghg-valuechain', classificationKey: 'scope3', title: '上下游产品与服务', required: false },
+    { key: 'ghg-product-use', classificationKey: 'scope3', title: '组织产品相关的间接排放', required: false },
+    { key: 'ghg-waste', classificationKey: 'scope3', title: '废弃物处理', required: false },
+    { key: 'ghg-other', classificationKey: 'scope3', title: '其他间接排放', required: false }
+  ],
+  'ISO 14064-1': [
+    { key: 'iso-cat1', classificationKey: 'cat1', title: '直接排放与移除', required: true },
+    { key: 'iso-cat2', classificationKey: 'cat2', title: '输入能源间接排放', required: true },
+    { key: 'iso-cat3', classificationKey: 'cat3', title: '运输间接排放', required: false },
+    { key: 'iso-cat4', classificationKey: 'cat4', title: '组织使用产品的间接排放', required: false },
+    { key: 'iso-cat5', classificationKey: 'cat5', title: '组织产品相关的间接排放', required: false },
+    { key: 'iso-cat6', classificationKey: 'cat6', title: '其他间接排放', required: false }
+  ],
+  'GB/T 32150': [
+    { key: 'gbt-fuel', classificationKey: 'scope1', title: '化石燃料燃烧', required: true },
+    { key: 'gbt-process', classificationKey: 'scope1', title: '工业生产过程排放', required: true },
+    { key: 'gbt-energy', classificationKey: 'scope2', title: '净购入电力、热力排放', required: true }
+  ]
+}
+
+function normalizeStandardKey(standardCode) {
+  const value = String(standardCode || '').trim()
+  if (!value) return 'GHG Protocol'
+  if (/14064/i.test(value)) return 'ISO 14064-1'
+  if (/32150/i.test(value)) return 'GB/T 32150'
+  if (/GHG/i.test(value)) return 'GHG Protocol'
+  return value
+}
+
+export function getOrgClassificationScheme(standardCode) {
+  const standardKey = normalizeStandardKey(standardCode)
+  return ORG_CLASSIFICATION_SCHEMES[standardKey] || ORG_CLASSIFICATION_SCHEMES['GHG Protocol']
+}
+
+/** 北京碳市场分类体系：直接排放 / 间接排放（北京试点不含范围3，各分册分类键一致）。 */
+export const BJ_CLASSIFICATION_SCHEME = {
+  key: 'bj-direct-indirect',
+  name: '北京直接/间接排放',
+  options: [
+    { key: 'direct', label: '直接排放' },
+    { key: 'indirect', label: '间接排放' }
+  ],
+  defaultSelected: ['direct', 'indirect']
+}
+
+export function getBjClassificationScheme() {
+  return BJ_CLASSIFICATION_SCHEME
+}
+
+/** 组织碳统一排放源主数据：排放源名称和计算口径只维护一次。 */
+export const ORG_SOURCE_MASTER = {
+  fuels: { name: '化石燃料燃烧', sources: ['燃煤', '天然气', '柴油', '汽油', '燃料油', '焦炭'] },
+  processes: { name: '工业生产过程排放', sources: ['化学反应过程', '金属冶炼', '水泥熟料生产', '化工合成'] },
+  fugitive: { name: '逸散排放', sources: ['制冷剂逃逸', '灭火剂逃逸', 'SF₆ 逃逸', '甲烷逃逸'] },
+  energy: { name: '输入能源间接排放', sources: ['净购入电力', '净购入热力（蒸汽）', '净购入热力（热水）', '外购冷力'] },
+  transport: { name: '运输间接排放', sources: ['上下游运输', '员工通勤', '商务旅行', '客户访问'] },
+  purchased: { name: '组织使用产品的间接排放', sources: ['外购商品与服务', '资本商品', '废弃物处理'] },
+  productUse: { name: '组织产品相关的间接排放', sources: ['售出产品使用', '生命周期末端处理', '特许经营'] },
+  waste: { name: '废弃物处理', sources: ['运营废弃物处理', '废水处理', '固废填埋'] },
+  other: { name: '其他间接排放', sources: ['其他来源'] }
+}
+
+/** 标准只定义分类到排放源主数据的映射，不复制排放源。 */
+const ORG_STANDARD_SOURCE_MAPPING = {
+  'GHG Protocol': {
+    scope1: [
+      { sourceKey: 'fuels', key: 'fuel' },
+      { sourceKey: 'processes', key: 'process' },
+      { sourceKey: 'fugitive', key: 'fugitive' }
+    ],
+    scope2: [{ sourceKey: 'energy', key: 'energy' }],
+    scope3: [
+      { sourceKey: 'transport', key: 'transport' },
+      { sourceKey: 'purchased', key: 'valuechain' },
+      { sourceKey: 'productUse', key: 'product-use' },
+      { sourceKey: 'waste', key: 'waste' },
+      { sourceKey: 'other', key: 'other-indirect' }
+    ]
+  },
+  'ISO 14064-1': {
+    cat1: [
+      { sourceKey: 'fuels', key: 'direct-combustion' },
+      { sourceKey: 'processes', key: 'direct-process' },
+      { sourceKey: 'fugitive', key: 'direct-fugitive' }
+    ],
+    cat2: [{ sourceKey: 'energy', key: 'input-energy' }],
+    cat3: [{ sourceKey: 'transport', key: 'transport' }],
+    cat4: [{ sourceKey: 'purchased', key: 'purchased' }],
+    cat5: [{ sourceKey: 'productUse', key: 'product-use' }],
+    cat6: [{ sourceKey: 'other', key: 'other-indirect' }]
+  },
+  'GB/T 32150': {
+    scope1: [
+      { sourceKey: 'fuels', key: 'fuel' },
+      { sourceKey: 'processes', key: 'process' }
+    ],
+    scope2: [{ sourceKey: 'energy', key: 'energy' }]
+  }
+}
+
+/** 从当前 ORG 模型构建 Prompt 中解析排放源配置；解析失败时回退默认配置。 */
+export function parseOrgSourceConfigFromPrompt(promptTemplate) {
+  const prompt = String(promptTemplate || '')
+  const start = prompt.indexOf('【排放源配置JSON】')
+  if (start < 0) return null
+  const fenceStart = prompt.indexOf('```json', start)
+  if (fenceStart < 0) return null
+  const jsonStart = fenceStart + 7
+  const fenceEnd = prompt.indexOf('```', jsonStart)
+  if (fenceEnd < 0) return null
+  try {
+    const parsed = JSON.parse(prompt.slice(jsonStart, fenceEnd).trim())
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch (e) {
+    return null
+  }
+}
+
+/** 返回标准分类下的排放源候选；排放源来自统一主数据。 */
+export function getOrgSourceCandidates(standardCode, classificationKey, industry, promptTemplate) {
+  const standardKey = normalizeStandardKey(standardCode)
+  const parsed = parseOrgSourceConfigFromPrompt(promptTemplate) || {}
+  const master = parsed.sourceMaster && typeof parsed.sourceMaster === 'object' ? parsed.sourceMaster : ORG_SOURCE_MASTER
+  const mapping = parsed.standardMapping && typeof parsed.standardMapping === 'object' ? parsed.standardMapping : ORG_STANDARD_SOURCE_MAPPING
+  const standardMap = mapping[standardKey] || mapping['GHG Protocol'] || {}
+  const groups = standardMap[classificationKey] || []
+  const hint = String(industry || '')
+  return groups.map(group => {
+    const source = master[group.sourceKey] || {}
+    let sources = Array.isArray(source.sources) ? source.sources.slice() : []
+    if (/汽车|新能源|电池/.test(hint)) {
+      sources = sources.filter(name => !/焦炭|燃料油/.test(name))
+    }
+    return {
+      key: group.key || group.sourceKey,
+      name: source.name || group.sourceKey,
+      sourceKey: group.sourceKey,
+      sources,
+      classificationKey,
+      sourceType: 'skill-candidate'
+    }
+  })
+}
+
+/** 返回组织碳已选标准下的大类全集；classificationKey 保留标准原分类键。 */
+export function getOrgCategoryUniverse(standardCode, standardConfig, platformTemplates) {
+  const standardKey = normalizeStandardKey(standardCode)
+  const cfg = standardConfig || {}
+  const bt = cfg.boundaryTemplate || {}
+  const categoryTemplate = cfg.categoryTemplate || bt.categoryTemplate || bt.categories
+  if (Array.isArray(categoryTemplate) && categoryTemplate.length) {
+    return categoryTemplate.map((cat, index) => ({
+      key: cat.key || ('category-' + (index + 1)),
+      classificationKey: cat.classificationKey || cat.scopeKey || cat.key || ('category-' + (index + 1)),
+      title: cat.title || cat.name || cat.label || '',
+      required: cat.required !== false,
+      locked: Boolean(cat.locked || cat.required),
+      source: 'standard',
+      clauseRefs: Array.isArray(cat.clauseRefs) ? cat.clauseRefs.slice() : []
+    })).filter(cat => cat.title)
+  }
+
+  const template = (platformTemplates || []).find(item => {
+    if (!item || item.type !== '模型模板' || item.scope !== '组织碳核算') return false
+    const code = String((item.caliber && item.caliber.standardCode) || item.standard || '')
+    return normalizeStandardKey(code) === standardKey
+  })
+  const boundary = template && template.structure && template.structure.boundaryStructure
+  if (Array.isArray(boundary) && boundary.length) {
+    return boundary.flatMap(scopeItem => {
+      const options = Array.isArray(scopeItem.options) ? scopeItem.options : []
+      return options.map((title, index) => ({
+        key: scopeItem.key + '-' + (index + 1),
+        classificationKey: scopeItem.key,
+        title,
+        required: Boolean(scopeItem.default),
+        locked: Boolean(scopeItem.type === 'switch' && scopeItem.default),
+        source: 'standard',
+        clauseRefs: []
+      }))
+    })
+  }
+
+  return (ORG_STANDARD_FALLBACK_CATEGORIES[standardKey] || ORG_STANDARD_FALLBACK_CATEGORIES['GHG Protocol'])
+    .map(cat => ({ ...cat, locked: Boolean(cat.required), source: 'fallback', clauseRefs: [] }))
+}
 export function getDefaultModelSkillTemplate(skillId, scenarioKey) {
   if (!SCENARIO_RULES[scenarioKey]) return null
   const isParse = skillId === 'model-material-parsing'
   const isBuild = skillId === 'model-construction'
   if (!isParse && !isBuild) return null
+  const generatedPrompt = isParse ? buildMaterialParsePrompt(scenarioKey) : buildModelConstructionPrompt(scenarioKey)
+  const globalSkill = getSkillConfigById(isParse ? 'model-material-parsing' : 'model-construction')
   return {
     scenarioKey,
     scenarioLabel: label(scenarioKey),
-    promptTemplate: isParse ? buildMaterialParsePrompt(scenarioKey) : buildModelConstructionPrompt(scenarioKey),
+    promptTemplate: globalSkill && globalSkill.modified ? globalSkill.promptTemplate : generatedPrompt,
     inputContract: isParse
       ? ['files', 'fileManifest', 'scenarioKey', 'standardCode', 'boundaryConfig', 'taskContext']
       : ['parsedMaterials', 'scenarioKey', 'standardCode', 'boundaryConfig', 'taskContext'],
     outputContract: isParse
       ? ['documents', 'fieldMappings', 'entities', 'records', 'warnings', 'errors', 'missingFields']
-      : ['model.stages', 'traceability', 'warnings', 'errors', 'unresolved']
+      : scenarioKey === 'ORG'
+        ? ['model.stages', 'model.categories', 'model.sourceCandidates', 'categorySource', 'standardLockedCategories', 'traceability', 'warnings', 'errors', 'unresolved']
+        : ['model.stages', 'traceability', 'warnings', 'errors', 'unresolved']
   }
 }
 
@@ -190,6 +442,8 @@ export function getEditableModelSkillTemplate(skillId, scenarioKey) {
 
 export function saveModelSkillOverride(skillId, scenarioKey, template) {
   if (!getDefaultModelSkillTemplate(skillId, scenarioKey) || !template || !template.promptTemplate) return false
+  const globalSkill = getSkillConfigById(skillId)
+  if (globalSkill && globalSkill.modified) return false
   try {
     const overrides = loadModelSkillOverrides()
     if (!overrides[skillId]) overrides[skillId] = {}

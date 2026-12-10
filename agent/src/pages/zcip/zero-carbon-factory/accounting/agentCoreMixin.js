@@ -7,6 +7,8 @@
 import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
 import { listAccountingTasks, createAccountingTask, updateAccountingTask, deleteAccountingTask } from '@/api/accounting'
 import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
+import { unifyCollectModel, unifyRow, rowBaseValue, rowBaseUnit, isUnified } from '../../agent-center/data/collectUnitTool'
+import { computeIndicator } from '../../agent-center/data/formulaService'
 
 const STORAGE_KEY = 'zcf_task_list'
 
@@ -2958,6 +2960,56 @@ ${chainRows}
         this.$message.success('已切换为「改善中」场景')
       }
       this.scenarioMode = mode
+    },
+    // 阶段2·采集数据单位统一（采集录入后触发）：把每行原始单位折算到计算单位
+    // 原始值保留在 data.rawValue / data.rawUnit，计算值写 data.baseValue / data.baseUnit，后续核算只读 baseValue
+    normalizeCollectUnits(phaseIdx) {
+      const idx = phaseIdx === undefined ? 2 : phaseIdx
+      const p = this.phaseDetails[idx]
+      if (!p || !Array.isArray(p.collectModel)) return { count: 0, converted: 0, errors: [] }
+      return unifyCollectModel(p.collectModel)
+    },
+    // 采集行显示：原始值（单位）→ 计算值 计算单位，换算失败时显示原因
+    collectRowBrief(r) {      if (!r || !r.data) return ''
+      const raw = r.data.rawValue !== undefined ? r.data.rawValue : r.data.value
+      const rawUnit = r.data.rawUnit !== undefined ? r.data.rawUnit : r.data.unit
+      if (r.data.convertError) return raw + ' ' + rawUnit + '（单位待核对：' + r.data.convertError + '）'
+      const base = rowBaseValue(r)
+      const baseUnit = rowBaseUnit(r)
+      if (base === null || base === undefined || isNaN(base)) return raw + ' ' + (rawUnit || '')
+      if (!baseUnit || String(rawUnit) === String(baseUnit)) return raw + ' ' + (rawUnit || '')
+      return raw + ' ' + rawUnit + ' → ' + base + ' ' + baseUnit
+    },
+    // ===== 阶段4 指标核算：结果读取公式库（取数配置见 agent-center/data/formulaLibrary.js FL-038~FL-040）=====
+    // 演示数据下 collectModel 是固定模板；公式库暂无对应变量表的指标返回空，页面按「演示数据」标注
+    // 返回 { 指标名: {ok, value, text, clause, error} }，调用方据此区分「公式库计算 / 演示数据」
+    zcfFormulaResults() {
+      const cm = this.phaseDetails[2] && this.phaseDetails[2].collectModel
+      if (!Array.isArray(cm)) return {}
+      const out = {}
+      const names = ['单位能耗碳排放', '非化石能源消费占比', '非化石能源电力消费物理认定量占比', '碳清除率']
+      // 阶段2 单位统一没跑过（老数据/直接跳到阶段4）时，由服务层深拷贝后补算一次，不改宿主数据
+      const autoUnify = cm.some(g => ((g && g.subs) || []).some(s => ((s && s.rows) || []).some(r => r && r.data && !isUnified(r))))
+      names.forEach(name => {
+        const r = computeIndicator({
+          name,
+          scenario: 'ZCF',
+          standardCode: this.phaseDetails[0] && this.phaseDetails[0].standard ? this.phaseDetails[0].standard.code : '工信厅节函〔2026〕334号',
+          collectModel: cm,
+          autoUnify
+        })
+        out[name] = r && r.ok
+          ? { ok: true, value: r.value, clause: r.clause || '', entry: r.entry || null, trace: r.trace || [] }
+          : { ok: false, error: (r && r.error) || '公式库无该指标取数配置' }
+      })
+      return out
+    },
+    // 指标数值显示：优先公式库计算结果，没有可计算配置时回落到演示值（并在页面上标注来源）
+    zcfIndicatorValue(name, fallback, digits) {
+      const r = this.zcfFormulaResults()[name]
+      if (!r || !r.ok) return fallback
+      const d = digits === undefined ? 2 : digits
+      return Number(r.value).toFixed(d)
     },
     // 阶段5：改善措施默认全部「已采纳」（AI 推荐 = 默认纳入建设方案，用户可逐项取消采纳）
     initAdoptedMeasures() {

@@ -436,7 +436,7 @@
 .cd-history-sidebar {
   width: 200px;
   flex-shrink: 0;
-  background: rgba(255,255,255,0.6);
+  background: rgba(255,255,255,0.78);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(255,255,255,0.6);
@@ -727,8 +727,8 @@
 }
 /* 初始页-申报项目列表：固定窄栏 */
 .cd-sidebar-list {
-  flex: 0 0 340px;
-  max-width: 340px;
+  flex: 0 0 calc(25% - 12px);
+  max-width: calc(25% + 4px);
 }
 
 /* ===== 6阶段水平进度条 ===== */
@@ -1183,6 +1183,50 @@
   line-height: 1.4;
 }
 .collect-judge i { margin-right: 2px; }
+/* 采集单位统一结果：原始值下方显示折算后的计算值 / 单位待核对提示 */
+.collect-unit-calc {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #475569;
+  background: #f1f5f9;
+  border-radius: 3px;
+  padding: 2px 6px;
+  display: inline-block;
+}
+.collect-unit-warn {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #d97706;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 3px;
+  padding: 2px 6px;
+  display: inline-block;
+  cursor: help;
+}
+.collect-unit-warn i { margin-right: 2px; }
+/* 指标数值来源标记：公式库计算 / 演示数据（不做静默兜底，页面上必须能看出数从哪来） */
+.calc-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 16px;
+  border-radius: 2px;
+  color: #0067FE;
+  background: rgba(0, 103, 254, 0.08);
+  border: 1px solid rgba(0, 103, 254, 0.24);
+  vertical-align: 1px;
+  cursor: help;
+}
+.calc-badge-demo {
+  color: #909399;
+  background: #f4f4f5;
+  border-color: #e4e7ed;
+}
 /* 回看历史阶段提示条（只读模式，防误操作回退进度） */
 .history-view-banner {
   display: flex;
@@ -2122,7 +2166,7 @@
 .cd-task-item:hover {
   border-color: #0067FE;
   background: rgba(255,255,255,0.8);
-  box-shadow: 0 3px 12px rgba(0,103,254,0.06);
+  box-shadow: 0 5px 16px rgba(0,103,254,0.1);
 }
 .cd-task-current {
   border-color: #0067FE;
@@ -2178,7 +2222,7 @@
 
 /* 任务卡片（右栏-历史申报项目） */
 .cd-task-card {
-  background: rgba(255,255,255,0.6);
+  background: rgba(255,255,255,0.78);
   border: 1px solid rgba(0,103,254,0.1);
   border-radius: 12px;
   padding: 14px 16px;
@@ -2188,40 +2232,119 @@
 }
 .cd-task-card:hover {
   border-color: #0067FE;
-  background: rgba(255,255,255,0.9);
-  box-shadow: 0 3px 12px rgba(0,103,254,0.06);
-  transform: translateY(-2px);
+  background: #fff;
+  box-shadow: 0 5px 16px rgba(0,103,254,0.1);
+  transform: translateY(-1px);
 }
-.cd-tc-top {
+.cd-tc-head {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
-.cd-tc-icon {
-  width: 32px; height: 32px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-size: 16px;
+.cd-tc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   flex-shrink: 0;
 }
-.cd-tc-info { flex: 1; min-width: 0; }
-.cd-tc-name { font-size: 13px; font-weight: 600; color: #1e293b; margin-bottom: 2px; }
-.cd-tc-meta { display: flex; align-items: center; gap: 6px; }
-.cd-tc-standard { font-size: 13px; color: #909399; }
-.cd-tc-delete { color: #c0c4cc; cursor: pointer; font-size: 14px; transition: color 0.2s; }
-.cd-tc-delete:hover { color: #f56c6c; }
-.cd-tc-bottom {
+.cd-tc-dot.is-running {
+  background: #0067FE;
+  animation: dot-pulse 1.5s infinite;
+}
+.cd-tc-dot.is-done { background: #52c41a; }
+.cd-tc-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e293b;
+  line-height: 20px;
+}
+.cd-tc-head .el-tag {
+  flex-shrink: 0;
+  border-radius: 4px;
+}
+.cd-tc-more {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: #94a3b8;
+  cursor: pointer;
+}
+.cd-tc-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 5px 12px;
+  margin-top: 10px;
+}
+.cd-tc-field {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 18px;
+  color: #1e293b;
+}
+.cd-tc-field > span:first-child {
+  flex: 0 0 auto;
+  color: #94a3b8;
+}
+.cd-tc-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cd-tc-field-wide {
+  grid-column: 1 / -1;
+}
+.cd-tc-field-basis {
+  padding-top: 2px;
+}
+.cd-tc-foot {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(0,103,254,0.08);
+  font-size: 12px;
+  color: #64748b;
 }
-.cd-tc-phase { font-size: 13px; color: #64748b; flex-shrink: 0; }
-.cd-tc-time { font-size: 12px; color: #c0c4cc; margin-top: 4px; }
-
+.cd-tc-progress {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 48px;
+}
+.cd-tc-progress .el-progress-bar {
+  width: 100%;
+}
+.cd-tc-progress .el-progress-bar__outer {
+  width: 100%;
+}
+.cd-tc-foot > span {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  color: #0067FE;
+  font-weight: 600;
+}
+.cd-tc-foot > small {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 11px;
+  color: #94a3b8;
+}
 /* 任务对话模式容器 */
 .task-active-mode {
   flex: 1;
@@ -2256,6 +2379,7 @@
 @media (max-width: 900px) {
   .tl-dialog-right { display: none; }
   .zcf-sidebar { display: none; }
+  .cd-sidebar-list { display: none; }
 }
 
 .pd-mc-mgmt { color: #909399; font-size: 13px; }
@@ -2305,3 +2429,13 @@
 .pd-gc-remain { font-weight: 700; color: #0067FE; }
 .fp-dyn-hint { margin-top: 4px; font-size: 13px; color: #94a3b8; }
 .pd-mc-note { margin-left: 8px; font-size: 13px; color: #94a3b8; }
+
+
+
+
+
+
+
+
+
+

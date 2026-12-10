@@ -31,8 +31,9 @@ const SkillManagement = () => import('./views/SkillManagement.vue')
 const AccountingTemplateLibrary = () => import('./views/AccountingTemplateLibrary.vue')
 // 平台模板库
 const PlatformTemplateLibrary = () => import('./views/PlatformTemplateLibrary.vue')
-// 核算公式库
-const FormulaLibrary = () => import('./views/FormulaLibrary.vue')
+// 核算公式库：v2 为正式页面基线
+const FormulaLibrary = () => import('./views/FormulaLibraryV2.vue')
+const FormulaLibraryV2 = () => import('./views/FormulaLibraryV2.vue')
 // 佐证材料库
 const DeclarationMaterialLibrary = () => import('./views/DeclarationMaterialLibrary.vue')
 // 企业因子库（企业实测/自定义私因数，与排放因子库公因数分库）
@@ -187,11 +188,19 @@ export const agentCenterRoutes = [
     meta: { title: '平台模板库', hideBreadcrumb: true, theme: 'light' }
   },
 
-  // 核算公式库
+  // 核算公式库：v2 正式页面
   {
     path: '/agent-center/apps/formula-library',
     component: FormulaLibrary,
     name: 'FormulaLibrary',
+    meta: { title: '核算公式库', hideBreadcrumb: true, theme: 'light' }
+  },
+
+  // 核算公式库 v2：兼容入口，指向同一正式页
+  {
+    path: '/agent-center/apps/formula-library-v2',
+    component: FormulaLibraryV2,
+    name: 'FormulaLibraryV2',
     meta: { title: '核算公式库', hideBreadcrumb: true, theme: 'light' }
   },
 

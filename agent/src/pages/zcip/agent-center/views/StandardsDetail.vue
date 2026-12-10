@@ -484,7 +484,7 @@
 
 <script>
 import { SCENARIOS, recordDiffOnApprove, validateIndicatorsWeight } from '@/utils/policyStandardService'
-import { listStandards } from '@/api/standards'
+import { listStandards, updateStandard } from '@/api/standards'
 import { normalizeGroupsByTemplate, hasGroupTemplate, GROUP_TYPES } from '../data/skillGroupTemplates'
 
 const STORE_KEY = 'carbon-library-standards-v2'
@@ -851,21 +851,17 @@ export default {
       }).catch(() => {})
     },
     // 将当前 form 与 structured 写回数据源（供审核操作复用）
-    persistDetail() {
+    async persistDetail() {
       try {
-        const saved = localStorage.getItem(STORE_KEY)
-        const list = saved ? JSON.parse(saved) : []
-        const idx = list.findIndex(s => (s.code || '') + '@' + (s.version || '') === this.itemKey)
-        if (idx > -1) {
-          const prev = list[idx]
-          list[idx] = Object.assign({}, prev, {
-            parseStatus: this.form.parseStatus,
-            rejectReason: this.form.rejectReason,
-            structured: this.serializeStructured()
-          })
-          localStorage.setItem(STORE_KEY, JSON.stringify(list))
-        }
-      } catch (e) { /* ignore */ }
+        await updateStandard(this.form.code, this.form.version, {
+          ...this.form,
+          parseStatus: this.form.parseStatus,
+          rejectReason: this.form.rejectReason,
+          structured: this.serializeStructured()
+        })
+      } catch (e) {
+        this.$message.error('保存失败：' + (e.message || '请检查后端服务'))
+      }
     },
     /** 序列化结构化内容（表格型分组同步 columns） */
     serializeStructured() {
@@ -902,50 +898,32 @@ export default {
       }
       const doPublish = () => {
         this.saving = true
-        setTimeout(() => {
+        setTimeout(async () => {
         try {
-          const saved = localStorage.getItem(STORE_KEY)
-          const list = saved ? JSON.parse(saved) : []
-          const idx = list.findIndex(s => (s.code || '') + '@' + (s.version || '') === this.itemKey)
-          if (idx > -1) {
-            const prev = list[idx]
-            const wasEffective = prev.parseStatus === 'effective'
-            list[idx] = Object.assign({}, prev, {
-              code: this.form.code,
-              name: this.form.name,
-              type: this.form.type,
-              scenarios: this.form.scenarios,
-              issuer: this.form.issuer,
-              year: this.form.yearNum ? String(this.form.yearNum) : '',
-              yearNum: this.form.yearNum,
-              version: this.form.version,
-              status: this.form.status,
-              desc: this.form.desc,
-              parseStatus: 'effective',
-              structured: this.serializeStructured()
-            })
-            localStorage.setItem(STORE_KEY, JSON.stringify(list))
-
-            if (wasEffective) {
-              this.form.parseStatus = 'effective'
-              this.$message.success('保存成功，已同步更新至政策标准库 / 核算公式库 / 平台模板库')
-            } else {
-              // 首次发布：生成与上一生效版本的配置级差异
-              const diffs = recordDiffOnApprove({
-                code: this.form.code, version: this.form.version, structured: this.serializeStructured()
-              })
-              this.form.parseStatus = 'effective'
-              if (diffs && diffs.length) {
-                this.$message.success(`已发布并分发至三库；与上一版本存在 ${diffs.length} 处配置差异`)
-              } else {
-                this.$message.success('已发布并分发至政策标准库 / 核算公式库 / 平台模板库')
-              }
-            }
+          const wasEffective = this.form.parseStatus === 'effective'
+          const structured = this.serializeStructured()
+          await updateStandard(this.form.code, this.form.version, {
+            ...this.form,
+            year: this.form.yearNum ? String(this.form.yearNum) : '',
+            parseStatus: 'effective',
+            structured
+          })
+          this.form.parseStatus = 'effective'
+          if (wasEffective) {
+            this.$message.success('保存成功，已同步更新至政策标准库 / 核算公式库 / 平台模板库')
           } else {
-            this.$message.error('发布失败：条目在数据源中已不存在')
+            // 首次发布：生成与上一生效版本的配置级差异
+            const diffs = recordDiffOnApprove({
+              code: this.form.code, version: this.form.version, structured
+            })
+            if (diffs && diffs.length) {
+              this.$message.success(`已发布并分发至三库；与上一版本存在 ${diffs.length} 处配置差异`)
+            } else {
+              this.$message.success('已发布并分发至政策标准库 / 核算公式库 / 平台模板库')
+            }
           }
         } catch (e) {
-          this.$message.error('发布失败：本地数据读写异常')
+          this.$message.error('发布失败：' + (e.message || '请检查后端服务'))
         }
           this.saving = false
         }, 300)

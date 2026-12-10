@@ -491,7 +491,7 @@ export default {
         return '核算依据：<strong>GB/T 32150-2025</strong>《温室气体排放核算与报告要求 第1部分：发电企业》<br/>可选：ISO 14064-1:2018、GHG Protocol。标准在任务创建时锁定版本。'
       }
       if (/企业|主体/.test(t)) {
-        return '当前核算主体：<strong>' + this.enterprise.name + '</strong>（' + this.enterprise.industry + '）<br/>边界口径：' + this.enterprise.boundary + '<br/>基准年：' + this.enterprise.baseYear + '<br/><br/>组织碳核算只核算当前登录企业，无需输入企业名称。'
+        return '当前核算主体：<strong>' + this.enterprise.name + '</strong>（' + this.enterprise.industry + '）<br/>边界口径：' + this.enterprise.boundary + '<br/>对比基准：上年同期<br/><br/>北京碳市场只核算当前登录的重点排放单位，无需输入企业名称。'
       }
       return ''
     },

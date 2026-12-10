@@ -21,7 +21,7 @@ import { listStandards } from '@/api/standards'
 const STORE_KEY = 'carbon-library-standards-v2'
 const SEED_KEY = 'carbon-library-pcf-seed-version'
 // 版本 2：新增智慧报告（REPORT）场景种子，并使已有缓存中的条目补齐 scope / scenarios / 参数化 structured
-const SEED_VERSION = 23  // v23：新增绿色工厂评价通则GB/T 36132-2025结构化解析
+const SEED_VERSION = 24  // v24：DB11/T 1787 结构化内容新增 aggregationRule 与 lockedFields
 
 /** 一级场景枚举（与 R040102:STORY-001 场景路由 7 场景对齐，RULE-007；REPORT 为智慧报告场景扩充） */
 export const SCENARIOS = [
@@ -48,6 +48,7 @@ export function getBoundaryDefaults(scenarioKey) {
   if (!scenarioKey) return null
   const template = toRuntimeBoundaryTemplate(scenarioKey)
   if (!template) return null
+  const editable = getEditableBoundaryTemplate(scenarioKey) || {}
   const scenarioSkill = getEditableScenarioSkillConfig('boundary-config', scenarioKey)
   const skill = scenarioSkill || getSkillConfigById('boundary-config')
   return {
@@ -57,7 +58,7 @@ export function getBoundaryDefaults(scenarioKey) {
       skillId: 'boundary-config',
       skillName: (skill && skill.name) || '边界配置',
       scenarioKey,
-      scenarioLabel: (getEditableBoundaryTemplate(scenarioKey) || {}).scenarioLabel || scenarioKey
+      scenarioLabel: editable.scenarioLabel || scenarioKey
     }
   }
 }
@@ -432,7 +433,8 @@ export function toStandardConfig(std) {
     scope: std.scope || '', scopeExcluded: std.scopeExcluded || '', type: std.type || '', issuer: std.issuer || '',
     boundaryTemplate: {
       lifecycleScope: p.lifecycleScope, unitType: unitType, unitDetail: p.unitDetail,
-      allocationRule: p.allocationRule, cutoffThreshold: p.cutoffThreshold,
+      allocationRule: p.allocationRule, aggregationRule: p.aggregationRule,
+      cutoffThreshold: p.cutoffThreshold,
       cutoffItemThreshold: p.cutoffItemThreshold, cutoffTotalThreshold: p.cutoffTotalThreshold,
       timeBoundary: p.timeBoundary,
       allowedScopes: p.allowedScopes || [], allowedUnitTypes: p.allowedUnitTypes || []
@@ -461,6 +463,10 @@ export function toStandardConfig(std) {
   cfg.materialCategories = p.materialCategories || []
   cfg.stagesFixed = p.stagesFixed === true
   cfg.scopeFixedValue = ''
+  // 标准锁定的边界字段：{ fieldKey: 锁定依据 }，页面据此渲染只读态
+  cfg.lockedFields = (p.lockedFields && typeof p.lockedFields === 'object' && !Array.isArray(p.lockedFields))
+    ? { ...p.lockedFields }
+    : {}
   cfg.keyComponents = p.keyComponents || []
   cfg.indicatorMapping = p.indicatorMapping || null
   cfg.calcRule = p.calcRule || null

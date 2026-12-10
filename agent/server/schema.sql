@@ -317,6 +317,29 @@ CREATE TABLE IF NOT EXISTS knowledge_item (
 );
 CREATE INDEX IF NOT EXISTS idx_knowledge_item_library ON knowledge_item(library_key, updated_at);
 CREATE INDEX IF NOT EXISTS idx_knowledge_item_name ON knowledge_item(name);
+-- ---------- 分时分区电碳因子明细：月 / 日 / 小时三级独立记录 ----------
+CREATE TABLE IF NOT EXISTS electricity_factor_record (
+  record_id      TEXT PRIMARY KEY,
+  library_id     TEXT NOT NULL,
+  region_code    TEXT NOT NULL,
+  region_name    TEXT NOT NULL,
+  region_level   TEXT NOT NULL,
+  parent_code    TEXT,
+  grid           TEXT,
+  granularity    TEXT NOT NULL CHECK (granularity IN ('month','day','hour')),
+  period         TEXT NOT NULL,
+  hour           INTEGER,
+  value          REAL NOT NULL,
+  unit           TEXT NOT NULL,
+  quality        TEXT,
+  source         TEXT,
+  generation_mix TEXT,
+  created_at     TEXT,
+  updated_at     TEXT,
+  UNIQUE (library_id, region_code, granularity, period, hour)
+);
+CREATE INDEX IF NOT EXISTS idx_electricity_factor_library_period ON electricity_factor_record(library_id, period, granularity);
+CREATE INDEX IF NOT EXISTS idx_electricity_factor_region_period ON electricity_factor_record(library_id, region_code, period, granularity);
 -- ---------- 智慧报告工作台 ----------
 CREATE TABLE IF NOT EXISTS smart_report (
   id           TEXT PRIMARY KEY,
@@ -331,3 +354,100 @@ CREATE TABLE IF NOT EXISTS smart_report (
   updated_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_smart_report_status ON smart_report(status, updated_at);
+
+
+-- ---------- 核算公式库 ----------
+CREATE TABLE IF NOT EXISTS formula_lib_family (
+  family_code       TEXT PRIMARY KEY,
+  indicator_code    TEXT,
+  name              TEXT NOT NULL,
+  scenario          TEXT NOT NULL,
+  boundary_code     TEXT,
+  object_code       TEXT,
+  indicator         TEXT,
+  unit              TEXT,
+  kind              TEXT,
+  metric_type       TEXT,
+  method_code       TEXT,
+  layer             TEXT,
+  reuse_of          TEXT,
+  status            TEXT,
+  owner             TEXT,
+  meaning           TEXT,
+  payload           TEXT,
+  created_at        TEXT,
+  updated_at        TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_formula_family_scenario ON formula_lib_family(scenario, status);
+CREATE INDEX IF NOT EXISTS idx_formula_family_indicator ON formula_lib_family(indicator_code);
+
+CREATE TABLE IF NOT EXISTS formula_lib_version (
+  version_code      TEXT PRIMARY KEY,
+  family_code       TEXT NOT NULL,
+  version           TEXT NOT NULL,
+  status            TEXT NOT NULL,
+  digest            TEXT,
+  effective_from    TEXT,
+  effective_to      TEXT,
+  published_at      TEXT,
+  retired_at        TEXT,
+  payload           TEXT,
+  created_at        TEXT,
+  updated_at        TEXT,
+  FOREIGN KEY(family_code) REFERENCES formula_lib_family(family_code)
+);
+CREATE INDEX IF NOT EXISTS idx_formula_version_family ON formula_lib_version(family_code, status);
+
+CREATE TABLE IF NOT EXISTS formula_lib_object_type (
+  object_type_code  TEXT PRIMARY KEY,
+  scenario          TEXT NOT NULL,
+  name              TEXT NOT NULL,
+  object_code       TEXT,
+  status            TEXT,
+  owner             TEXT,
+  payload           TEXT,
+  created_at        TEXT,
+  updated_at        TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_formula_object_type_scenario ON formula_lib_object_type(scenario, status);
+
+CREATE TABLE IF NOT EXISTS formula_lib_source_object (
+  source_object_code TEXT PRIMARY KEY,
+  object_type_code   TEXT NOT NULL,
+  name               TEXT NOT NULL,
+  status             TEXT,
+  payload            TEXT,
+  created_at         TEXT,
+  updated_at         TEXT,
+  FOREIGN KEY(object_type_code) REFERENCES formula_lib_object_type(object_type_code)
+);
+
+CREATE TABLE IF NOT EXISTS formula_lib_param_group (
+  param_group_code  TEXT NOT NULL,
+  version           TEXT NOT NULL,
+  name              TEXT NOT NULL,
+  status            TEXT,
+  payload           TEXT,
+  created_at        TEXT,
+  updated_at        TEXT,
+  PRIMARY KEY(param_group_code, version)
+);
+
+CREATE TABLE IF NOT EXISTS formula_lib_binding (
+  binding_code       TEXT PRIMARY KEY,
+  object_type_code   TEXT NOT NULL,
+  source_object_code TEXT,
+  family_code        TEXT NOT NULL,
+  payload            TEXT,
+  created_at         TEXT,
+  updated_at         TEXT,
+  FOREIGN KEY(object_type_code) REFERENCES formula_lib_object_type(object_type_code),
+  FOREIGN KEY(family_code) REFERENCES formula_lib_family(family_code)
+);
+CREATE INDEX IF NOT EXISTS idx_formula_binding_object ON formula_lib_binding(object_type_code, source_object_code);
+
+CREATE TABLE IF NOT EXISTS formula_lib_snapshot (
+  id         TEXT PRIMARY KEY,
+  payload    TEXT,
+  created_at TEXT
+);

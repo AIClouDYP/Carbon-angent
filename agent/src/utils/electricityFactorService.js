@@ -15,6 +15,7 @@ const HEADER_MAP = {
   '区域': 'region',
   '单位': 'region',
   '地区': 'region',
+  '地区': 'region',
   '省份': 'region',
   '城市': 'region',
   '区域名称': 'region',
@@ -27,6 +28,7 @@ const HEADER_MAP = {
   '因子值': 'value',
   '碳强度': 'value',
   '电碳因子': 'value',
+  '碳排因子': 'value',
   '煤电占比': 'mixCoal',
   '气电占比': 'mixGas',
   '水电占比': 'mixHydro',
@@ -297,6 +299,55 @@ export function parseCSV(text) {
  * @param {object} opts { source, quality }
  * @returns {{ records: array, errors: array, headers: array, unrecognizedRegions: array }}
  */
+export const ELECTRICITY_GRANULARITY = { MONTH: 'month', DAY: 'day', HOUR: 'hour' }
+
+export function normalizeMonth(input) {
+  const raw = String(input == null ? '' : input).trim()
+  let m = raw.match(/^(\d{4})(\d{2})$/)
+  if (!m) m = raw.match(/^(\d{4})-(\d{1,2})$/)
+  if (!m) return null
+  const year = Number(m[1])
+  const month = Number(m[2])
+  if (year < 1900 || year > 2200 || month < 1 || month > 12) return null
+  return m[1] + '-' + String(month).padStart(2, '0')
+}
+
+export function parseTemporalCell(rawDate, rawHour) {
+  const dateText = String(rawDate == null ? '' : rawDate).trim()
+  const hourText = String(rawHour == null ? '' : rawHour).trim()
+  const level = hourText.toLowerCase()
+  if (level === '月' || level === 'month' || level === 'monthly') {
+    const period = normalizeMonth(dateText)
+    return period
+      ? { granularity: ELECTRICITY_GRANULARITY.MONTH, period, hour: null, date: period + '-01' }
+      : { error: `月份「${dateText}」格式无效（应为 YYYYMM 或 YYYY-MM）` }
+  }
+  if (level === '日' || level === 'day' || level === 'daily') {
+    const period = normalizeDate(dateText)
+    if (!period) return { error: `日期「${dateText}」格式无效或不存在（应为 YYYYMMDD 或 YYYY-MM-DD）` }
+    const [year, month, day] = period.split('-').map(Number)
+    const parsed = new Date(year, month - 1, day)
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
+      return { error: `日期「${dateText}」格式无效或不存在（应为 YYYYMMDD 或 YYYY-MM-DD）` }
+    }
+    return { granularity: ELECTRICITY_GRANULARITY.DAY, period, hour: null, date: period }
+  }
+  const period = normalizeDate(dateText)
+  if (!period) return { error: `日期「${dateText}」格式无效（应为 YYYYMMDD 或 YYYY-MM-DD）` }
+  const [year, month, day] = period.split('-').map(Number)
+  const parsed = new Date(year, month - 1, day)
+  if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
+    return { error: `日期「${dateText}」格式无效或不存在（应为 YYYYMMDD 或 YYYY-MM-DD）` }
+  }
+  const hour = normalizeHour(hourText)
+  if (hour === null) return { error: `小时「${hourText}」无效（应为 1~24 或 0~23）` }
+  return { granularity: ELECTRICITY_GRANULARITY.HOUR, period, hour, date: period }
+}
+
+export function electricityRecordKey(record = {}) {
+  const level = record.granularity || (record.hour == null ? '' : ELECTRICITY_GRANULARITY.HOUR)
+  return [record.regionCode || '', level, record.period || record.date || '', record.hour == null ? '' : record.hour].join('|')
+}
 export function parseImportText(text, opts = {}) {
   const rows = parseCSV(text)
   if (rows.length < 2) {
@@ -347,14 +398,9 @@ export function parseImportText(text, opts = {}) {
       if (rawRegion) unrecognizedSet.add(rawRegion)
       continue
     }
-    const date = normalizeDate(rawDate)
-    if (!date) {
-      errors.push({ row: lineNo, message: `日期「${rawDate}」格式无效（应为 YYYYMMDD 或 YYYY-MM-DD）` })
-      continue
-    }
-    const hour = normalizeHour(rawHour)
-    if (hour === null) {
-      errors.push({ row: lineNo, message: `小时「${rawHour}」无效（应为 1~24 或 0~23）` })
+    const temporal = parseTemporalCell(rawDate, rawHour)
+    if (temporal.error) {
+      errors.push({ row: lineNo, message: temporal.error })
       continue
     }
     const value = Number(rawValue)
@@ -363,10 +409,9 @@ export function parseImportText(text, opts = {}) {
       continue
     }
 
-    // 去重键
-    const key = `${region.code}|${date}|${hour}`
+    const key = electricityRecordKey({ regionCode: region.code, granularity: temporal.granularity, period: temporal.period, hour: temporal.hour })
     if (seen.has(key)) {
-      errors.push({ row: lineNo, message: `重复记录：${region.name} ${date} ${hour}时` })
+      errors.push({ row: lineNo, message: `重复记录：${region.name} ${temporal.period}${temporal.hour == null ? '' : ' ' + temporal.hour + '时'}` })
       continue
     }
     seen.add(key)
@@ -391,8 +436,10 @@ export function parseImportText(text, opts = {}) {
       regionLevel: region.level,
       parentCode: region.parentCode,
       grid: region.grid,
-      date,
-      hour,
+      date: temporal.date,
+      granularity: temporal.granularity,
+      period: temporal.period,
+      hour: temporal.hour,
       value: Math.round(value * 10000) / 10000,
       unit: 'kgCO₂e/kWh',
       quality: (cells[colIdx.quality] || '').trim() || defaultQuality,
@@ -408,43 +455,53 @@ export function parseImportText(text, opts = {}) {
  * 计算导入统计（覆盖度报告）
  */
 export function buildCoverageReport(records, errors) {
-  if (!records.length) {
-    return {
-      total: 0, success: 0, failed: errors.length,
-      provinceCount: 0, cityCount: 0,
-      dateStart: '', dateEnd: '', dayCount: 0,
-      expectedHours: 0, actualHours: 0, missingHours: 0,
-      min: 0, max: 0, mean: 0, std: 0,
-      regionList: []
-    }
-  }
+  const months = new Set()
+  const dates = new Set()
+  const hourPeriods = new Set()
+  const hourKeys = new Set()
   const provs = new Set()
   const cities = new Set()
-  const dates = new Set()
   const regionSet = new Set()
   let sum = 0
   let min = Infinity
   let max = -Infinity
   const values = []
+  let monthCount = 0
+  let dayCount = 0
+  let hourCount = 0
 
   records.forEach(r => {
+    const level = r.granularity || (r.hour == null ? '' : ELECTRICITY_GRANULARITY.HOUR)
+    const period = r.period || r.date || ''
+    if (level === ELECTRICITY_GRANULARITY.MONTH) {
+      monthCount++
+      months.add(period)
+    } else if (level === ELECTRICITY_GRANULARITY.DAY) {
+      dayCount++
+      dates.add(period)
+    } else {
+      hourCount++
+      hourPeriods.add(period)
+      hourKeys.add(`${r.regionCode}|${period}|${r.hour}`)
+    }
     if (r.regionLevel === 'city') cities.add(r.regionCode)
     else if (r.regionLevel === 'province') provs.add(r.regionCode)
-    dates.add(r.date)
     regionSet.add(`${r.regionCode}|${r.regionName}|${r.regionLevel}`)
-    sum += r.value
-    values.push(r.value)
+    sum += Number(r.value) || 0
+    values.push(Number(r.value) || 0)
     if (r.value < min) min = r.value
     if (r.value > max) max = r.value
   })
 
+  const sortedMonths = Array.from(months).sort()
   const sortedDates = Array.from(dates).sort()
-  const mean = sum / records.length
-  const variance = values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length
+  const sortedHourPeriods = Array.from(hourPeriods).sort()
+  const allPeriods = Array.from(new Set([...months, ...dates, ...hourPeriods])).sort()
+  const mean = records.length ? sum / records.length : 0
+  const variance = records.length ? values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length : 0
   const std = Math.sqrt(variance)
-  const regionCount = provs.size + cities.size
-  const dayCount = sortedDates.length
-  const expected = regionCount * dayCount * 24
+  const regionCount = new Set(records.map(r => r.regionCode)).size
+  const expectedHours = regionCount * sortedHourPeriods.length * 24
 
   return {
     total: records.length + errors.length,
@@ -452,14 +509,21 @@ export function buildCoverageReport(records, errors) {
     failed: errors.length,
     provinceCount: provs.size,
     cityCount: cities.size,
-    dateStart: sortedDates[0] || '',
-    dateEnd: sortedDates[sortedDates.length - 1] || '',
+    regionCount,
+    monthCount,
     dayCount,
-    expectedHours: expected,
-    actualHours: records.length,
-    missingHours: Math.max(0, expected - records.length),
-    min: Math.round(min * 10000) / 10000,
-    max: Math.round(max * 10000) / 10000,
+    hourCount,
+    monthPeriodCount: sortedMonths.length,
+    datePeriodCount: sortedDates.length,
+    hourPeriodCount: sortedHourPeriods.length,
+    coveragePeriod: allPeriods.length ? `${allPeriods[0]} ~ ${allPeriods[allPeriods.length - 1]}` : '',
+    dateStart: allPeriods[0] || '',
+    dateEnd: allPeriods[allPeriods.length - 1] || '',
+    expectedHours,
+    actualHours: hourCount,
+    missingHours: Math.max(0, expectedHours - hourKeys.size),
+    min: records.length ? Math.round(min * 10000) / 10000 : 0,
+    max: records.length ? Math.round(max * 10000) / 10000 : 0,
     mean: Math.round(mean * 10000) / 10000,
     std: Math.round(std * 10000) / 10000,
     regionList: Array.from(regionSet).map(s => {
@@ -468,7 +532,6 @@ export function buildCoverageReport(records, errors) {
     }).sort((a, b) => (LEVEL_PRIORITY[a.level] || 9) - (LEVEL_PRIORITY[b.level] || 9) || a.name.localeCompare(b.name))
   }
 }
-
 /**
  * 查询某区域某天的小时序列（用于曲线图）
  */
@@ -528,25 +591,14 @@ export function resolveFactor(records, regionCode, date, hour) {
   return { record: null, hitLevel: null, fallback: true, reason: '无可用因子' }
 }
 
-/** 生成导入模板 CSV 内容 */
-export function buildTemplateCSV(withMix = false) {
-  const header = withMix
-    ? '区域,日期,小时,碳排放因子,煤电占比,气电占比,水电占比,数据来源'
-    : '区域,日期,小时,碳排放因子'
-  const rows = [header]
-  const sample = withMix
-    ? [
-        ['北京', '20251201', '1', '0.7920', '0.62', '0.08', '0.05', '北京电力交易中心'],
-        ['北京', '20251201', '2', '0.7850', '0.61', '0.08', '0.05', '北京电力交易中心'],
-        ['江苏省', '20251201', '1', '0.6210', '0.45', '0.12', '0.08', '江苏电力交易中心'],
-        ['南京市', '20251201', '1', '0.6550', '0.48', '0.10', '0.09', '江苏电力交易中心']
-      ]
-    : [
-        ['北京', '20251201', '1', '0.7920'],
-        ['北京', '20251201', '2', '0.7850'],
-        ['江苏省', '20251201', '1', '0.6210'],
-        ['南京市', '20251201', '1', '0.6550']
-      ]
-  sample.forEach(r => rows.push(r.join(',')))
+/** 生成导入模板 CSV 内容：列名与源数据保持一致，单位列表示地区 */
+export function buildTemplateCSV() {
+  const rows = [
+    '日期,单位,小时,碳排因子',
+    '202510,北京,月,0.5200',
+    '20251001,北京,日,0.5400',
+    '20251001,北京,1,0.5310',
+    '20251001,北京,24,0.4890'
+  ]
   return rows.join('\n')
 }

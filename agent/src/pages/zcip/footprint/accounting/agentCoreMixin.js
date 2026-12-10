@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx'
+import { convertQuantity } from '../../agent-center/data/units'
 import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@/utils/factorMatchingService'
 import { REFERENCE_TYPES } from '@/utils/assetReferenceContract'
 import { registerAssetReference, releaseAssetReference } from '@/utils/assetReferenceStore'
@@ -11,6 +12,8 @@ import { annotateFactor } from '@/utils/factorAnnotationService'
 import { loadEnterpriseFactors, saveEnterpriseFactors } from '@/utils/factorDataContract'
 import { getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/modelSkillConfig'
 import { listAccountingTasks } from '@/api/accounting'
+import { unifyFlow, recalcFlows, forEachFlow, basisSummaryLines, calcFlowEmission } from '@/pages/zcip/agent-center/data/collectUnitRecalc'
+import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collectUnitBasis'
 ﻿export default {
   data() {
     return {
@@ -98,6 +101,10 @@ import { listAccountingTasks } from '@/api/accounting'
       },
       stage456DataCollection: { records: [], missing: [], warnings: [], errors: [] },
       stage456FactorMatches: { matches: [], unmatched: [], warnings: [], errors: [] },
+      // 采集层单位统一（阶段4 内部口径 / 阶段6 重算留痕；阶段4 不对外展示）
+      collectUnitStat: null,
+      collectUnitCalc: null,
+      collectUnitPreview: null,
       stage456ValidationResult: { dqr: null, issues: [], summary: null, warnings: [], errors: [] },
       stage456SkillInputs: {},
       stage7Calculation: {
@@ -1273,24 +1280,10 @@ import { listAccountingTasks } from '@/api/accounting'
       this.syncBoundaryFromStandard()
     },
     // ===== C-PSTGT-E 智能因子匹配引擎 (v2.0 全景闭环核心算法) =====
-    // 单元换算辅助：支持 MWh<->kWh, t<->kg, Nm3<->m3 等
+    // 单元换算统一由共享工具 units.js 提供（支持 万kWh / 吨 / 万Nm³ 等写法与量纲校验），
+    // 不再各自维护 IF 链；无法换算时返回原值并带 error，由调用方在证据链里展示。
     normalizeUnitAndQuantity(val, rawUnit, targetUnit) {
-      let v = parseFloat(val) || 0
-      let multiplier = 1
-      const u1 = (rawUnit || '').trim().toLowerCase()
-      const u2 = (targetUnit || '').trim().toLowerCase()
-      if (u1 === u2) return { val: v, multiplier: 1, converted: false }
-      // 电能
-      if (u1 === 'mwh' && u2 === 'kwh') { v *= 1000; multiplier = 1000 }
-      else if (u1 === 'kwh' && u2 === 'mwh') { v /= 1000; multiplier = 0.001 }
-      // 质量
-      else if (u1 === 't' && u2 === 'kg') { v *= 1000; multiplier = 1000 }
-      else if (u1 === 'kg' && u2 === 't') { v /= 1000; multiplier = 0.001 }
-      else if (u1 === 'g' && u2 === 'kg') { v /= 1000; multiplier = 0.001 }
-      // 体积
-      else if (u1 === 'nm³' && u2 === 'm³') { multiplier = 1 }
-      else if (u1 === 'l' && u2 === 'm³') { v /= 1000; multiplier = 0.001 }
-      return { val: v, multiplier, converted: multiplier !== 1 }
+      return convertQuantity(val, rawUnit, targetUnit)
     },
 
     // 执行 C-PSTGT-E 完整决策链匹配
@@ -1299,8 +1292,9 @@ import { listAccountingTasks } from '@/api/accounting'
       const taskRegion = (this.boundaryConfig && this.boundaryConfig.region) || '北京'
       // 调用公共轻量匹配服务
       const trace = matchFactor(item, 'footprint', { region: taskRegion, standard, stageKey })
-      item.factor = trace.selected.factorValue
-      item.factorUnit = trace.selected.factorUnit
+      // 规则引用的因子失效等情况下 selected 为空：不写入 undefined，交由界面按 evidenceTrace 提示转人工确认
+      item.factor = trace.selected ? trace.selected.factorValue : ''
+      item.factorUnit = trace.selected ? trace.selected.factorUnit : ''
       item.evidenceTrace = trace
       return trace
     },
@@ -3346,11 +3340,11 @@ import { listAccountingTasks } from '@/api/accounting'
               inputs: [
                 { name: '市电', value: '2800', unit: 'kWh', factor: '0.581', factorUnit: 'kgCO₂e/kWh', flowType: 'elementary', listType: 'energy' },
                 { name: '光伏电', value: '180', unit: 'kWh', factor: '0.048', factorUnit: 'kgCO₂e/kWh', flowType: 'elementary', listType: 'energy' },
-                { name: 'CO2', value: '0.12', unit: 't', factor: '0.705', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'resource' },
+                { name: 'CO₂', value: '0.12', unit: 't', factor: '0.705', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'resource' },
                 { name: '水', value: '120', unit: 't', factor: '0.193', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'resource' }
               ],
               outputs: [
-                { name: 'CO2', value: '0.12', unit: 't', factor: '1.401', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'waste_gas' },
+                { name: 'CO₂', value: '0.12', unit: 't', factor: '1.401', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'waste_gas' },
                 { name: '废水', value: '85', unit: 'm³', factor: '0.296', factorUnit: 'kgCO₂e/m³', flowType: 'elementary', listType: 'wastewater' }
               ]
             },
@@ -3542,6 +3536,8 @@ import { listAccountingTasks } from '@/api/accounting'
       this.stage456Orchestration.steps[stepIndex].promptModified = Boolean(skill && skill.modified)
       this.stage456Orchestration.steps[stepIndex].promptUpdatedAt = skill ? (skill.updatedAt || '') : ''
       const output = this.executeStage456Skill(stepIndex)
+      // 阶段4 采集收尾：把采集到的活动量折算到因子分母口径（写 flow.baseValue/baseUnit，不对外展示）
+      if (stepIndex === 0) this.collectUnitBasis(4)
       step.status = 'done'
       step.result = output.summary
       step.skillName = skill && skill.name ? skill.name : step.skillName
@@ -3811,6 +3807,9 @@ import { listAccountingTasks } from '@/api/accounting'
           ;[...(proc.inputs || []).map((flow, index) => ({ flow, flowType: 'input', index })), ...(proc.outputs || []).map((flow, index) => ({ flow, flowType: 'output', index }))]
             .forEach(({ flow, flowType, index }) => {
               if (flow.flowType === 'product') return
+              // 阶段4/6 已把活动量折算到因子分母口径（baseValue）：优先用它算排放，
+              // 否则「万km 里程 × tCO2/km 因子」这类会被放大一万倍
+              const flowRes = calcFlowEmission(flow, { scenario: 'PCF', standardCode: this.selectedStandard })
               flows.push({
                 stageKey: stage.key,
                 stage: stage.title,
@@ -3819,8 +3818,10 @@ import { listAccountingTasks } from '@/api/accounting'
                 flowId: flow.flowId || `${stage.key}-${proc.name}-${flowType}-${index}`,
                 flowType,
                 name: flow.name,
-                value: parseFloat(flow.value) || 0,
-                unit: flow.unit || '',
+                value: flowRes.empty ? (parseFloat(flow.value) || 0) : flowRes.ad,
+                unit: flowRes.empty ? (flow.unit || '') : flowRes.adUnit,
+                rawValue: flowRes.rawAd !== undefined ? flowRes.rawAd : (parseFloat(flow.value) || 0),
+                rawUnit: flowRes.rawAdUnit !== undefined ? flowRes.rawAdUnit : (flow.unit || ''),
                 factorId: flow.factorId || '',
                 factorName: flow.factorName || '',
                 factorValue: parseFloat(flow.factor) || 0,
@@ -4445,6 +4446,38 @@ import { listAccountingTasks } from '@/api/accounting'
         }
       }
       return issues
+    },
+    // ===== 采集层单位统一（阶段4 采集收尾 + 阶段6 补充后重算，同一份口径） =====
+    // 口径实现见 agent-center/data/collectUnitRecalc.js；阶段4 不对外展示，只写 flow 的 baseValue/baseUnit。
+    collectUnitBasis(phase) {
+      const unifyStat = this.collectUnitUnify(this.modelStages || [], { phase: phase || 4 })
+      const calcStat = this.collectUnitRecalc(this.modelStages || [], { phase: phase || 4 })
+      this.collectUnitStat = unifyStat
+      this.collectUnitCalc = calcStat
+      if (phase === 4) {
+        // 阶段4：采集收尾预览（不进结果树，结果树读的是阶段7 正式计算）
+        this.collectUnitPreview = calcStat
+      }
+      return { unitStat: unifyStat, calcStat, summary: basisSummaryLines(unifyStat, calcStat) }
+    },
+    // 阶段6：补充数据 / 校验确认后重算（阶段7 计算走 stage7Calculation，这里同步刷新流程值口径）
+    recalcEmissionsAfterSupplement() {
+      return this.collectUnitBasis(6)
+    },
+    collectUnitUnify(modelStages, opt) {
+      const stat = newBasisStat((opt && opt.phase) || 4)
+      ;(modelStages || []).forEach(stage => {
+        ;(stage.processes || []).forEach(proc => {
+          forEachFlow(proc, flow => {
+            const res = unifyFlow(flow)
+            tallyBasis(stat, res, { stage: stage.title, process: proc.name, unit: flow.name })
+          })
+        })
+      })
+      return stat
+    },
+    collectUnitRecalc(modelStages, opt) {
+      return recalcFlows(modelStages, { phase: (opt && opt.phase) || 6, scenario: 'PCF', standardCode: this.selectedStandard || '' })
     },
   },
   mounted() {

@@ -560,7 +560,7 @@ export default {
           suggests: ['查看结果']
         },
         6: {
-          right: '右侧为**排放量计算结果**（范围1+2 汇总及各排放源贡献），请核对计算结果。',
+          right: '右侧为**排放量计算结果**（直接排放 / 间接排放汇总及各排放源贡献），请核对计算结果。',
           suggests: ['查看排放贡献分析', '进入排放分析']
         },
         7: {
@@ -621,9 +621,10 @@ export default {
       this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
     },
     saveStageSnapshot() {
-      if (!this.currentTaskId) return
+      // 始终返回 Promise，避免调用处 .catch 作用在 undefined 上
+      if (!this.currentTaskId) return Promise.resolve()
       const task = this.taskList.find(t => t.id === this.currentTaskId)
-      if (!task) return
+      if (!task) return Promise.resolve()
       // 打包所有阶段状态数据到快照
       task.currentStepIndex = this.currentStepIndex
       task.updatedAt = new Date().toLocaleString('zh-CN')
@@ -653,7 +654,7 @@ export default {
         stageSkillRuns: JSON.parse(JSON.stringify(this.stageSkillRuns || {})),
         messages: JSON.parse(JSON.stringify(this.messages || []))
       }
-      this.persistTaskList().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
+      return this.persistTaskList().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
     },
     restoreStageSnapshot(snapshot) {
       if (!snapshot) return
@@ -673,8 +674,13 @@ export default {
         this.elecFactorMode = snapshot.elecFactorMode
         this.$set(this.boundaryConfig, 'elecFactorMode', snapshot.elecFactorMode)
       }
-      this.boundaryConfig.unitType = this.normalizeBjScope(this.boundaryConfig.unitType)
-      this.selectedUnit = this.normalizeBjScope(this.selectedUnit)
+      // 旧快照兼容：早期快照用 unitType 表达核算范围，恢复时转换为已选分类键并清除冗余字段
+      const restoredKeys = Array.isArray(this.boundaryConfig.selectedClassificationKeys) ? this.boundaryConfig.selectedClassificationKeys : []
+      if (!restoredKeys.length) {
+        this.$set(this.boundaryConfig, 'selectedClassificationKeys', ['direct', 'indirect'])
+      }
+      this.$delete(this.boundaryConfig, 'unitType')
+      this.$delete(this.boundaryConfig, 'unitDetail')
       this.isModelBuilt = snapshot.isModelBuilt || false
       this.validationStep = snapshot.validationStep || 0
       this.validationActiveTab = snapshot.validationActiveTab === 'activity' ? 'activity' : 'validation'
@@ -932,8 +938,12 @@ export default {
       this.isSopPublished = false
       this.boundaryConfig = {
         lifecycleScope: 'operational',
-        unitType: 'scope12',
-        unitDetail: '化石燃料燃烧排放 + 工业生产过程排放 + 外购电力、热力隐含排放（DB11/T 1787 口径）',
+        classificationScheme: 'bj-direct-indirect',
+        classificationOptions: [
+          { key: 'direct', label: '直接排放' },
+          { key: 'indirect', label: '间接排放' }
+        ],
+        selectedClassificationKeys: ['direct', 'indirect'],
         aggregationRule: 'facility',
         materialityRule: '年度二氧化碳排放量大于5000吨（含），或占报告主体年度排放量大于20%（含）的排放设施为重点排放设施。',
         timeBoundary: '2025-01-01 - 2025-12-31'
@@ -1025,6 +1035,8 @@ export default {
         this.currentStepIndex = 5
         this.validationStep = 1
         this.validationActiveTab = 'validation'
+        // 进入阶段六时按清单重建校验项
+        this.rebuildBjValidationItems()
         this.messages.push({
           id: 'MSG-' + Date.now(),
           role: 'assistant',
@@ -1158,7 +1170,14 @@ export default {
               this.currentStepIndex = response.nextStepIndex
               if (this.onStepChanged) this.onStepChanged(_prevStep, this.currentStepIndex)
             }
-            if (response.validationStep !== undefined) this.validationStep = response.validationStep
+            if (response.validationStep !== undefined) {
+              const _prevValidationStep = this.validationStep
+              this.validationStep = response.validationStep
+              // 首次进入阶段六：按清单重建校验项，替换初始演示项
+              if (this.currentStepIndex === 5 && this.validationStep === 1 && _prevValidationStep === 0) {
+                this.rebuildBjValidationItems()
+              }
+            }
             this.scrollToBottom()
             this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
           }, 1200)
@@ -1314,7 +1333,7 @@ export default {
         // 阶段2：核算边界
         if (step === 1) {
           return {
-            content: `**【阶段2·核算边界】**\n当前配置：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel}\n* **重要性标准**：${this.boundaryConfig.materialityRule}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n确认无误后，点击下方「确认边界配置」进入核算模型。`,
+            content: `**【阶段2·核算边界】**\n当前配置：\n* **核算主体边界**：${this.lifecycleScopeLabel}\n* **纳入类别**：${this.classificationSummaryText}\n* **数据归集方式**：${this.allocationRuleLabel}\n* **重要性标准**：${this.boundaryConfig.materialityRule}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n确认无误后，点击下方「确认边界配置」进入排放源清单。`,
             suggestions: ['确认边界配置'],
             nextStepIndex: 1
           }
@@ -1442,8 +1461,8 @@ export default {
           const synced2 = this.syncModelStagesFromLedger()
           if (!synced2) this.modelStages = this.createInitialModelStages()
           return {
-            content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}
-* **核算范围**：${this.unitTypeLabel} — ${this.boundaryConfig.unitDetail}
+            content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **核算主体边界**：${this.lifecycleScopeLabel}
+* **纳入类别**：${this.classificationSummaryText}
 \n所有边界参数已保存。`,
             followUpContent: this.buildStage3Guide(),
             followUpSuggestions: ['从台账重新匹配', '上传材料识别', '确认清单，启动数据收集'],
@@ -1458,34 +1477,43 @@ export default {
           this.boundaryConfig.lifecycleScope = boundary
           this.boundarySubStep = 1
           return {
-            content: `**【阶段二 - 步骤 1/2】组织边界**\n已确认：**${this.lifecycleScopeLabel}**\n\n请选择本次核算的范围口径：`,
-            suggestions: ['范围1+2'],
+            content: `**【阶段二 - 步骤 1/2】核算主体边界**\n已确认：**${this.lifecycleScopeLabel}**\n\n请选择本次核算的纳入类别：`,
+            suggestions: ['直接排放', '间接排放'],
             nextStepIndex: 1
           }
         }
 
         if (this.boundarySubStep === 1) {
-          let scope = 'scope12'
-          if ((lower.includes('范围1+2') || lower.includes('范围1和2')) && !lower.includes('3')) scope = 'scope12'
-          this.boundaryConfig.unitType = scope
-          this.selectedUnit = scope
-          if (!this.boundaryConfig.unitDetail || this.boundaryConfig.unitDetail.indexOf('覆盖') === 0) {
-            this.boundaryConfig.unitDetail = scope === 'scope12'
-              ? '覆盖范围1（直接排放）、范围2（外购能源间接），范围3 暂不纳入'
-              : '覆盖范围1（直接排放）、范围2（外购能源间接）、范围3（价值链其他间接）'
-          }
+          const keys = []
+          if (lower.includes('直接排放')) keys.push('direct')
+          if (lower.includes('间接排放')) keys.push('indirect')
+          if (keys.length) this.$set(this.boundaryConfig, 'selectedClassificationKeys', keys)
           this.boundarySubStep = 2
           this.isModelBuilt = true
           // 优先从资源台账匹配排放清单，失败回退标准模板
           const synced = this.syncModelStagesFromLedger()
           if (!synced) this.modelStages = this.createInitialModelStages()
           return {
-            content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel} — ${this.boundaryConfig.unitDetail}\n* **重要性标准**：${this.boundaryConfig.materialityRule}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n下一步进入核算模型（排放源 → 活动数据 → 排放因子）。`,
+            content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **核算主体边界**：${this.lifecycleScopeLabel}\n* **纳入类别**：${this.classificationSummaryText}\n* **数据归集方式**：${this.allocationRuleLabel}\n* **重要性标准**：${this.boundaryConfig.materialityRule}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n下一步进入排放源清单（设施 → 排放源 → 活动数据 → 排放因子）。`,
             followUpContent: this.buildStage3Guide(),
             followUpSuggestions: ['从台账重新匹配', '上传材料识别', '确认清单，启动数据收集'],
             nextStepIndex: 2
           }
         }
+      }
+
+      // ===== 阶段四至六：查看自动编排进度 =====
+      if (lower.includes('查看智能体执行进度') || lower.includes('执行进度')) {
+        const steps = this.bjStage456Steps || []
+        if (!steps.length) return { content: '当前没有可查看的自动编排记录。' }
+        const lines = ['**【阶段四至阶段六 · 执行明细】**', '']
+        steps.forEach(step => {
+          const mark = step.status === 'done' ? '✅' : step.status === 'running' ? '⏳' : '⚪'
+          lines.push(mark + ' **' + step.stage + ' · ' + step.name + '**')
+          if (step.name === '数据校验') lines.push('　　待处理校验项：' + (this.pendingValidationCount || 0) + ' 项')
+          else lines.push('　　处理：' + (step.filled || 0) + ' / ' + (step.total || 0) + ' 项')
+        })
+        return { content: lines.join('\n') }
       }
 
       // ===== 阶段三：材料上传与模型构建 (currentStepIndex === 2) =====
@@ -1519,12 +1547,11 @@ export default {
               item.status = item.type === 'completeness' ? 'missing' : 'pending'
               item.statusLabel = item.type === 'completeness' ? '待补充' : '待确认'
             })
+            // 阶段三确认后自动执行阶段四、五，结果统一进入阶段六
+            setTimeout(() => this.runBjStage456Orchestration(), 600)
             return {
-              content: `**【阶段三：排放源清单 - 完成】**\n\n排放源清单结构校验通过！\n\n**【阶段四：活动数据 - 自动完成】**\n已从能源台账 / 采购系统 / 计量点并发拉取各排放源活动数据，参数值、原始值与数据来源均已自动关联。\n\n**【阶段五：排放因子 - 自动完成】**\n系统已按 P-1 企业实测 → P0 企业记忆 → 规则表 → 兜底缺省 四级链路自动匹配各排放源因子，匹配置信度已记录。\n\n**【阶段六：数据校验】**\n已完成完整性、一致性、DQR 多重校验，以下为校验结果：`,
-              followUpContent: this.buildValidationSummary(),
-              followUpSuggestions: ['全部使用建议值确认', '暂不处理，直接计算'],
-              nextStepIndex: 5,
-              validationStep: 1
+              content: '**【阶段三：排放源清单 - 完成】**\n\n清单结构校验通过。智能体将自动连续执行：\n1. 阶段四 · 活动数据采集\n2. 阶段五 · 排放因子匹配\n3. 阶段六 · 数据校验\n\n阶段四、五无需单独确认，执行结果统一进入阶段六由您确认。',
+              suggestions: ['查看智能体执行进度']
             }
           }
         } else {
@@ -1816,6 +1843,8 @@ export default {
             timestamp: new Date().toLocaleTimeString('zh-CN')
           })
         }
+        // 阶段6：补充数据入库后按统一口径重算，并留痕
+        this.recalcEmissionsAfterSupplement()
         this.scrollToBottom()
         this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
       }, 1500)
@@ -1850,6 +1879,10 @@ export default {
       })
       this.currentStepIndex = 6
       this.validationStep = 5
+      // 阶段6：校验确认后按统一口径重算排放量，并给出汇总
+      this.recalcEmissionsAfterSupplement()
+      const unitSum = this.collectUnitSummary ? this.collectUnitSummary(6) : ''
+      if (unitSum) this.messages.push({ id: 'MSG-' + (Date.now() + 2), role: 'assistant', content: unitSum, timestamp: now() })
       this.saveStageSnapshot().catch(e => console.error('[bj-task] snapshot save failed', e && e.message))
       this.scrollToBottom()
     },

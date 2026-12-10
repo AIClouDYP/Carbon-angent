@@ -234,10 +234,10 @@ export function normalizeHour(input) {
   return null
 }
 
-/** 小时显示（0~23 → 00:00~23:00 时段标签） */
+/** 小时显示（0~23 → 00:00-01:00 … 23:00-24:00） */
 export function hourLabel(h) {
   const start = String(h).padStart(2, '0')
-  const end = String((h + 1) % 24).padStart(2, '0')
+  const end = h === 23 ? '24' : String(h + 1).padStart(2, '0')
   return `${start}:00-${end}:00`
 }
 

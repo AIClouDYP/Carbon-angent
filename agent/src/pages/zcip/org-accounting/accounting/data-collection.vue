@@ -215,7 +215,7 @@ export default {
     const formData = {}
 
     return {
-      taskInfo: { productName: '新能源汽车 EV700' },
+      taskInfo: { productName: '' },
       categories: [],
       formData,
       showImportDialog: false,

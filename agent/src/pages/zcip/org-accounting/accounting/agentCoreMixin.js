@@ -1,13 +1,179 @@
 import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@/utils/factorMatchingService'
+import { convertQuantity } from '../../agent-center/data/units'
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
 import { loadOrgStandardsForAgent, ensureSeed, getBoundaryDefaults } from '@/utils/policyStandardService'
 import { attachDependencySnapshot, recordDependencyAccess } from '@/utils/scenarioDependencyService'
-import { readExcelFile, recognizeSourcesFromRows, isExcelFile } from '@/utils/excelSourceRecognizer'
+import { readExcelFile, isExcelFile } from '@/utils/excelSourceRecognizer'
 import { listStandards } from '@/api/standards'
-import { listEnterpriseEntities } from '@/api/resources'
+import { listEnterpriseEntities, listOrgResources } from '@/api/resources'
 import { normalizeTimespaceRegion, hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
-import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
-﻿export default {
+import { buildStageSkillRun, stageSkillStateMap, runStageSkill, runOrgResourceModelSkill, runOrgMaterialModelSkills, skillCandidatesToSources } from '@/pages/zcip/common/stageSkillOrchestration'
+import { getOrgCategoryUniverse, getOrgClassificationScheme, getOrgSourceCandidates, getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/modelSkillConfig'
+import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
+import { loadPlatformTemplates } from '@/pages/zcip/agent-center/data/platformTemplates'
+import { resolveFormula } from '@/pages/zcip/agent-center/data/formulaService'
+import { unifyOrgModel, calcOrgEmissions } from './orgUnitBasis'
+
+// 单位换算表：键统一用「标准写法」（m³ 用真实上标；万m³ 用「万」前缀），
+// 其余异体写法（m3、Nm3、万nm3 等）由 normalizeUnitText / lowerAscii / findUnitDef 归一。
+// 第三列为「折算到该维度基准单位」的系数（mass→kg、volume→m³、kwh→kWh、gj→GJ 等）。
+const UNIT_LIST = [
+  ['kg', 'mass', 1],
+  ['g', 'mass', 0.001],
+  ['t', 'mass', 1000],
+  ['万t', 'mass', 10000000],
+  ['l', 'volume', 0.001],
+  ['L', 'volume', 0.001],
+  ['万L', 'volume', 10],
+  ['m³', 'volume', 1],
+  ['Nm³', 'volume', 1],
+  ['标m³', 'volume', 1],
+  ['万m³', 'volume', 10000],
+  ['万Nm³', 'volume', 10000],
+  ['mm²', 'area', 0.000001],
+  ['m²', 'area', 1],
+  ['万m²', 'area', 10000],
+  ['kWh', 'kwh', 1],
+  ['MWh', 'kwh', 1000],
+  ['万kWh', 'kwh', 10000],
+  ['GJ', 'gj', 1],
+  ['MJ', 'gj', 0.001],
+  ['TJ', 'gj', 1000],
+  ['万GJ', 'gj', 10000],
+  ['t·km', 'tkm', 1],
+  ['t*km', 'tkm', 1],
+  ['tkm', 'tkm', 1],
+  ['吨公里', 'tkm', 1],
+  ['人·km', 'pkm', 1],
+  ['人km', 'pkm', 1],
+  ['人公里', 'pkm', 1],
+  ['辆', 'count', 1],
+  ['台', 'count', 1],
+  ['个', 'count', 1],
+  ['万元', 'cny10k', 1]
+]
+
+const UNIT_SCALE = {}
+UNIT_LIST.forEach(function (row) {
+  Object.defineProperty(UNIT_SCALE, row[0], {
+    value: { dim: row[1], toBase: row[2] },
+    writable: true,
+    enumerable: true,
+    configurable: true
+  })
+})
+
+/** 单位文本标准化：上标/下标统一成上标、乘号统一、去空格 */
+function normalizeUnitText(unit) {
+  return String(unit == null ? '' : unit)
+    .replace(/[\u2082]/g, '²')
+    .replace(/[\u2083]/g, '³')
+    .replace(/[＊×]/g, '·')
+    .replace(/\s+/g, '')
+    .trim()
+}
+
+/** ASCII 片段小写化：只对字母数字部分统一大小写，避免中文被折叠 */
+function lowerAscii(text) {
+  return String(text)
+    .replace(/MWH/gi, 'MWh')
+    .replace(/KWH/gi, 'kWh')
+    .replace(/^nm/i, 'Nm')
+    .replace(/^l$/, 'L')
+}
+
+/**
+ * 单位查找：返回 { dim, toBase } 或 null
+ * 依次尝试：原文 → 小写归一 → 万/千 前缀拆分
+ */
+function findUnitDef(unit) {
+  const text = normalizeUnitText(unit)
+  if (!text) return null
+  const candidates = [text, text.toLowerCase(), lowerAscii(text)]
+  for (let i = 0; i < candidates.length; i++) {
+    if (UNIT_SCALE[candidates[i]]) return UNIT_SCALE[candidates[i]]
+  }
+  // 「万/千」前缀 + 已登记单位：换算系数 = 前缀倍数 × 该单位自身的基准倍数
+  const head = text.charAt(0)
+  if (head === '万' || head === '千') {
+    const scale = head === '万' ? 10000 : 1000
+    const rest = text.slice(1)
+    const restDef = lowerAscii(rest) === 'l'
+      ? UNIT_SCALE.L
+      : (UNIT_SCALE[rest] || UNIT_SCALE[lowerAscii(rest)] || UNIT_SCALE[rest.toLowerCase()])
+    if (restDef) return { dim: restDef.dim, toBase: restDef.toBase * scale }
+  }
+  return null
+}
+
+/** 解析单位 → { numUnit, denUnit, dim, toBase, label }，支持复合单位（如 kgCO₂e/万m³、tCO₂/MWh） */
+function splitUnit(unit) {
+  const text = normalizeUnitText(unit)
+  if (!text) return { numUnit: '', denUnit: '', dim: '', toBase: 1, label: '' }
+  const parts = text.split('/')
+  const numUnit = parts[0].replace(/co2e?/gi, '')
+  const denUnit = parts.length > 1 ? parts[1] : ''
+  const denDef = findUnitDef(denUnit)
+  const def = denDef || findUnitDef(numUnit)
+  return {
+    numUnit: numUnit,
+    denUnit: denUnit,
+    dim: def ? def.dim : '',
+    toBase: def ? def.toBase : 1,
+    label: denDef ? denUnit : numUnit
+  }
+}
+
+/** 排放因子 → kgCO₂e/分母单位（分子为 g ×0.001，分子为 t ×1000，分子为 kg 或未声明按 kg） */
+function toFactorKg(efValue, efUnit) {
+  const v = parseFloat(efValue)
+  if (isNaN(v)) return 0
+  const text = normalizeUnitText(efUnit).toLowerCase()
+  const slash = text.indexOf('/')
+  const numerator = (slash >= 0 ? text.slice(0, slash) : text)
+    .replace(/co2e?/g, '')
+    .replace(/[^a-z]/g, '')
+  if (numerator === 'g') return v * 0.001
+  if (numerator === 't') return v * 1000
+  return v
+}
+
+/** 活动数据单位解析：维度 + 折算到该维度基准单位的系数（万m³→10000、m³→1、t→1000、kg→1） */
+function adUnitToBase(adUnit) {
+  const ad = splitUnit(adUnit)
+  return { dim: ad.dim, toBase: ad.toBase, label: ad.label }
+}
+
+/**
+ * 统一排放量计算：AD（折算到基准单位）× EF（折算到 kgCO₂e/同等基准单位）× 氧化率 → kgCO₂e
+ * @param {number|string} adValue 活动数据
+ * @param {string} adUnit 活动数据单位
+ * @param {number|string} efValue 排放因子
+ * @param {string} efUnit 排放因子单位
+ * @param {number|string} [oxValue] 碳氧化率（缺省 1）
+ */
+function computeUnitEmissionKg(adValue, adUnit, efValue, efUnit, oxValue) {
+  const oxRaw = oxValue === '' || oxValue === undefined || oxValue === null ? 1 : parseFloat(oxValue)
+  const ox = isNaN(oxRaw) ? 1 : oxRaw
+  const ad = isNaN(parseFloat(adValue)) ? 0 : parseFloat(adValue)
+  const efKg = toFactorKg(efValue, efUnit)
+  const adDef = adUnitToBase(adUnit)
+  const efDef = splitUnit(efUnit)
+  const efDenUnit = findUnitDef(efDef.denUnit)
+  const sameDim = !!(adDef.dim && efDenUnit && adDef.dim === efDenUnit.dim)
+  // 维度对不上（或信息不足）时按原值相乘，保持历史口径
+  if (!sameDim) return ad * efKg * ox
+  // 维度归一：AD 折算到基准单位，系数分母同步折算到基准单位
+  return ad * (adDef.toBase || 1) / (efDenUnit.toBase || 1) * efKg * ox
+}
+
+/** 统一排放量展示：kgCO₂e → tCO₂e（保留 1 位小数） */
+function kgToTonnes(kg) {
+  const v = parseFloat(kg) || 0
+  return v / 1000
+}
+
+export default {
   data() {
     return {
       inputText: '',
@@ -25,13 +191,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         { id: 8, name: '净购入电量 12,000 MWh', stage: '范围2·外购电力/热力', source: '电费结算单', version: '2025年度', confLevel: 'high', confLabel: '高' },
         { id: 9, name: '电网排放因子 0.5703 tCO₂/MWh', stage: '范围2·外购电力/热力', source: '生态环境部区域电网排放因子', version: '2025', confLevel: 'high', confLabel: '高' },
         { id: 10, name: '净购入热力 8,500 GJ', stage: '范围2·外购电力/热力', source: '热力结算单', version: '2025年度', confLevel: 'high', confLabel: '高' }
-      ],
-      windTraceabilityData: [
-        { id: 1, name: '钕铁硼永磁材料用量 6,000 kg', stage: '范围1·固定源燃烧', source: '发电机供应商BOM清单', version: '2025-Q3 设计BOM', confLevel: 'high', confLabel: '高', icon: 'el-icon-box', confReason: '活动数据来源于发电机供应商BOM清单实测记录，数据可直接追溯至原始凭证，时间范围覆盖核算期，完整性与时效性良好。' },
-        { id: 2, name: '稀土采选冶排放因子 18.6', stage: '范围1·固定源燃烧', source: 'CPCD + 稀土行业LCA研究报告', version: 'CPCD 2024 / 2023 行业研究', confLevel: 'medium', confLabel: '中', icon: 'el-icon-coin', confReason: '稀土采选冶环节因子受矿源品位与分离工艺影响较大，行业研究数据存在±15%波动，建议向供应商核实实际取值。' },
-        { id: 3, name: '玻璃纤维增强塑料用量 95,000 kg', stage: '范围1·固定源燃烧', source: '叶片供应商BOM清单', version: '2025-Q3 采购数据', confLevel: 'high', confLabel: '高', icon: 'el-icon-box', confReason: '活动数据来源于叶片供应商BOM清单，数据可直接追溯至原始凭证，完整性与时效性良好。' },
-        { id: 4, name: '年发电小时数 4,200 h', stage: '使用阶段', source: '风场SCADA运行数据', version: '投运后年度均值', confLevel: 'high', confLabel: '高', icon: 'el-icon-data-line', confReason: '活动数据来源于风场SCADA系统逐时运行记录，投运后实测均值与可研值一致，数据具有计量级准确性。' },
-        { id: 5, name: '废玻纤处置排放因子 0.35', stage: '范围3·价值链间接', source: 'Ecoinvent（填埋/水泥窑协同）', version: 'v3.10 / 2024-06', confLevel: 'medium', confLabel: '中', icon: 'el-icon-coin', confReason: '国内风电叶片回收处置因子数据库尚不完善，当前引用国际数据库，地理代表性存在偏差，建议跟踪国内处置因子发布动态。' }
       ],
       verificationOrgs: [
         { id: 1, name: '中国质量认证中心', engName: 'CQC (China Quality Certification Centre)', location: '北京', qualifications: 'ISO 14065 认证 / CNAS 授权', scope: '排放量、碳核查、LCA验证', contact: '010-8386 1234', rating: '★★★★★ 国家级权威', priceRange: '¥3-5万', accredited: true, logoIcon: 'el-icon-office-building', logoBg: '#ecf5ff', logoColor: '#0067FE' },
@@ -62,6 +221,29 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       materialFiles: [],
       recognizing: false,
       recognizedSources: [],
+      materialSkillResult: null,
+      orgModelSkillResult: null,
+      orgModelSkillUnresolved: [],
+      orgResourceCache: [],
+      emptyCategoriesIgnoredAt: '',
+      orgDataCollectionResult: null,
+      orgFactorMatchingResult: null,
+      orgUnitStat: null,
+      orgCollectPreview: null,
+      orgEmissionCalc: null,
+      orgValidationResult: null,
+      orgStageGate: { dataConfirmed: false, factorsConfirmed: false },
+      orgStage456Orchestration: {
+        running: false,
+        completed: false,
+        currentStage: 3,
+        error: '',
+        steps: [
+          { stageIndex: 3, stage: '阶段四', name: '活动数据', skillId: 'data-collection', skillName: '数据采集', status: 'pending', result: '' },
+          { stageIndex: 4, stage: '阶段五', name: '排放因子', skillId: 'factor-matching', skillName: '因子匹配', status: 'pending', result: '' },
+          { stageIndex: 5, stage: '阶段六', name: '数据校验', skillId: 'data-validation', skillName: '数据校验', status: 'pending', result: '' }
+        ]
+      },
       manualSourceCount: 0,
       // 数据溯源抽屉
       traceDrawer: false,
@@ -133,7 +315,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       stageSkillRuns: stageSkillStateMap(),
       selectedStandard: '',
       standardPickerOpen: false,   // 标准切换列表展开态
-      selectedUnit: 'scope123',
       boundarySubStep: 0, // 阶段二内5个子步骤: 0-4
       boundarySourceMeta: null,
       isModelBuilt: false, // 是否构建了核算模型
@@ -147,9 +328,14 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       emissionExpandedNodes: {}, // 树表的展开/折叠状态映射表
       boundaryConfig: {
         lifecycleScope: 'operational',   // 组织边界方法
-      baseYear: '2024',                 // 核算基准年（字符串，el-date-picker type=year 要求）
-        unitType: 'scope123',            // 核算范围口径
-        unitDetail: '覆盖范围1（直接排放）、范围2（外购能源间接）、范围3（价值链其他间接）',
+        classificationScheme: 'ghg-scopes',
+        classificationOptions: [
+          { key: 'scope1', label: '范围1 · 直接排放' },
+          { key: 'scope2', label: '范围2 · 外购能源间接排放' },
+          { key: 'scope3', label: '范围3 · 价值链间接排放' }
+        ],
+        selectedClassificationKeys: ['scope1', 'scope2'],
+        baseYear: '2024',                 // 核算基准年（字符串，el-date-picker type=year 要求）
         timeBoundary: '2025-01-01 - 2025-12-31',
         elecFactorMode: 'regular',
         region: ''
@@ -161,9 +347,8 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         boundary: {
           name: '核算边界确认',
           steps: [
-            { key: 'lifecycle', question: '请确认核算核算范围范围：\n* **运营控制权法**：原材料获取+生产制造+运输分销+产品使用+报废回收\n* **财务控制权法**：原材料获取+生产制造\n* **股权比例法**：仅生产制造', field: 'lifecycleScope', options: ['运营控制权法', '财务控制权法', '股权比例法'] },
-            { key: 'unit', question: '请确认核算单位：\n* **核算范围口径**：按产品核算范围（如1辆汽车）\n* **参考单位**：按物理单位（如1kg产品）', field: 'unitType', options: ['核算范围口径', '参考单位'] },
-            { key: 'allocation', question: '请确认数据归集：\n* **质量分配**：按产品质量比例分配\n* **经济分配**：按产品经济价值分配\n* **物理分配**：按物理量分配', field: 'allocationRule', options: ['质量分配', '经济分配', '物理分配'] },
+            { key: 'lifecycle', question: '请确认组织边界方法：\n* **运营控制权法**：纳入本企业运营控制下的设施排放\n* **财务控制权法**：纳入本企业具有财务控制权的设施排放\n* **股权比例法**：按本企业股权比例纳入设施排放', field: 'lifecycleScope', options: ['运营控制权法', '财务控制权法', '股权比例法'] },
+            { key: 'unit', question: '请确认纳入类别：\n* **范围1+2**：纳入直接排放和外购能源间接排放\n* **范围1+2+3**：同时纳入价值链其他间接排放', field: 'includedScopes', options: ['范围1+2', '范围1+2+3'] }
           ]
         },
         dataCollection: {
@@ -177,7 +362,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       // ===== 上下文记忆 =====
       userPreferences: {
         defaultStandard: '',      // 常用核算标准
-        defaultUnitType: '',      // 常用单位类型
         recentProducts: [],       // 最近核算的产品（最多5个）
         preferredFactorLibs: [],  // 偏好的因子库组合
         customBoundaryRules: {},  // 自定义边界规则
@@ -234,18 +418,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     }
   },
   computed: {
-    isBoundaryLocked() {
-      return field => {
-        const cfg = this.selectedStandardConfig || {}
-        const bt = cfg.boundaryTemplate || {}
-        if (field === 'lifecycleScope') return Boolean(cfg.scopeFixedValue)
-        if (field === 'unitType') return Boolean(bt.allowedUnitTypes && bt.allowedUnitTypes.length === 1)
-        if (field === 'allocationRule') return Boolean(bt.allocationRule)
-        return false
-      }
-    },
-  },
-  computed: {
     /** 当前组织区域是否具备分时分区电力因子（由企业地址归一化到省/市）。 */
     hasTimespaceFactorForRegion() {
       const info = this.enterpriseInfo || {}
@@ -263,8 +435,18 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
               if (!p.value) return
               const r = this.validateParam ? this.validateParam(proc, u, p) : { level: '' }
               const ad = parseFloat(p.value) || 0
-              const ef = parseFloat((u.params || []).find(x => x.key === 'EF')?.value) || 0
-              const emission = (p.key === 'AD') ? ad * ef : 0
+              const efParam = (u.params || []).find(x => x.key === 'EF')
+              const ef = parseFloat(efParam ? efParam.value : '') || 0
+              // 与结果树同口径：AD 先折算到因子分母单位，再乘以 kg 级因子（结果 kgCO₂e，用于加权占比）
+              const emission = (p.key === 'AD')
+                ? computeUnitEmissionKg(
+                  ad,
+                  p.unit || u.unit,
+                  ef,
+                  (efParam && efParam.unit) || u.factorUnit,
+                  this.getParamValue(u, 'OX')
+                )
+                : 0
               list.push({
                 proc: proc.name, unit: u.name, key: p.key,
                 value: p.value, unitText: p.unit,
@@ -410,7 +592,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     stageConfirmConfig() {
       const configs = {
         1: this.boundaryConfirmConfig(),
-        2: { label: '确认清单，启动数据收集', icon: 'el-icon-check', hint: '确认核算清单无误后，系统将自动完成活动数据采集与因子匹配', action: () => this.sendSuggestion('确认模型，启动数据收集') },
+        2: { label: '确认清单，启动数据收集', icon: 'el-icon-check', hint: '确认核算清单无误后，依次执行数据采集、因子匹配和数据校验 Skill', action: () => this.sendSuggestion('确认模型，启动数据收集') },
         5: this.validationActiveTab === 'activity'
           ? { label: '确认调整，重新校核', icon: 'el-icon-refresh-right', hint: '数据调整完成后重新进入「数据采集→因子匹配→数据校验」循环', action: () => this.confirmActivityData() }
           : null,
@@ -563,81 +745,35 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       return (cfg && cfg.boundaryTemplate) || {}
     },
     standardsWithSelection() {
-      // 按任务类型初筛：风机任务剔除汽车行业专属标准 GHG Protocol（通用核算标准保留）
-      let list = this.standards
-      if (this.isWindTask()) {
-        list = list.filter(std => std.code !== 'GHG Protocol')
-      }
-      return list.map(std => ({
+      return this.standards.map(std => ({
         ...std,
         active: std.code === this.selectedStandard
       }))
     },
-    /** 核算清单树：范围 → 大类 → 排放源（按阶段2 核算范围过滤） */
+    /** 核算清单树：标准分类 → 大类 → 排放源（按阶段2已确认分类过滤） */
     modelTree() {
-      const NAMES = {
-        scope1: '范围1 · 直接排放',
-        scope2: '范围2 · 外购能源间接排放',
-        scope3: '范围3 · 价值链间接排放'
-      }
-      const ORDER = ['scope1', 'scope2', 'scope3']
-      const range = (this.boundaryConfig && this.boundaryConfig.unitType) || 'scope123'
-      const allow = range === 'scope12' ? ['scope1', 'scope2'] : ORDER
-      return allow.map(k => ({
-        key: k,
-        name: NAMES[k],
-        categories: (this.modelStages || []).filter(s => s.scope === k)
-      })).filter(s => s.categories.length > 0)
+      const scheme = getOrgClassificationScheme(this.selectedStandard)
+      const selected = (this.boundaryConfig && this.boundaryConfig.selectedClassificationKeys) || []
+      const allowed = selected.length ? selected : scheme.defaultSelected
+      const options = (this.boundaryConfig && this.boundaryConfig.classificationOptions) || scheme.options || []
+      const labelMap = {}
+      options.forEach(opt => { labelMap[opt.key] = opt.label })
+      return allowed.map(key => ({
+        key,
+        name: labelMap[key] || key,
+        // 兼容旧快照：早期模型只带 scope，无 classificationKey
+        categories: (this.modelStages || []).filter(s => (s.classificationKey || s.scope) === key)
+      })).filter(group => group.categories.length > 0)
     },
-    /** 各大类的标准排放源枚举（扩展时在此追加） */
-    stdProcesses() {
-      return {
-        fuel: [
-          { name: '燃煤', formula: '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12' },
-          { name: '天然气', formula: '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12' },
-          { name: '柴油', formula: '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12' },
-          { name: '汽油', formula: '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12' },
-          { name: '燃料油', formula: '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12' },
-          { name: '焦炭', formula: '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12' }
-        ],
-        process: [
-          { name: '化学反应过程', formula: '原材料消耗量 × 工艺排放因子' },
-          { name: '金属冶炼', formula: '产量 × 工艺排放因子' },
-          { name: '水泥熟料生产', formula: '熟料产量 × 工艺排放因子' },
-          { name: '化工合成', formula: '产量 × 工艺排放因子' }
-        ],
-        fugitive: [
-          { name: '制冷剂逃逸', formula: '逃逸量 × GWP' },
-          { name: '灭火剂逃逸', formula: '逃逸量 × GWP' },
-          { name: 'SF6 逃逸', formula: '逃逸量 × GWP' },
-          { name: '甲烷逃逸', formula: '逃逸量 × GWP' }
-        ],
-        energy: [
-          { name: '净购入电力', formula: '净购入电量 × 电网排放因子（区域因子 / 市场因子双口径）' },
-          { name: '净购入热力（蒸汽）', formula: '净购入热量 × 热力排放因子' },
-          { name: '净购入热力（热水）', formula: '净购入热量 × 热力排放因子' },
-          { name: '外购冷力', formula: '外购冷量 × 冷力排放因子' }
-        ],
-        transport: [
-          { name: '上游运输与配送', formula: '运输量 × 里程 × 排放因子' },
-          { name: '下游运输与配送', formula: '运输量 × 里程 × 排放因子' },
-          { name: '员工通勤', formula: '通勤人次 × 里程 × 排放因子' },
-          { name: '商务差旅', formula: '差旅量 × 排放因子' }
-        ],
-        waste: [
-          { name: '运营废弃物处理', formula: '废弃物处理量 × 处理方式排放因子' },
-          { name: '废水处理', formula: '废水量 × 废水排放因子' },
-          { name: '固废填埋', formula: '填埋量 × 填埋排放因子' }
-        ],
-        valuechain: [
-          { name: '外购商品与服务', formula: '采购额 / 用量 × 排放因子' },
-          { name: '资本商品', formula: '采购额 × 排放因子' },
-          { name: '燃料上游（WTT）', formula: '燃料消耗量 × 上游排放因子' },
-          { name: '售出产品加工', formula: '加工量 × 排放因子' },
-          { name: '售出产品使用', formula: '使用量 × 排放因子' },
-          { name: '售出产品报废处理', formula: '报废量 × 排放因子' }
-        ]
-      }
+    /** 数据清单树：只保留适用且已录入排放源的大类（不适用与空白大类不出现在数据清单） */
+    applicableModelTree() {
+      return this.modelTree
+        .map(group => ({
+          key: group.key,
+          name: group.name,
+          categories: group.categories.filter(cat => !cat.notApplicable && cat.processes && cat.processes.length)
+        }))
+        .filter(group => group.categories.length > 0)
     },
     /** 待处理校验项（未解决/未跳过） */
     pendingValidationItems() {
@@ -647,6 +783,23 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     pendingValidationCount() {
       return this.pendingValidationItems.length
     },
+    /** 非参数类校验项（无法落到单个参数，需在待补充页签逐项处理） */
+    nonParamValidationItems() {
+      return (this.validationItems || []).filter(v => !v.paramKey)
+    },
+    /** 非参数类待处理项 */
+    nonParamPendingValidationItems() {
+      return this.nonParamValidationItems.filter(v => v.status !== 'resolved' && v.status !== 'skipped')
+    },
+    /** 非参数类待处理数量 */
+    nonParamPendingCount() {
+      return this.nonParamPendingValidationItems.length
+    },
+    /** 参数类待处理数量（需在数据清单中逐行确认） */
+    paramPendingCount() {
+      return this.pendingValidationItems.filter(v => Boolean(v.paramKey)).length
+    },
+
     /** 台账匹配到的排放单元数（用于阶段3 来源栏） */
     ledgerUnitCount() {
       return this.getEmissionSourceList().length
@@ -665,23 +818,36 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const map = { operational: '运营控制权法', financial: '财务控制权法', equity: '股权比例法' }
       return map[this.boundaryConfig.lifecycleScope] || this.boundaryConfig.lifecycleScope
     },
-    unitTypeLabel() {
-      const map = { scope12: '范围1+2', scope123: '范围1+2+3', full: '全口径（含类别1~6）' }
-      return map[this.boundaryConfig.unitType] || '范围1+2+3'
+    boundaryClassificationSchemeName() {
+      const scheme = this.boundaryConfig && this.boundaryConfig.classificationScheme
+      if (scheme === 'iso-categories') return 'ISO 14064-1 类别'
+      if (scheme === 'ghg-scopes') return 'GHG Protocol 范围'
+      return '标准分类'
+    },
+    selectedClassificationCount() {
+      return ((this.boundaryConfig && this.boundaryConfig.selectedClassificationKeys) || []).length
+    },
+    classificationSummaryText() {
+      const options = (this.boundaryConfig && this.boundaryConfig.classificationOptions) || []
+      const selected = (this.boundaryConfig && this.boundaryConfig.selectedClassificationKeys) || []
+      const labels = options.filter(opt => selected.indexOf(opt.key) > -1).map(opt => opt.label)
+      if (labels.length) return labels.join('、')
+      const scheme = getOrgClassificationScheme(this.selectedStandard)
+      return scheme.name || '排放分类'
+    },
+    /** 阶段2 分类字段统一文案（不随标准改称“纳入范围”） */
+    boundaryClassificationLabel() {
+      return '纳入类别'
     },
     boundarySummaryItems() {
       const b = this.boundaryConfig
       return [
-        { label: '核算范围范围', value: this.lifecycleScopeLabel, set: this.boundarySubStep >= 1 },
+        { label: '组织边界', value: this.lifecycleScopeLabel, set: this.boundarySubStep >= 1 },
         { label: '基准年', value: this.boundaryConfig.baseYear ? this.boundaryConfig.baseYear + ' 年' : '—', set: this.boundarySubStep >= 2 },
-        { label: '量化单位', value: this.unitTypeLabel + (b.unitDetail ? '：' + b.unitDetail : ''), set: this.boundarySubStep >= 2 },
+        { label: '纳入类别', value: this.classificationSummaryText, set: this.boundarySubStep >= 2 },
 
         { label: '时间边界', value: b.timeBoundary, set: this.boundarySubStep >= 6 }
       ]
-    },
-    carbonFootprintUnitLabel() {
-      if (this.isWindTask()) return '台（度电排放量 gCO₂e/kWh）'
-      return this.boundaryConfig.unitType === 'declaration' ? '辆' : '150,000 km'
     },
     boundaryDateRange: {
       get() {
@@ -798,11 +964,29 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     enabledLibCount() {
       return (this.factorDatabases || []).filter(l => l.selected).length
     },
-    // 溯源数据按任务切换：风机任务→风机数据项，其余→汽车数据项
+    // 溯源数据（阶段7/9 溯源抽屉）：企业级排放源数据项
+    // 占位：真实溯源数据由台账匹配结果 + 因子库版本记录生成（见 matchFactors/computeUnitEmissionKg）
     activeTraceabilityData() {
-      return this.isWindTask() ? this.windTraceabilityData : this.defaultTraceabilityData
+      return this.defaultTraceabilityData
     },
-    // ===== 阶段八·分析中心演示数据（按任务画像切换：本期值直接取自 emissionTreeData，保证与阶段七/报告自洽） =====
+    // ===== 阶段八·分析中心（按任务画像切换：本期值直接取自 emissionTreeData，保证与阶段七/报告自洽） =====
+    /**
+     * 【占位 · 结构性说明】分析中心数据契约
+     *
+     * 开发实现说明（当前哪些是真实计算、哪些是固定示例）：
+     * - 真实计算：`kpis` 总量、`yoyRows` 本期值/占比（`currWidth/prevWidth/maxVal`）、
+     *   `momRows` 的排放源名单与占比、`conclusionText` 里的总量与三大范围占比、
+     *   `sensSugs` 的敏感度系数（来自 `sensitivityImpactData`，按实际排放量做线性敏感度）。
+     * - 固定示例（**开发须替换**）：
+     *   · `yoyRates = [-2.1, -0.8, 1.2]` —— 同比波动率是写死的，真实值应取「基准年 vs 本期」的
+     *     历史核算结果（来源：同一企业上一核算期已归档报告的阶段七结果）；
+     *   · `momRows` 的 `chg = [1.5, -1.2, 0.8]` —— 环比变化率同上；
+     *   · `uncSources` 的 `pct` 里写死的「贡献 15.0%」「贡献 10.0%」——真实值应由误差传播法
+     *     按各排放源的 AD/EF 不确定度实际计算（见 `calcTotalRelativeUncertainty`）；
+     *   · `kpis` 里「同比变化 ↓2.1%」「环比变化 ↓0.8%」文案与上面两个写死数组是同一份数据，
+     *     替换时应由 `yoyRows/momRows` 汇总得出，不要双份维护。
+     * - 未来来源：阶段 8 的 `analysis-orchestration` Skill 输出（当前 handler 为本地实现）。
+     */
     analysisProfile() {
       const total = this.totalCarbonEmission || 1
       const stages = this.emissionTreeData || []
@@ -816,58 +1000,13 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
           rate: rate,
           rateCls: rate > 0 ? 'up-color' : 'down-color',
           rateText: (rate > 0 ? '↑ ' : '↓ ') + Math.abs(rate).toFixed(1) + '%',
-          currText: this.formatEmission(curr) + ' kg',
-          prevText: this.formatEmission(prev) + ' kg',
+          currText: this.formatEmission(curr) + ' tCO₂e',
+          prevText: this.formatEmission(prev) + ' tCO₂e',
           currWidth: Math.max(Math.min(curr / total * 100, 100), 2) + '%',
           prevWidth: Math.max(Math.min(prev / total * 100, 100), 2) + '%',
           maxVal: maxVal
         }
       })
-      if (this.isWindTask()) {
-        return {
-          kpis: [
-            { label: '总排放总量', value: this.formatEmission(total), unit: 'tCO₂e', cls: '', sub: '' },
-            { label: '度电排放量', value: `≈ ${this.degreeEmission}`, unit: 'gCO₂e/kWh', cls: '', sub: '' },
-            { label: '同比变化', value: '↓ 1.9%', sub: '减排5.8万kg', cls: 'down-color' },
-            { label: '回收钢抵扣率', value: '88%', sub: '较上期+2%', cls: 'up-color' }
-          ],
-          yoyTitle: '排放源同比基准期对比',
-          yoyRows: mkYoy([-4.8, -1.2, 2.1, -3.2, 0.6]),
-          momTitle: '排放源环比上期波动排行榜',
-          momRows: [
-            { proc: '叶片制造固化挥发物收集效率提升', change: '↓ 5.4% 🟢', cls: 'down-color' },
-            { proc: '吊装施工机械柴油优化', change: '↓ 1.5% 🟢', cls: 'down-color' },
-            { proc: '稀土采选冶因子版本更新', change: '↑ 1.2% 🔴', cls: 'up-color' }
-          ],
-          conclusionText: '原材料生产环节为核算范围内最大排放来源（占正排放49.3%），叶片玻纤/环氧树脂、塔筒钢材与直驱发电机稀土永磁材料为主要贡献；风场建设安装环节次之（占40.1%），基础混凝土与吊装施工柴油影响显著；零部件加工（3.0%）、大件运输（2.7%）与运营维护（2.4%）占比较低，范围3·价值链间接钢/铜回收抵扣显著降低净排放。',
-          routineSugs: [
-            { title: '原材料生产环节为核算范围内首要热点，应作为减排核心抓手', text: '原材料生产环节占正排放的49.3%，叶片玻纤/环氧树脂、塔筒钢材与发电机钕铁硼永磁材料是主要来源。建议：一是与叶片供应商协同推进大丝束玻纤与生物基环氧树脂应用；二是评估中速永磁等技术路线以降低稀土用量；三是将碳排放要求纳入材料采购合同条款，推动供应链整体减碳。该环节减排投入产出比最高，建议作为近期减排规划的优先领域。' },
-            { title: '风场建设安装阶段的混凝土与施工能耗优化空间显著', text: '风场建设安装环节占正排放的40.1%，风机基础混凝土、集电线路混凝土与吊装施工机械柴油是主要排放源。建议优化基础结构设计以降低混凝土用量，探索低碳水泥与粉煤灰掺合料替代；施工环节可通过机械化方案优化与新能源施工机械试点降低柴油消耗，并优先选择运输半径内的部件供应基地以缩短大件运输距离。' },
-            { title: '运营维护环节备件与润滑油管理影响长期排放量', text: '20年运营维护期内齿轮箱润滑油更换与备件更换是主要排放来源（占正排放2.4%，占比最低但随寿命累积）。建议建立备件寿命预测与预防性维护体系，延长关键部件更换周期；优先选用长寿命润滑油并规范废油回收处置，减少运维期排放的同时降低度电排放量。' },
-            { title: '范围3·价值链间接提升叶片回收率，保障回收抵扣数据质量', text: '范围3·价值链间接钢材/铜回收抵扣显著降低核算范围内排放量，但废玻纤叶片处置仍是行业难点。建议跟踪玻纤回收（水泥窑协同/热解回收）技术进展，与专业回收服务商建立合作；同时完善回收钢铜的计量与台账管理，确保回收抵扣数据可审计，支撑度电排放量持续下降。' }
-          ],
-          uncSources: [
-            { name: '稀土采选冶因子波动', badge: '高影响', cls: 'unc-high', pct: '贡献 28.4%', detail: '钕铁硼永磁材料6,000kg，稀土采选冶因子18.6 tCO₂e/kg受矿源品位与分离工艺影响±15%，影响±16,700 tCO₂e，是当前首要不确定度来源' },
-            { name: '电网排放因子（企业不可控）', badge: '仅参考', cls: 'unc-low', pct: '贡献 27.1%', detail: '零部件制造与施工用电合计422,000kWh，电网排放因子随全国电网结构演进年际波动±5%，影响±5,100 tCO₂e。该因素属外部参数，企业无法直接控制，仅供核算参考' },
-            { name: '废玻纤处置因子数据质量', badge: '中影响', cls: 'unc-med', pct: '贡献 16.2%', detail: '废玻纤叶片135,000kg处置因子引用Ecoinvent国外数据库，地理代表性偏差±20%，影响±9,500 tCO₂e' },
-            { name: '年发电小时数取值偏差', badge: '中影响', cls: 'unc-med', pct: '贡献 15.6%', detail: '年发电小时数取4,200h为可研值，SCADA实测存在±3%年际波动，直接影响度电排放量分母（度电值波动±0.17 gCO₂e/kWh）' }
-          ],
-          uncSugs: [
-            { title: '核实稀土永磁材料因子取值，降低原材料端不确定度', text: '钕铁硼稀土采选冶因子为当前最大不确定度来源。建议向发电机供应商索取稀土原料溯源清单与实测因子数据，必要时委托第三方开展稀土供应链LCA评估，通过提高实测数据比例有效收窄原材料阶段核算波动范围。' },
-            { title: '跟踪国内风电叶片回收处置因子发布动态', text: '废玻纤叶片处置因子当前依赖国际数据库，地理代表性存在偏差。建议关注国内风电叶片回收处置因子与行业LCA数据库发布进展，及时替换为本土因子，提升范围3·价值链间接数据代表性。' },
-            { title: '以SCADA实测数据滚动修正发电量参数', text: '年发电小时数是度电排放量的关键分母。建议建立投运后SCADA实测数据的年度滚动修正机制，以实测均值替代可研假设值，持续降低使用阶段参数不确定性。' },
-            { title: '当前不确定度水平满足标准要求，建议持续优化数据质量', text: '当前核算的不确定度在标准可接受范围内。如需对外披露或申请碳标签认证，建议进一步提升活动数据和排放因子的实测比例，逐步降低对数据库默认值的依赖，将数据质量提升纳入企业碳管理工作计划。' }
-          ],
-          sensSugs: [
-            { pri: 'P1', cls: 'sug-priority-1', numCls: 'pri-1', title: '发电小时数与发电量提升 (敏感度 -0.91) — 度电分母端首要杠杆', text: '度电排放量以核算范围内发电量为分母，对年发电小时数最为敏感（小时数+10%对应度电约-9%）。建议在风场规划阶段强化测风与微观选址优化，选用高容量系数机型；运维期通过智能提效改造（偏航校正/叶片气动附件）提升可利用率，以更高的实际发电量摊薄单位电量排放量。', kpis: ['方向：发电量提升', '策略：选址优化 + 智能提效', '优先级：最高'] },
-            { pri: 'P2', cls: 'sug-priority-2', numCls: 'pri-2', title: '稀土永磁材料碳因子优化 (敏感度 +0.46) — 材料端首要减排方向', text: '稀土采选冶因子对核算范围内排放影响最大，主要受矿源与分离工艺电力来源影响。建议在发电机采购中优先选择稀土供应链碳数据透明的供应商，评估中速永磁等低重稀土技术路线，必要时通过多供应商竞争获取更优低碳方案。该方向通过采购策略调整即可推进，实施门槛较低。', kpis: ['方向：稀土供应链低碳化', '策略：供应商选择 + 技术路线评估', '优先级：高'] },
-            { pri: 'P3', cls: 'sug-priority-3', numCls: 'pri-3', title: '回收钢抵扣率提升 (敏感度 -0.24) — 末端减排路径', text: '范围3·价值链间接钢材/铜回收抵扣对核算范围内结果有显著负向影响。建议完善退役机组回收拆解流程与计量台账，提升材料回收率与回收数据质量；跟踪叶片玻纤热解回收等新技术产业化进展，逐步扩大可抵扣回收材料范围，从末端持续降低排放量。', kpis: ['方向：回收率与数据质量', '策略：拆解优化 + 台账完善', '优先级：较高'] },
-            { pri: 'P4', cls: 'sug-priority-4', numCls: 'pri-4', title: '制造与施工用电清洁化 — 绿电替代方向', text: '零部件制造与施工用电的电网排放因子为重要可控相关参数。建议叶片/机舱/塔筒生产基地逐步提高绿电使用比例（绿电直购或分布式光伏），施工环节优先接入当地绿电或采用储能供电，降低制造与建设环节的碳排放强度。', kpis: ['方向：绿电替代', '策略：绿电采购 + 施工供电优化', '优先级：持续推进'] }
-          ],
-          sensSummary: 'P1 从发电量分母端摊薄度电排放量（敏感度最高）；P2 聚焦稀土供应链碳数据透明化与低稀土技术路线；P3 提升回收抵扣率与数据质量；P4 推进制造与施工绿电替代。四项方向均聚焦企业可控环节，建议结合自身资源禀赋分阶段实施。'
-        }
-      }
-      // ===== 汽配组织碳核算：按实际排放源计算 =====
       const procList = []
       ;(this.modelStages || []).forEach(stage => {
         ;(stage.processes || []).forEach(proc => {
@@ -949,22 +1088,9 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       }
 
     },
-    // ===== 阶段九·报告叙述性内容（按任务画像切换） =====
+    // ===== 阶段九·报告叙述性内容（组织层级 · 法人边界口径） =====
     reportProfile() {
-      if (this.isWindTask()) {
-        return {
-          coverTitle: (this.currentEnterprise || '本企业') + ' 组织温室气体排放核算报告',
-          product: (this.currentEnterprise || '本企业'),
-          model: 'EN-171/6.5',
-          lifeDesc: '核算边界为本企业法人边界，覆盖范围1（直接排放）、范围2（间接排放）与范围3（价值链排放）。',
-          dqrConclusion: '本次碳排放核算结果整体不确定度为 ±11.6%（95%置信度），变异系数 6.0%，处于较低水平。蒙特卡洛模拟（N=10,000）表明排放总量在 ' + this.confidenceIntervalText + ' tCO₂e 区间内波动，结果稳定可靠，满足 GB/T 32150-2025 对数据质量的要求。主要不确定度来源为稀土采选冶因子的行业研究数据偏差，建议向供应商核实实际取值以进一步收窄不确定度区间。',
-          ch7Desc: '在企业可控排放范围内，年发电小时数敏感度 -0.91 为度电排放量分母端首要杠杆，稀土采选冶因子 +0.46 为材料端减排热点，回收钢抵扣 -0.24 为末端减排路径。优化发电量、提升稀土供应链碳数据透明度与完善回收管理为最有效的可控减排路径。',
-          degreeText: `折算度电排放量 ≈ ${this.degreeEmission} gCO₂e/kWh`,
-          degreeSubText: '核算范围内发电量 5.46亿 kWh（6.5MW × 4200h × 20年）',
-          complianceText: '本报告严格遵循 ' + this.selectedStandard + ' 规范编制，数据来源可追溯、计算逻辑可审计、结果可复现，满足度电排放量（gCO₂e/kWh）量化与披露要求。'
-        }
-      }
-        return {
+      return {
           coverTitle: (this.currentEnterprise || '本企业') + ' 组织温室气体排放核算报告',
           product: (this.currentEnterprise || '本企业'),
           model: '组织层级 · 法人边界',
@@ -981,20 +1107,25 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         }
     },
     emissionTreeData() {
-      const SCOPE_NAMES = {
+      // 分类口径唯一来源：阶段2 已选分类（GHG Protocol 为范围1/2/3，ISO 14064-1 为类别1–6）
+      const FALLBACK_NAMES = {
         scope1: '范围1 · 直接排放',
         scope2: '范围2 · 外购能源间接排放',
         scope3: '范围3 · 价值链间接排放'
       }
-      const scopeMap = { scope1: [], scope2: [], scope3: [] }
+      const options = (this.boundaryConfig && this.boundaryConfig.classificationOptions) || []
+      const selected = (this.boundaryConfig && this.boundaryConfig.selectedClassificationKeys) || []
+      const classificationName = {}
+      options.forEach(opt => { classificationName[opt.key] = opt.label })
+      const scopeMap = {}
       this.modelStages.forEach(stage => {
         let stageTotal = 0
         const stageChildren = []
-        
+
         stage.processes.forEach(proc => {
           let procTotal = 0
           const procChildren = []
-          
+
           // 组织碳核算：按排放单元汇总
           const units = proc.units || []
           if (units.length) {
@@ -1026,7 +1157,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
               })
             }
           }
-          
+
           // 副产品分配扣除：副产品离开系统，按质量分配带走工序排放
           const byProducts = proc.outputs.filter(o => o.flowType === 'product' && o.productSubType === 'by_product')
           if (byProducts.length > 0 && procTotal > 0) {
@@ -1046,7 +1177,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
               })
             })
           }
-          
+
           stageTotal += procTotal
           stageChildren.push({
             id: `proc-${stage.key}-${proc.name}`,
@@ -1056,8 +1187,10 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
             children: procChildren
           })
         })
-        
-        const sc = stage.scope || 'scope1'
+
+        // 无排放的大类不进入结果树与播报
+        if (!stageTotal) return
+        const sc = stage.classificationKey || stage.scope || 'scope1'
         if (!scopeMap[sc]) scopeMap[sc] = []
         scopeMap[sc].push({
           id: 'stage-' + stage.key,
@@ -1067,14 +1200,15 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
           children: stageChildren
         })
       })
-      // 按范围组装（4 层：范围 → 大类 → 排放源 → 排放单元）
-      return ['scope1', 'scope2', 'scope3'].map(sc => {
+      // 按已选分类组装（4 层：分类 → 大类 → 排放源 → 排放单元）
+      const order = selected.length ? selected : Object.keys(scopeMap)
+      return order.map(sc => {
         const stages = scopeMap[sc] || []
         if (!stages.length) return null
         const total = stages.reduce((a, x) => a + x.emission, 0)
         return {
           id: 'scope-' + sc,
-          name: SCOPE_NAMES[sc],
+          name: classificationName[sc] || FALLBACK_NAMES[sc] || sc,
           type: 'scope',
           emission: total,
           children: stages
@@ -1084,9 +1218,12 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     totalCarbonEmission() {
       return this.emissionTreeData.reduce((sum, stage) => sum + stage.emission, 0)
     },
-    // 风机任务：度电排放量折算值（核算范围内发电量 = 6.5MW × 4200h × 20年 = 5.46亿 kWh）
-    degreeEmission() {
-      return (this.totalCarbonEmission / 546000000 * 1000).toFixed(2)
+    // 排放强度（可选披露口径）：按企业产值折算 tCO₂e/万元
+    // 产值来源：阶段2 边界配置 annualOutput（可选字段）；未填写时返回 null，页面按「待补充」展示，不回退到示例值
+    emissionIntensity() {
+      const output = parseFloat(this.boundaryConfig && this.boundaryConfig.annualOutput)
+      if (!output) return null
+      return (this.totalCarbonEmission / output * 10000).toFixed(2)
     },
 
     // 蒙特卡洛直方图模拟数据（动态生成，CV恒定5.94%）
@@ -1233,8 +1370,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     validateBoundaryBeforeNextStage() {
       const b = this.boundaryConfig || {}
       if (!b.lifecycleScope) return '组织边界为必填项，请先完成阶段2配置。'
-      if (!b.unitType) return '核算范围为必填项，请先完成阶段2配置。'
-      if (!b.unitDetail) return '核算范围说明为必填项，请先完成阶段2配置。'
+      if (!(b.selectedClassificationKeys || []).length) return '纳入类别为必填项，请至少选择一个类别。'
       if (!b.baseYear) return '基准年为必填项，请先完成阶段2配置。'
       const range = String((this.boundaryConfig && this.boundaryConfig.timeBoundary) || '').trim()
       if (!range) return '时间边界为必填项，请先选择完整的开始日期和结束日期。'
@@ -1386,14 +1522,71 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       }
       return hasAny
     },
-    /** 汇总表：批量设置确认状态 */
+    /** 汇总表：批量设置确认状态（同步关联校验项，避免参数确认与校验项状态各自演进） */
     setProcVerified(proc, key, val) {
       const units = (proc && proc.units) || []
       units.forEach(u => {
         const p = (u.params || []).find(x => x.key === key)
         if (p) this.$set(p, 'verified', val)
       })
+      this.syncValidationItemsForParam(proc, key, val)
       this.$forceUpdate()
+    },
+    /** 参数确认状态变化 → 同步该排放源下同参数键的校验项状态；返回变更条数 */
+    syncValidationItemsForParam(proc, key, confirmed) {
+      const procName = (proc && proc.name) || ''
+      let changed = 0
+      ;(this.validationItems || []).forEach(item => {
+        if (item.process !== procName) return
+        // 优先按参数键匹配；旧快照缺 paramKey 时退回流向判断
+        const matchKey = item.paramKey
+          ? item.paramKey === key
+          : (key === 'AD' ? item.ioType === 'input' : item.ioType === 'output')
+        if (!matchKey) return
+        if (confirmed) {
+          if (item.status === 'resolved' || item.status === 'skipped') return
+          item.status = 'resolved'
+          item.statusLabel = '已处理'
+          changed++
+        } else if (item.status === 'resolved') {
+          item.status = 'pending'
+          item.statusLabel = '待确认'
+          changed++
+        }
+      })
+      return changed
+    },
+    /** 按参数当前确认状态全量对齐校验项（进入阶段 6、快照恢复后调用） */
+    alignValidationItems() {
+      const confirmed = {}
+      ;(this.modelStages || []).forEach(stage => {
+        ;(stage.processes || []).forEach(proc => {
+          ;(proc.units || []).forEach(unit => {
+            ;(unit.params || []).forEach(p => {
+              if (!p || !p.value || String(p.value).trim() === '') return
+              const key = proc.name + '|' + p.key
+              if (p.verified) {
+                if (confirmed[key] === undefined) confirmed[key] = true
+              } else {
+                confirmed[key] = false
+              }
+            })
+          })
+        })
+      })
+      ;(this.validationItems || []).forEach(item => {
+        // 旧快照补齐参数键：活动数据类→AD，因子与质量类→EF
+        if (!item.paramKey) {
+          if ((item.ioName || '').indexOf('活动数据') > -1) item.paramKey = 'AD'
+          else if ((item.ioName || '').indexOf('排放因子') > -1) item.paramKey = 'EF'
+        }
+        if (!item.paramKey) return
+        if (item.status === 'resolved' || item.status === 'skipped') return
+        if (confirmed[item.process + '|' + item.paramKey] === true) {
+          item.status = 'resolved'
+          item.statusLabel = '已处理'
+        }
+      })
     },
 
     /** 定位下一个待处理项（循环） */
@@ -1684,18 +1877,41 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       if (!this.stageSkillRuns) this.stageSkillRuns = stageSkillStateMap()
       this.$set(this.stageSkillRuns, String(idx), run)
     },
-    /** 执行当前阶段的 Skill，并由处理器产出业务结果。 */
-    async executeOrgStageSkill(stageIndex, input, handler) {
+    /**
+     * 执行当前阶段的 Skill，并由处理器产出业务结果。
+     *
+     * 【原型实现说明 · 开发必读】当前为原型预览版：
+     * 1. 本方法会读取场景 Skill 配置（`getSkillConfigById(skillId, 'ORG')`），把 `promptTemplate`
+     *    与 `outputContractVersion` 记入 `stageSkillRuns` 并落快照，**用于演示 Skill 消费链路**；
+     * 2. 但 Prompt **尚未提交模型服务**，`handler` 是页面内本地确定性实现（规则化执行器），
+     *    即"以规则化执行器模拟 Skill 输出"；处理器拿到的 `skill` 仅用于取知识分组等元数据；
+     * 3. 真实实现时：`handler` 应替换为「组装 prompt → 调模型服务（报文含 standard + skill 契约）
+     *    → 解析输出 → 按 `outputContractVersion` 校验 → 返回 output」；失败降级路径须显式返回
+     *    `{ degraded: true, reason }`，页面据此展示"Skill 执行失败，已回退规则引擎"。
+     */
+    async executeOrgStageSkill(stageIndex, input, handler, skillOverride) {
       const idx = Number(stageIndex)
       if (!this.stageSkillRuns) this.stageSkillRuns = stageSkillStateMap()
       const state = this.stageSkillRuns[String(idx)]
+      const scenarioSkill = getSkillConfigById((skillOverride && skillOverride.skillId) || (state && state.skillId), 'ORG')
       const result = await runStageSkill({
         standard: this.selectedStandardConfig,
         stageIndex: idx,
         input,
         handler,
-        state
+        state,
+        skillId: skillOverride && skillOverride.skillId,
+        skillName: skillOverride && skillOverride.skillName
       })
+      if (scenarioSkill) {
+        state.scenarioKey = 'ORG'
+        state.promptTemplate = scenarioSkill.promptTemplate || state.promptTemplate
+        state.skillModified = Boolean(scenarioSkill.modified)
+        state.skillUpdatedAt = scenarioSkill.updatedAt || ''
+      }
+      if (result && result.output && result.output.contractVersion) {
+        state.outputContractVersion = result.output.contractVersion
+      }
       this.$set(this.stageSkillRuns, String(idx), state)
       this.stageSkillContext = state
       await this.saveStageSnapshot()
@@ -1742,31 +1958,267 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     buildOrgDataSkillInput() {
       return {
         taskId: this.currentTaskId || '',
+        scenarioKey: 'ORG',
         standardCode: this.selectedStandard,
         boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
-        modelStages: JSON.parse(JSON.stringify(this.modelStages || []))
+        modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
+        resources: JSON.parse(JSON.stringify(this.orgResourceCache || [])),
+        validationItems: JSON.parse(JSON.stringify(this.validationItems || []))
       }
     },
+    collectOrgActivityData() {
+      const records = []
+      const missing = []
+      ;(this.modelStages || []).forEach(stage => {
+        ;(stage.processes || []).forEach(proc => {
+          const units = (proc.units && proc.units.length) ? proc.units : [{ name: proc.name, params: proc.params || [], activityData: proc.activityData, unit: proc.unit, dataSource: proc.dataSource, proof: proc.proof }]
+          units.forEach(unit => {
+            if (!unit.params) {
+              const demo = this.getDemoParam(proc.name)
+              this.$set(unit, 'params', this.buildUnitParams(demo))
+            }
+            const ad = (unit.params || []).find(item => item.key === 'AD')
+            const value = ad ? String(ad.value || '').trim() : String(unit.activityData || '').trim()
+            const record = {
+              stageKey: stage.key, stageName: stage.title,
+              processCode: proc.skillCandidateId || proc.name, processName: proc.name, unitName: unit.name,
+              value, rawValue: ad ? (ad.rawValue || value) : value, unit: ad ? (ad.unit || '') : (unit.unit || ''),
+              sourceType: value ? (ad && ad.source ? 'ledger' : 'manual') : 'missing',
+              sourceRef: ad ? (ad.source || '') : (unit.dataSource || ''), verified: Boolean(ad && ad.verified)
+            }
+            records.push(record)
+            if (!value) missing.push({ stageKey: stage.key, stage: stage.title, processName: proc.name, unitName: unit.name, field: 'activityData', reason: '缺少活动数据', suggestedSource: '能源台账 / 采购结算单 / 计量记录' })
+          })
+        })
+      })
+      return { records, missing }
+    },
+    /**
+     * 阶段4：采集收尾的单位统一（方法一「采集即换算」步骤）
+     * 活动量采集完就把原始单位折算到因子分母口径（万kWh → MWh、吨 → kg、万m³ → m³），
+     * 原始值留在 rawValue/rawUnit 供审计溯源；换算完做一次试算预览，不覆盖正式排放量。
+     * @param {string} [basis='factor'] factor = 按因子分母；base = 按量纲基准
+     */
+    normalizeOrgCollectUnits(basis) {
+      const stat = unifyOrgModel(this.modelStages, { basis: basis || 'factor', phase: 4 })
+      this.orgUnitStat = { ...stat, at: '阶段4' }
+      this.orgCollectPreview = calcOrgEmissions(this.modelStages, {
+        scenario: 'ORG', standardCode: this.selectedStandard || '', field: 'previewEmission', phase: 4
+      })
+      return stat
+    },
+    /** 单位统一结果的汇总文案（阶段4 试算预览、阶段6 重算共用） */
+    orgUnitSummary(stat, calc) {
+      const s = stat || {}
+      const c = calc || {}
+      const parts = ['已统一 ' + (s.converted || 0) + ' 项', '无需换算 ' + (s.skipped || 0) + ' 项']
+      if (s.blank) parts.push('未填报 ' + s.blank + ' 项')
+      if (s.failed) parts.push('折算失败 ' + s.failed + ' 项')
+      const bad = (s.issues || []).slice(0, 5).map(i => `* 【${i.stage}·${i.process}】${i.error}`)
+      return '单位统一：' + parts.join('，')
+        + (c && c.total !== undefined ? '\n按统一后口径试算合计：**' + this.formatEmission(c.total) + ' tCO₂e**（' + (c.computed || 0) + ' 项参与' + (c.notAvailable ? '，' + c.notAvailable + ' 项数据未齐' : '') + '）' : '')
+        + (bad.length ? '\n\n需处理：\n' + bad.join('\n') : '')
+    },
     async executeOrgDataSkill() {
-      return this.executeOrgStageSkill(3, this.buildOrgDataSkillInput(), ({ skill }) => ({
-        modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
-        validationItems: JSON.parse(JSON.stringify(this.validationItems || [])),
-        knowledgeGroups: (skill.knowledge || []).map(group => group.name)
-      }))
+      return this.executeOrgStageSkill(3, this.buildOrgDataSkillInput(), ({ skill }) => {
+        // 采集完原始数据后立即统一单位，后面的因子匹配与校验都基于统一后的口径
+        const unitStat = this.normalizeOrgCollectUnits('factor')
+        const output = this.collectOrgActivityData()
+        this.orgDataCollectionResult = {
+          contractVersion: 'org-data-collection-v1', scenarioKey: 'ORG',
+          skillId: 'data-collection', skillName: (skill && skill.name) || '数据采集',
+          records: output.records, missing: output.missing,
+          unitUnification: unitStat,
+          summary: { total: output.records.length, collected: output.records.filter(item => item.value).length, missing: output.missing.length }
+        }
+        return this.orgDataCollectionResult
+      }, { skillId: 'data-collection', skillName: '数据采集' })
+    },
+    /**
+     * 阶段6→7：补充数据 / 校验确认之后必须再统一一次单位并按公式库重算排放量。
+     * 补齐的 AD、替换的 EF 都会改变口径，阶段4 的试算结果不能直接沿用。
+     */
+    recalcOrgEmissionsAfterSupplement() {
+      const unitStat = unifyOrgModel(this.modelStages, { basis: 'factor', phase: 6 })
+      const calc = calcOrgEmissions(this.modelStages, {
+        scenario: 'ORG', standardCode: this.selectedStandard || '', field: 'emission', phase: 6
+      })
+      this.orgUnitStat = { ...unitStat, at: '阶段6' }
+      this.orgEmissionCalc = { ...calc, at: new Date().toLocaleTimeString('zh-CN') }
+      // 逐单元写入正式排放字段，让右侧清单与阶段七汇总读到同一份结果
+      ;(this.modelStages || []).forEach(stage => {
+        ;(stage.processes || []).forEach(proc => {
+          ;(proc.units || []).forEach(unit => {
+            // 先用试算结果覆盖上一轮预览，避免预览值残留
+            if (unit.previewEmission && unit.previewEmission.value !== undefined) {
+              this.$set(unit, 'previewEmission', unit.previewEmission.value)
+            }
+            if (unit.emission && unit.emission.value !== undefined) {
+              this.$set(unit, 'emission', unit.emission.value)
+              this.$set(unit, 'emissionUnit', 'tCO₂e')
+            }
+          })
+          if (proc.emission !== undefined && typeof proc.emission === 'number') {
+            this.$set(proc, 'emission', Math.round(proc.emission * 1e6) / 1e6)
+          }
+        })
+      })
+      return { unitStat, calc }
+    },
+    recalcAllUnitEmissions() {
+      ;(this.modelStages || []).forEach(stage => {
+        ;(stage.processes || []).forEach(proc => {
+          ;(proc.units || []).forEach(unit => this.recalcUnitEmission(unit))
+          if (!proc.units || !proc.units.length) {
+            const ad = parseFloat(proc.activityData) || 0
+            const ef = parseFloat(proc.factor) || 0
+            const kg = computeUnitEmissionKg(ad, proc.unit, ef, proc.factorUnit)
+            this.$set(proc, 'emission', kgToTonnes(kg))
+            this.$set(proc, 'emissionUnit', 'tCO₂e')
+          }
+        })
+      })
     },
     async executeOrgFactorSkill() {
-      return this.executeOrgStageSkill(4, this.buildOrgDataSkillInput(), ({ skill }) => ({
-        modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
-        validationItems: JSON.parse(JSON.stringify(this.validationItems || [])),
-        knowledgeGroups: (skill.knowledge || []).map(group => group.name)
-      }))
+      return this.executeOrgStageSkill(4, this.buildOrgDataSkillInput(), ({ skill }) => {
+        const matches = []
+        const unmatched = []
+        const region = (this.boundaryConfig && this.boundaryConfig.region) || '华东'
+        ;(this.modelStages || []).forEach(stage => {
+          ;(stage.processes || []).forEach(proc => {
+            const units = (proc.units && proc.units.length) ? proc.units : [{ name: proc.name, params: proc.params || [] }]
+            units.forEach(unit => {
+              if (!unit.params) {
+                const demo = this.getDemoParam(proc.name)
+                this.$set(unit, 'params', this.buildUnitParams(demo))
+              }
+              const ad = (unit.params || []).find(item => item.key === 'AD') || {}
+              const ef = (unit.params || []).find(item => item.key === 'EF')
+              const trace = matchFactor({ name: proc.name, unit: ad.unit || '', value: ad.value || '', category: stage.title, activityId: proc.activityId || '' }, 'org-accounting', { region, standard: this.selectedStandard, stageKey: stage.key, scenarioKey: 'ORG' })
+              if (!trace || !trace.selected) {
+                unmatched.push({ stageKey: stage.key, stage: stage.title, processName: proc.name, unitName: unit.name, reason: (trace && trace.decisionChain) || '未找到可核验因子' })
+                return
+              }
+              if (ef) {
+                this.$set(ef, 'value', trace.selected.factorValue)
+                this.$set(ef, 'unit', trace.selected.factorUnit)
+                this.$set(ef, 'source', trace.selected.sourcePool || trace.selected.dbName || '排放因子库')
+                this.$set(ef, 'verified', false)
+                this.$set(ef, 'evidenceTrace', trace)
+              }
+              matches.push({ stageKey: stage.key, stage: stage.title, processName: proc.name, unitName: unit.name, factorId: trace.selected.factorId, factorName: trace.selected.factorName, factorValue: trace.selected.factorValue, factorUnit: trace.selected.factorUnit, sourcePool: trace.selected.sourcePool, confidence: trace.selected.confidence, decisionChain: trace.decisionChain, trace })
+            })
+          })
+        })
+        this.recalcAllUnitEmissions()
+        this.orgFactorMatchingResult = {
+          contractVersion: 'org-factor-matching-v1', scenarioKey: 'ORG',
+          skillId: 'factor-matching', skillName: (skill && skill.name) || '因子匹配', matches, unmatched,
+          summary: { total: matches.length + unmatched.length, matched: matches.length, unmatched: unmatched.length }
+        }
+        return this.orgFactorMatchingResult
+      }, { skillId: 'factor-matching', skillName: '因子匹配' })
+    },
+    buildOrgValidationOutput() {
+      const issues = []
+      const dataResult = this.collectOrgActivityData()
+      const factorResult = this.orgFactorMatchingResult || { matches: [], unmatched: [] }
+      dataResult.missing.forEach((item, index) => {
+        issues.push({ issueId: 'VAL-AD-' + (index + 1), type: 'completeness', severity: 'missing', stage: item.stage, stageKey: item.stageKey, process: item.processName, paramKey: 'AD', ioType: 'input', ioName: '活动数据', field: 'value', label: '【' + item.processName + '·' + item.unitName + '】缺少活动数据', currentValue: '', unit: '', recommended: '', recommendNote: '', supplementHint: item.suggestedSource, status: 'missing', statusLabel: '待补充' })
+      })
+      factorResult.unmatched.forEach((item, index) => {
+        issues.push({ issueId: 'VAL-EF-' + (index + 1), type: 'accuracy', severity: 'missing', stage: item.stage, stageKey: item.stageKey, process: item.processName, paramKey: 'EF', ioType: 'input', ioName: '排放因子', field: 'factor', label: '【' + item.processName + '·' + item.unitName + '】未匹配到可核验排放因子', currentValue: '', unit: '', recommended: '', recommendNote: item.reason, supplementHint: '企业因子库 / 检测报告 / 国家因子库', status: 'missing', statusLabel: '待补充' })
+      })
+      factorResult.matches.forEach((item, index) => {
+        if (Number(item.confidence) < 0.85) {
+          issues.push({ issueId: 'VAL-CONF-' + (index + 1), type: 'dqr', severity: 'pending', stage: item.stage, stageKey: item.stageKey, process: item.processName, paramKey: 'EF', ioType: 'input', ioName: '排放因子', field: 'factor', label: '【' + item.processName + '·' + item.unitName + '】因子匹配置信度较低（' + item.confidence + '）', currentValue: item.factorValue, unit: item.factorUnit, recommended: item.factorValue, recommendNote: item.decisionChain || '', supplementHint: '核对因子适用边界与技术代表性', status: 'pending', statusLabel: '待确认' })
+        }
+      })
+      return { contractVersion: 'org-data-validation-v1', scenarioKey: 'ORG', skillId: 'data-validation', issues, summary: { total: issues.length, missing: issues.filter(item => item.status === 'missing').length, pending: issues.filter(item => item.status === 'pending').length } }
+    },
+    async runOrgStage456Orchestration() {
+      if (this.orgStage456Orchestration.running) return
+      this.orgStage456Orchestration = {
+        running: true, completed: false, currentStage: 3, error: '',
+        steps: [
+          { stageIndex: 3, stage: '阶段四', name: '活动数据', skillId: 'data-collection', skillName: '数据采集', status: 'running', result: '' },
+          { stageIndex: 4, stage: '阶段五', name: '排放因子', skillId: 'factor-matching', skillName: '因子匹配', status: 'pending', result: '' },
+          { stageIndex: 5, stage: '阶段六', name: '数据校验', skillId: 'data-validation', skillName: '数据校验', status: 'pending', result: '' }
+        ]
+      }
+      this.isTyping = true
+      try {
+        await this.runOrgStage456Step(0)
+        await this.runOrgStage456Step(1)
+        await this.runOrgStage456Step(2)
+        this.orgStage456Orchestration.running = false
+        this.orgStage456Orchestration.completed = true
+        this.orgStage456Orchestration.currentStage = 5
+        this.currentStepIndex = 5
+        this.validationStep = 1
+        // 无非参数类问题时默认停在数据清单（参数类问题在清单中逐行确认）
+        this.validationActiveTab = this.nonParamPendingCount > 0 ? 'validation' : 'activity'
+        this.isTyping = false
+        this.messages.push({ id: 'MSG-' + Date.now() + '-org-stage45', role: 'assistant', content: this.buildAutoStage456Summary(), timestamp: new Date().toLocaleTimeString('zh-CN') })
+        this.messages.push({ id: 'MSG-' + Date.now() + '-org-stage6', role: 'assistant', content: this.buildValidationSummary(), timestamp: new Date().toLocaleTimeString('zh-CN'), suggestions: this.pendingValidationItems.length ? ['全部使用建议值确认', '暂不处理，直接计算'] : ['确认数据，进入下一步'] })
+        this.scrollToBottom()
+        await this.saveStageSnapshot()
+      } catch (err) {
+        this.orgStage456Orchestration.running = false
+        this.orgStage456Orchestration.error = err && err.message ? err.message : String(err)
+        this.isTyping = false
+        this.messages.push({ id: 'MSG-' + Date.now() + '-org-stage456-error', role: 'assistant', content: '**【阶段四至阶段六 · 执行中断】**\n已停在' + (this.phases[this.currentStepIndex] ? this.phases[this.currentStepIndex].name : '当前') + '阶段：' + this.orgStage456Orchestration.error + '\n\n请处理后重新执行。', timestamp: new Date().toLocaleTimeString('zh-CN'), suggestions: ['重新执行数据采集与因子匹配'] })
+        this.scrollToBottom()
+      }
+    },
+    async runOrgStage456Step(stepIndex) {
+      const step = this.orgStage456Orchestration.steps[stepIndex]
+      if (!step) return
+      this.orgStage456Orchestration.currentStage = step.stageIndex
+      this.currentStepIndex = step.stageIndex
+      step.status = 'running'
+      await this.saveStageSnapshot()
+      await new Promise(resolve => setTimeout(resolve, 350))
+      const skill = getSkillConfigById(step.skillId, 'ORG')
+      const result = await this.runOrgSkillForStage(step.stageIndex)
+      const output = (result && result.output) || {}
+      step.status = 'done'
+      step.skillModified = Boolean(skill && skill.modified)
+      step.skillUpdatedAt = skill ? (skill.updatedAt || '') : ''
+      step.skillName = output.skillName || step.skillName
+      step.result = output.summary ? JSON.stringify(output.summary) : '已完成'
+      step.output = output
+      // 执行明细保留在编排步骤中，由「查看智能体执行进度」展开；不逐条播报到对话
+      await this.saveStageSnapshot()
+    },
+    /** 阶段4/5 自动执行完成播报（只给业务结论，不含 Skill 名、契约号与原始 JSON） */
+    buildAutoStage456Summary() {
+      const steps = (this.orgStage456Orchestration && this.orgStage456Orchestration.steps) || []
+      const dataSummary = (steps[0] && steps[0].output && steps[0].output.summary) || {}
+      const factorSummary = (steps[1] && steps[1].output && steps[1].output.summary) || {}
+      const lines = ['**【阶段四、阶段五 · 自动执行完成】**']
+      if (dataSummary.total !== undefined) {
+        const missing = Number(dataSummary.missing) || 0
+        lines.push('* **活动数据**：共 ' + dataSummary.total + ' 项，已采集 ' + (Number(dataSummary.collected) || 0) + ' 项' + (missing ? '，缺失 ' + missing + ' 项' : '，无缺失'))
+      }
+      if (factorSummary.total !== undefined) {
+        const unmatched = Number(factorSummary.unmatched) || 0
+        lines.push('* **排放因子**：共 ' + factorSummary.total + ' 项，已匹配 ' + (Number(factorSummary.matched) || 0) + ' 项' + (unmatched ? '，未匹配 ' + unmatched + ' 项' : '，全部匹配'))
+      }
+      lines.push('')
+      lines.push('执行明细可点击「查看智能体执行进度」查看。校验结果如下，请在右侧处理后确认。')
+      return lines.join('\n')
     },
     async executeOrgValidationSkill() {
-      return this.executeOrgStageSkill(5, this.buildOrgDataSkillInput(), ({ skill }) => ({
-        validationItems: JSON.parse(JSON.stringify(this.validationItems || [])),
-        unresolved: (this.validationItems || []).filter(item => item.status !== 'resolved' && item.status !== 'skipped').length,
-        knowledgeGroups: (skill.knowledge || []).map(group => group.name)
-      }))
+      return this.executeOrgStageSkill(5, this.buildOrgDataSkillInput(), ({ skill }) => {
+        const output = this.buildOrgValidationOutput()
+        output.skillName = (skill && skill.name) || '数据校验'
+        this.orgValidationResult = output
+        this.validationItems = JSON.parse(JSON.stringify(output.issues))
+        // 生成后立即按参数确认状态对齐，避免出现"参数已确认但校验项仍待处理"
+        this.alignValidationItems()
+        return output
+      }, { skillId: 'data-validation', skillName: '数据校验' })
     },
     async executeOrgCalculationSkill() {
       return this.executeOrgStageSkill(6, this.buildOrgDataSkillInput(), ({ skill }) => ({
@@ -1847,24 +2299,10 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     },
 
     // ===== C-PSTGT-E 智能因子匹配引擎 (v2.0 全景闭环核心算法) =====
-    // 单元换算辅助：支持 MWh<->kWh, t<->kg, Nm3<->m3 等
+    // 单元换算统一由共享工具 units.js 提供（支持 万kWh / 吨 / 万Nm³ 等写法与量纲校验），
+    // 不再各自维护 IF 链；无法换算时返回原值并带 error，由调用方在证据链里展示。
     normalizeUnitAndQuantity(val, rawUnit, targetUnit) {
-      let v = parseFloat(val) || 0
-      let multiplier = 1
-      const u1 = (rawUnit || '').trim().toLowerCase()
-      const u2 = (targetUnit || '').trim().toLowerCase()
-      if (u1 === u2) return { val: v, multiplier: 1, converted: false }
-      // 电能
-      if (u1 === 'mwh' && u2 === 'kwh') { v *= 1000; multiplier = 1000 }
-      else if (u1 === 'kwh' && u2 === 'mwh') { v /= 1000; multiplier = 0.001 }
-      // 质量
-      else if (u1 === 't' && u2 === 'kg') { v *= 1000; multiplier = 1000 }
-      else if (u1 === 'kg' && u2 === 't') { v /= 1000; multiplier = 0.001 }
-      else if (u1 === 'g' && u2 === 'kg') { v /= 1000; multiplier = 0.001 }
-      // 体积
-      else if (u1 === 'nm³' && u2 === 'm³') { multiplier = 1 }
-      else if (u1 === 'l' && u2 === 'm³') { v /= 1000; multiplier = 0.001 }
-      return { val: v, multiplier, converted: multiplier !== 1 }
+      return convertQuantity(val, rawUnit, targetUnit)
     },
 
     // 执行 C-PSTGT-E 完整决策链匹配
@@ -1873,8 +2311,9 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const taskRegion = (this.boundaryConfig && this.boundaryConfig.region) || '华东'
       // 调用公共轻量匹配服务
       const trace = matchFactor(item, 'footprint', { region: taskRegion, standard, stageKey })
-      item.factor = trace.selected.factorValue
-      item.factorUnit = trace.selected.factorUnit
+      // 规则引用的因子失效等情况下 selected 为空：不写入 undefined，交由界面按 evidenceTrace 提示转人工确认
+      item.factor = trace.selected ? trace.selected.factorValue : ''
+      item.factorUnit = trace.selected ? trace.selected.factorUnit : ''
       item.evidenceTrace = trace
       return trace
     },
@@ -1933,7 +2372,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       if (itemName.includes('电') || itemName.includes('动力')) {
         // 电力因子按场景精准路由
         if (isFootprint) {
-          selectedFactor = { factorId: 'CPCD-EN-001', name: '华东电网平均排放因子', value: '0.581', unit: 'tCO₂e/kWh', db: 'CPCD 2026版', pool: '核算范围数据库(池3)', tech: '电网平均', geo: '华东', year: '2024' }
+          selectedFactor = { factorId: 'CPCD-EN-001', name: '华东电网平均排放因子', value: '581', unit: 'kgCO₂e/kWh', db: 'CPCD 2026版', pool: '核算范围数据库(池3)', tech: '电网平均', geo: '华东', year: '2024' }
           candidates.push({ factorId: 'CPCD-EN-001', name: '华东电网平均排放因子', excluded: false, reason: '选中: 符合组织碳排放财务控制权法边界 + 华东区域生产地' })
           candidates.push({ factorId: 'NGEF-EN-004', name: '华东区域电力平均因子', excluded: true, reason: '排除: 口径为消费侧CO₂，未含上游线损与核算范围内' })
           confidence = 0.95
@@ -1944,27 +2383,27 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         }
       } else if (itemName.includes('铝') || itemName.includes('铸铝')) {
         // 材料：技术路线(原生/再生)高于年份
-        selectedFactor = { factorId: 'CPCD-MA-003', name: '铸造铝合金', value: '8.52', unit: 'tCO₂e/kg', db: 'CPCD 2026版', pool: '核算范围数据库(池3)', tech: '铸造/原生', geo: '中国全国', year: '2023' }
+        selectedFactor = { factorId: 'CPCD-MA-003', name: '铸造铝合金', value: '8520', unit: 'kgCO₂e/kg', db: 'CPCD 2026版', pool: '核算范围数据库(池3)', tech: '铸造/原生', geo: '中国全国', year: '2023' }
         candidates.push({ factorId: 'CPCD-MA-003', name: '铸造铝合金', excluded: false, reason: '选中: 本土CPCD + 铸造工艺吻合 + 生产地全国' })
         candidates.push({ factorId: 'ECO-MA-002', name: '原生铝 (Aluminium, primary)', excluded: true, reason: '排除: 国际Ecoinvent地理代表性(全球)低于本土CPCD' })
         confidence = 0.92
       } else if (itemName.includes('钢') || itemName.includes('铁')) {
         // 钢铁：热轧工艺吻合
-        selectedFactor = { factorId: 'CPCD-MA-001', name: '热轧钢棒（碳钢/合金钢）', value: '2.43', unit: 'tCO₂e/kg', db: 'CPCD 2026版', pool: '核算范围数据库(池3)', tech: '热轧/原生', geo: '中国江苏', year: '2022' }
+        selectedFactor = { factorId: 'CPCD-MA-001', name: '热轧钢棒（碳钢/合金钢）', value: '2430', unit: 'kgCO₂e/kg', db: 'CPCD 2026版', pool: '核算范围数据库(池3)', tech: '热轧/原生', geo: '中国江苏', year: '2022' }
         candidates.push({ factorId: 'CPCD-MA-001', name: '热轧钢棒（碳钢/合金钢）', excluded: false, reason: '选中: 工艺路线(热轧)+生产地exact(江苏)+数据质量高分' })
         candidates.push({ factorId: 'ECO-MA-001', name: '转炉钢 (Steel, converter)', excluded: true, reason: '排除: 技术代表性略逊且地理层级(全球)低于江苏实测' })
         confidence = 0.94
       } else if (itemName.includes('天然气') || itemName.includes('燃气')) {
-        selectedFactor = { factorId: 'IPCC-EN-001', name: '天然气燃烧', value: '2.16172', unit: 'tCO₂e/m³', db: 'IPCC 2006指南', pool: '国际通用缺省(池1)', tech: '固定源燃烧', geo: '全球', year: '2006' }
+        selectedFactor = { factorId: 'IPCC-EN-001', name: '天然气燃烧', value: '2.16172', unit: 'kgCO₂e/m³', db: 'IPCC 2006指南', pool: '国际通用缺省(池1)', tech: '固定源燃烧', geo: '全球', year: '2006' }
         candidates.push({ factorId: 'IPCC-EN-001', name: '天然气燃烧', excluded: false, reason: '选中: 消费侧固定燃烧Tier-1权威缺省 + 净热值折算' })
         confidence = 0.90
       } else if (itemName.includes('柴油') || itemName.includes('汽油')) {
-        selectedFactor = { factorId: 'IPCC-EN-002', name: '柴油燃烧', value: '2.66085', unit: 'tCO₂e/L', db: 'IPCC 2006指南', pool: '国际通用缺省(池1)', tech: '内燃机燃烧', geo: '全球', year: '2006' }
+        selectedFactor = { factorId: 'IPCC-EN-002', name: '柴油燃烧', value: '2.66085', unit: 'kgCO₂e/L', db: 'IPCC 2006指南', pool: '国际通用缺省(池1)', tech: '内燃机燃烧', geo: '全球', year: '2006' }
         candidates.push({ factorId: 'IPCC-EN-002', name: '柴油燃烧', excluded: false, reason: '选中: 移动源内燃机权威燃烧因子' })
         confidence = 0.90
       } else {
         // 通用兜底
-        selectedFactor = { factorId: 'CPCD-GEN-001', name: `${itemName} 标准排放因子`, value: '1.25', unit: 'tCO₂e/kg', db: 'CPCD 2026版', pool: '核算范围数据库(池3)', tech: '通用工业', geo: '全国', year: '2023' }
+        selectedFactor = { factorId: 'CPCD-GEN-001', name: `${itemName} 标准排放因子`, value: '1250', unit: 'kgCO₂e/kg', db: 'CPCD 2026版', pool: '核算范围数据库(池3)', tech: '通用工业', geo: '全国', year: '2023' }
         candidates.push({ factorId: 'CPCD-GEN-001', name: `${itemName} 标准因子`, excluded: false, reason: '选中: 行业基准与通用代表性' })
         confidence = 0.82
       }
@@ -1973,7 +2412,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const normRes = this.normalizeUnitAndQuantity(itemVal, itemUnit, selectedFactor.unit.split('/')[1] || itemUnit)
 
       // 4. 反操纵与低值审计 (Anti-Manipulation)
-      if (parseFloat(selectedFactor.value) < 0.5 && itemName.includes('电')) {
+      if (parseFloat(selectedFactor.value) < 500 && itemName.includes('电')) {
         antiWarning = '该因子处于同类候选极低值区间，系统已自动附注技术与地理抗辩理由'
       }
 
@@ -2209,11 +2648,12 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       this.$set(this.clarificationState.data, currentStep.field, answer)
 
       // 应用到配置
-      if (currentStep.field && this.boundaryConfig.hasOwnProperty(currentStep.field)) {
+      if (currentStep.field === 'includedScopes') {
+        const keys = answer.indexOf('1+2+3') > -1 ? ['scope1', 'scope2', 'scope3'] : ['scope1', 'scope2']
+        this.$set(this.boundaryConfig, 'selectedClassificationKeys', keys)
+      } else if (currentStep.field && this.boundaryConfig.hasOwnProperty(currentStep.field)) {
         const valueMap = {
-          'lifecycleScope': { '运营控制权法': 'operational', '财务控制权法': 'financial', '股权比例法': 'equity' },
-          'unitType': { '范围1+2': 'scope12', '范围1+2+3': 'scope123' },
-          'allocationRule': { '质量分配': 'mass', '经济分配': 'economic', '物理分配': 'physical' }
+          'lifecycleScope': { '运营控制权法': 'operational', '财务控制权法': 'financial', '股权比例法': 'equity' }
         }
         const mappedValue = valueMap[currentStep.field] ? valueMap[currentStep.field][answer] : answer
         this.boundaryConfig[currentStep.field] = mappedValue
@@ -2289,10 +2729,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       // 应用默认标准
       if (prefs.defaultStandard && this.standards.some(s => s.code === prefs.defaultStandard)) {
         this.selectedStandard = prefs.defaultStandard
-      }
-      // 应用默认单位类型
-      if (prefs.defaultUnitType) {
-        this.selectedUnit = prefs.defaultUnitType
       }
       // 应用偏好因子库
       if (prefs.preferredFactorLibs && prefs.preferredFactorLibs.length > 0) {
@@ -2440,7 +2876,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       // 构建 CSV 内容：边界配置 + 各阶段排放源的活动数据/排放因子/排放量
       const b = this.boundaryConfig
       const headerRow = [
-        '核算标准', '核算范围范围', '量化单位',
+        '核算标准', '组织边界', '纳入类别',
         '时间边界',
         '阶段', '排放源', '类型', '物料名称',
         '活动数据', '活动数据单位', '排放因子', '排放因子单位', '排放量(tCO₂e)'
@@ -2449,7 +2885,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       // 1) 边界配置信息行（留空阶段列）
       rows.push([
         this.selectedStandard, this.lifecycleScopeLabel,
-        this.unitTypeLabel + '：' + b.unitDetail,
+        this.classificationSummaryText,
         b.timeBoundary,
         '', '', '', '', '', '', '', '', ''
       ])
@@ -2567,13 +3003,8 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         { key: 'valuechain', title: '上下游产品与服务（范围3）', dotClass: 'sd-recycle', processes: [] }
       ]
     },
-    // 是否为风机排放量任务（产品名含"风电机组/风机"）
-    isWindTask() {
-      const t = this.taskList.find(t => t.id === this.currentTaskId)
-      const n = (t && t.productName) || ''
-      return n.indexOf('风机') > -1 || n.indexOf('风电机组') > -1
-    },
-    // 通用任务的默认校验项（汽车制造示例，与 data() 初始同构）
+    // 通用任务的默认校验项（企业级排放源口径，与 data() 初始同构）
+    // 占位：真实校验项由阶段6「数据校验 Skill」按标准结构化要求 + 实际录入数据生成
     createDefaultValidationItems() {
       return [
         { id: 'val-1', type: 'completeness', stage: '范围1·固定燃烧', process: '天然气', label: '天然气活动数据为估算值，缺少燃气结算单佐证', ioType: 'input', ioName: '消耗量',
@@ -2586,193 +3017,29 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
           value: '0.5703', unit: 'tCO₂/MWh', supplementHint: 'GHG Protocol 范围2 指引（区域因子 / 市场因子双口径）', status: 'pending', statusLabel: '待确认', severity: 'info' }
       ]
     },
-    // 校验项是否全部处理完毕（resolved/skipped），用于右侧"进入下一步"按钮显隐
-    validationAllResolved() {
-      const items = this.validationItems || []
-      return items.length > 0 && items.every(v => v.status === 'resolved' || v.status === 'skipped')
-    },
-    // 按任务类型分发模型构建：风机任务→风机五环节模型，其余→汽车默认模型
+    // 模型构建：统一走企业级分类骨架（分类来源由阶段2 已选分类决定，见 modelTree/emissionTreeData）
     // （仅在事件处理时机调用；data() 初始化阶段 taskList 未就绪，须继续用 createInitialModelStages）
     buildModelStages() {
-      return this.isWindTask() ? this.createWindModelStages() : this.createInitialModelStages()
+      return this.createInitialModelStages()
     },
-    // 风机任务校验项（数据质量/一致性/完整性问题取自风机核算实际场景）
-    createWindValidationItems() {
-      return [
-        { id: 'wval-1', type: 'completeness', stage: '范围1·固定源燃烧', process: '原材料获取（叶片/机舱/塔筒材料）', label: '钕铁硼永磁材料用量为设计BOM值，稀土采选冶因子取值需供应商核实', ioType: 'input', ioName: '钕铁硼永磁材料', value: '', unit: 'kg', status: 'missing', statusLabel: '待补充', supplementHint: '发电机供应商BOM与稀土用量清单', recommended: '6000', recommendNote: '发电机设计BOM用量' },
-        { id: 'wval-2', type: 'consistency', stage: '范围1·移动源燃烧', process: '叶片制造（模具成型/固化/打磨）', label: '玻纤边角料同时出现"出厂转运"与"厂内暂存"两笔记录，疑似重复计数', ioType: 'output', ioName: '废玻纤边角料', value: '1200', unit: 'kg', status: 'pending', statusLabel: '待确认', supplementHint: '叶片车间固废转移联单', recommended: '1200', recommendNote: '仅计出厂转运一笔，剔除厂内暂存重复' },
-        { id: 'wval-3', type: 'consistency', stage: '使用阶段', process: '运营维护（20年·年均发电小时数4200h）', label: '年发电小时数取4200h为风场可研值，需按投运后实际数据修正', ioType: 'input', ioName: '年发电小时数', value: '4200', unit: 'h/年', status: 'pending', statusLabel: '待确认', supplementHint: '风场SCADA运行数据 / 可研报告发电量章节', recommended: '4200', recommendNote: '投运后SCADA实测均值与可研一致' },
-        { id: 'wval-4', type: 'dqr', stage: '范围3·价值链间接', process: '退役拆解与材料回收', label: '废玻纤叶片处置路径（填埋/水泥窑协同）因子引用国外数据库，地理代表性评分偏高', ioType: 'output', ioName: '废玻纤叶片', value: '3.5', unit: '分', status: 'pending', statusLabel: '待确认', supplementHint: '国内风电叶片回收处置因子数据', recommended: '3.0', recommendNote: '改用国内处置因子后的地理代表性评分' }
-      ]
-    },
-    // 风机任务画像：标准、核算范围、模型、校验项整体切换为风机口径
-    // 标准复用政策标准库已有的 GB/T 32150-2025 通用条目（同编号去重，不另插风机变体）
-    applyWindTaskProfile() {
-      const code = 'GHG Protocol'
-      // 兼容旧快照：移除历史版本动态插入的风机变体条目，避免列表重复
-      this.standards = this.standards.filter(s => s.code.indexOf('（风力发电机组）') === -1)
-      this.standards.forEach(s => { s.active = s.code === code })
-      this.selectedStandard = code
-      this.boundaryConfig.unitType = 'functional'
-      this.boundaryConfig.unitDetail = '1台陆上风电机组（额定功率6.5MW，叶轮直径171m，塔架高度110m，设计寿命20年，年均发电小时数4200h）'
-      this.modelStages = this.createWindModelStages()
-      this.validationItems = this.createWindValidationItems()
-    },
-    // 通用任务画像：恢复汽车制造默认口径
-    applyDefaultTaskProfile() {
-      // 组织碳核算默认画像（非组织碳排放）
-      this.selectedStandard = 'GHG Protocol'
-      this.boundaryConfig.lifecycleScope = 'operational'
-      this.boundaryConfig.unitType = 'scope123'
-      this.boundaryConfig.unitDetail = '覆盖范围1（直接排放）、范围2（外购能源间接）、范围3（价值链其他间接）'
-      // 数据所属期自动继承核算期间（阶段1 只读展示）
-      if (this.periodRange && this.periodRange.length === 2) {
-        this.boundaryConfig.timeBoundary = this.periodRange[0] + ' - ' + this.periodRange[1]
-      }
-      this.selectedUnit = 'scope123'
-      this.modelStages = this.createInitialModelStages()
-      this.validationItems = this.createDefaultValidationItems()
-    },
-    // 风机五环节 LCA 模型（基于远景《风机排放量与低碳发展报告2023》：EN-171/6.5 机型，
-    // 度电排放量 5.56 gCO2e/kWh；五环节：原材料开采/零部件生产/风场建设安装/运营维护/废弃回收；
-    // 碳排放占比：零部件生产 49.3% > 风场建设 40.1% > 运维最低；年发电小时数 3500~4500h、设计年限 20 年）
-    createWindModelStages() {
-      return [
-        {
-          key: 'raw_material',
-          title: '范围1·固定源燃烧',
-          dotClass: 'sd-raw',
-          processes: [
-            {
-              name: '原材料获取（叶片/机舱/塔筒材料）',
-              allocation: 'mass',
-              inputs: [
-                { name: '玻璃纤维增强塑料（叶片主体）', value: '85000', unit: 'kg', factor: '2.71', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '环氧树脂（叶片基体）', value: '50000', unit: 'kg', factor: '4.15', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '低合金钢（塔筒/机架）', value: '460000', unit: 'kg', factor: '1.57', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '合金钢（主轴/齿轮箱）', value: '80000', unit: 'kg', factor: '2.48', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '铸铁（轮毂/机舱底座）', value: '80000', unit: 'kg', factor: '1.92', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '铜（电缆/绕组）', value: '10000', unit: 'kg', factor: '3.48', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '钕铁硼永磁材料（直驱发电机，含稀土）', value: '6000', unit: 'kg', factor: '18.6', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '原材料入厂物流', value: '241500', unit: 't*km', factor: '0.148', factorUnit: 'tCO₂e/t*km', flowType: 'elementary', listType: 'transport' }
-              ],
-              outputs: [
-                { name: '风电机组部件（叶片×3/机舱/塔筒/轮毂）', value: '770000', unit: 'kg', factor: null, factorUnit: null, flowType: 'product', productSubType: 'main', listType: 'main_product', toStage: 'manufacturing' }
-              ]
-            }
-          ]
-        },
-        {
-          key: 'manufacturing',
-          title: '范围1·移动源燃烧',
-          dotClass: 'sd-manu',
-          processes: [
-            {
-              name: '叶片制造（模具成型/固化/打磨）',
-              allocation: 'mass',
-              inputs: [
-                { name: '市电（叶片厂）', value: '112000', unit: 'kWh', factor: '0.581', factorUnit: 'tCO₂e/kWh', flowType: 'elementary', listType: 'energy' }
-              ],
-              outputs: [
-                { name: '固化挥发有机物（VOC）', value: '500', unit: 'kg', factor: '2.52', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'waste_gas' },
-                { name: '废玻纤边角料', value: '1200', unit: 'kg', factor: '0.52', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'solid_waste' }
-              ]
-            },
-            {
-              name: '机舱总装与塔筒焊接',
-              allocation: 'mass',
-              inputs: [
-                { name: '市电（总装厂）', value: '62000', unit: 'kWh', factor: '0.581', factorUnit: 'tCO₂e/kWh', flowType: 'elementary', listType: 'energy' },
-                { name: '天然气（涂装烘干）', value: '1800', unit: 'Nm³', factor: '2.162', factorUnit: 'tCO₂e/Nm³', flowType: 'elementary', listType: 'energy' }
-              ],
-              outputs: [
-                { name: '焊接烟尘', value: '120', unit: 'kg', factor: '1.85', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'waste_gas' },
-                { name: '废焊材包装', value: '80', unit: 'kg', factor: '0.61', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'solid_waste' }
-              ]
-            }
-          ]
-        },
-        {
-          key: 'transport',
-          scope: 'scope3', scopeName: '范围3 · 价值链间接排放',
-          title: '运输分销阶段',
-          dotClass: 'sd-trans',
-          processes: [
-            {
-              name: '大件运输（叶片/塔筒/机舱至风场）',
-              allocation: 'mass',
-              inputs: [
-                { name: '重型货车运输（叶片，超高件专运）', value: '280000', unit: 't*km', factor: '0.148', factorUnit: 'tCO₂e/t*km', flowType: 'elementary', listType: 'transport' },
-                { name: '重型货车运输（塔筒+机舱）', value: '346900', unit: 't*km', factor: '0.148', factorUnit: 'tCO₂e/t*km', flowType: 'elementary', listType: 'transport' }
-              ],
-              outputs: [
-                { name: '运抵风场的机组部件（叶片/塔筒/机舱）', value: '770000', unit: 'kg', factor: null, factorUnit: null, flowType: 'product', productSubType: 'main', listType: 'main_product', toStage: 'use' }
-              ]
-            }
-          ]
-        },
-        {
-          key: 'use',
-          title: '使用阶段',
-          dotClass: 'sd-use',
-          processes: [
-            {
-              name: '风场建设与安装（吊装/基础施工/集电线路分摊）',
-              allocation: 'mass',
-              inputs: [
-                { name: '钢筋混凝土基础（单台机组）', value: '900000', unit: 'kg', factor: '0.152', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '集电线路及升压站混凝土（按20台机组分摊）', value: '2000000', unit: 'kg', factor: '0.152', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '场内道路及平台钢构（按20台机组分摊）', value: '220000', unit: 'kg', factor: '1.57', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '铝芯电缆（集电线路，按20台机组分摊）', value: '40000', unit: 'kg', factor: '6.16', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '柴油（吊车/施工机械）', value: '65000', unit: 'kg', factor: '3.096', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'energy' },
-                { name: '市电（施工用电）', value: '248000', unit: 'kWh', factor: '0.581', factorUnit: 'tCO₂e/kWh', flowType: 'elementary', listType: 'energy' }
-              ],
-              outputs: [
-                { name: '建设安装完工交付（吊装/基础/集电线路并网）', value: '3930000', unit: 'kg', factor: null, factorUnit: null, flowType: 'product', productSubType: 'main', listType: 'main_product' }
-              ]
-            },
-            {
-              name: '运营维护（20年·年均发电小时数4200h）',
-              allocation: 'mass',
-              inputs: [
-                { name: '齿轮箱润滑油更换（周期性）', value: '8000', unit: 'kg', factor: '3.18', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '备件更换（叶片修补/变桨轴承等）', value: '19600', unit: 'kg', factor: '2.21', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'raw_material' },
-                { name: '运维车辆柴油（巡检）', value: '5000', unit: 'kg', factor: '3.096', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'energy' }
-              ],
-              outputs: [
-                { name: '废润滑油（回收处置）', value: '2500', unit: 'kg', factor: '0.72', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'solid_waste' }
-              ]
-            }
-          ]
-        },
-        {
-          key: 'recycle',
-          title: '范围3·价值链间接',
-          dotClass: 'sd-recycle',
-          processes: [
-            {
-              name: '退役拆解与材料回收',
-              allocation: 'mass',
-              inputs: [
-                { name: '拆解机械柴油', value: '12500', unit: 'kg', factor: '3.096', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'energy' }
-              ],
-              outputs: [
-                { name: '回收钢材（塔筒/机架，再生钢抵扣）', value: '300000', unit: 'kg', factor: '-1.25', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'recycled' },
-                { name: '回收铜', value: '9000', unit: 'kg', factor: '-2.86', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'recycled' },
-                { name: '废玻纤叶片（填埋/水泥窑协同处置）', value: '135000', unit: 'kg', factor: '0.35', factorUnit: 'tCO₂e/kg', flowType: 'elementary', listType: 'solid_waste' }
-              ]
-            }
-          ]
-        }
-      ]
-    },
+    /**
+     * 排放源清单骨架（阶段2 已选分类 → 范围1/2/3 大类 → 排放源 → 计算口径）
+     *
+     * 【占位 · 骨架说明】开发实现说明：
+     * - 本方法只提供**空骨架**：排放源名称与计算公式来自标准（GB/T 32150 / ISO 14064-1 /
+     *   GHG Protocol 的 structured.params），活动数据与因子一律留空，等待阶段4/5 填充；
+     * - 分类（范围1/2/3 或类别1–6）不在这里写死，由阶段2 `boundaryConfig.selectedClassificationKeys`
+     *   决定（见 `modelTree()` / `emissionTreeData()` 的 `stage.classificationKey`）；
+     * - 真实模型由阶段3「模型构建 Skill」生成：按标准 `structured.params` 逐大类实例化，
+     *   再叠加企业行业画像（`getIndustryHints`）与上传材料解析结果；
+     * - 骨架里出现的排放源是**标准覆盖的通用全集**，不代表本企业都适用；不适用的由阶段2 边界筛选剔除。
+     */
     createInitialModelStages() {
       // 排放源清单（参考封存版三层结构：分类 → 排放源 → 计算口径）
       const mk = (name, formula) => ({ name, formula, allocation: '设施直接归集', units: [], activityData: '', unit: '', factor: '', factorUnit: '', emission: 0, dataSource: '', factorSource: '', proof: '', inputs: [{ name: '消耗量', value: '', unit: '', factor: '', factorUnit: '', flowType: 'elementary', listType: 'activity' }], outputs: [] })
       return [
         {
           key: 'fuel',
-          scope: 'scope1', scopeName: '范围1 · 直接排放',
           scope: 'scope1', scopeName: '范围1 · 直接排放',
           title: '化石燃料燃烧',
           dotClass: 'sd-raw',
@@ -2788,7 +3055,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         {
           key: 'process',
           scope: 'scope1', scopeName: '范围1 · 直接排放',
-          scope: 'scope1', scopeName: '范围1 · 直接排放',
           title: '工业生产过程排放',
           dotClass: 'sd-manu',
           processes: [
@@ -2801,19 +3067,17 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         {
           key: 'fugitive',
           scope: 'scope1', scopeName: '范围1 · 直接排放',
-          scope: 'scope1', scopeName: '范围1 · 直接排放',
           title: '逃逸排放',
           dotClass: 'sd-trans',
           processes: [
             mk('制冷剂逃逸', '逃逸量 × GWP'),
             mk('灭火剂逃逸', '逃逸量 × GWP'),
-            mk('SF6 逃逸', '逃逸量 × GWP'),
+            mk('SF₆ 逃逸', '逃逸量 × GWP'),
             mk('甲烷逃逸', '逃逸量 × GWP')
           ]
         },
         {
           key: 'energy',
-          scope: 'scope2', scopeName: '范围2 · 外购能源间接排放',
           scope: 'scope2', scopeName: '范围2 · 外购能源间接排放',
           title: '净购入电力、热力排放',
           dotClass: 'sd-use',
@@ -2839,7 +3103,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         {
           key: 'valuechain',
           scope: 'scope3', scopeName: '范围3 · 价值链间接排放',
-          scope: 'scope3', scopeName: '范围3 · 价值链间接排放',
           title: '上下游产品与服务（范围3）',
           dotClass: 'sd-recycle',
           processes: [
@@ -2852,24 +3115,6 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
           ]
         }
       ]
-    },
-    getAllocationLabel(val) {
-      const map = { 'mass': '质量分配', 'economic': '经济分配', 'energy': '能源分配' }
-      return map[val] || '质量分配'
-    },
-    onProcAllocationChange(proc) {
-      if (proc.allocation !== (this.boundaryConfig.allocationRule || 'mass')) {
-        // 数据归集与全局不一致，自动生成备注
-        if (!proc.allocationRemark) {
-          this.$set(proc, 'allocationRemark', `全局规则为${this.getAllocationLabel(this.boundaryConfig.allocationRule || 'mass')}，本过程改为${this.getAllocationLabel(proc.allocation)}`)
-        } else {
-          // 已有备注，更新规则名称部分
-          this.$set(proc, 'allocationRemark', proc.allocationRemark.replace(/本过程改为.*$/, `本过程改为${this.getAllocationLabel(proc.allocation)}`))
-        }
-      } else {
-        // 恢复一致，清空备注
-        this.$set(proc, 'allocationRemark', '')
-      }
     },
     buildValidationSummary() {
       const missing = this.validationItems.filter(v => v.status === 'missing')
@@ -2906,7 +3151,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
           msg += `  - 建议补充：${item.supplementHint || '—'}\n`
         })
       }
-      msg += `\n---\n**📌 处理方式：**\n* 点击「全部使用建议值确认」可一次性处理所有事项\n* 也可在右侧面板逐项点击处理，或上传补充材料文件自动填充\n* 选择「暂不处理，直接计算」可跳过缺失项（可能影响核算精度）`
+      msg += `\n---\n**📌 处理方式：**\n* 活动数据、排放因子类问题请在右侧「**数据清单**」中逐行改值并确认，确认后问题自动消除\n* 一致性与数据质量类问题请在右侧「**待补充 / 待确认**」页签逐项处理\n* 点击「全部使用建议值确认」可一次性处理所有事项\n* 选择「暂不处理，直接计算」可跳过缺失项（可能影响核算精度）`
       return msg
     },
     getListTypeLabel(val) {
@@ -2919,13 +3164,23 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const opt = all.find(o => o.value === val)
       return opt ? opt.color : '#909399'
     },
-    /** 当前大类下「还未添加」的排放源枚举 */
+    /** 当前大类下由 Skill 提供的、尚未添加的排放源候选 */
     availableProcesses(cat) {
-      const all = (this.stdProcesses && this.stdProcesses[cat.key]) || []
+      const skillTemplate = getEditableModelSkillTemplate('model-construction', 'ORG')
+      const groups = getOrgSourceCandidates(this.selectedStandard, cat.classificationKey, this.currentIndustry, skillTemplate && skillTemplate.promptTemplate)
+      const matchedGroups = groups.filter(group => {
+        const title = String(cat.title || '')
+        return group.name === title || title.indexOf(group.name) > -1 || String(group.key || '') === String(cat.key || '')
+      })
+      const all = matchedGroups.flatMap(group => (group.sources || []).map(name => ({
+        name,
+        group: group.name,
+        formula: this.getFormulaByName(name)
+      })))
       const exist = (cat.processes || []).map(p => p.name)
       return all.filter(o => exist.indexOf(o.name) === -1)
     },
-    /** 从下拉选中 / 输入自定义排放源 → 添加（标准项自动带公式） */
+    /** 从 Skill 候选或自定义输入添加排放源 */
     addProcessFromSelect(cat, name) {
       if (!name) return
       const trimmed = String(name).trim()
@@ -2935,22 +3190,77 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         this.$set(this.newProc, cat.key, '')
         return
       }
-      const all = (this.stdProcesses && this.stdProcesses[cat.key]) || []
-      const std = all.find(o => o.name === trimmed)
       cat.processes.push({
         name: trimmed,
-        formula: std ? std.formula : '',
+        formula: this.getFormulaByName(trimmed),
         allocation: '设施直接归集',
         units: [],
         inputs: [{ name: '消耗量', value: '', unit: '', factor: '', factorUnit: '', flowType: 'elementary', listType: 'activity' }],
         outputs: []
       })
+      if (cat.notApplicable) {
+        this.$set(cat, 'notApplicable', false)
+        this.$set(cat, 'notApplicableAt', '')
+      }
+      this.modelValidated = false
       this.$set(this.newProc, cat.key, '')
     },
     /** 删除排放源 */
     removeProcess(cat, pi) {
       if (!cat || !cat.processes) return
       cat.processes.splice(pi, 1)
+      if (!cat.processes.length) {
+        this.$set(cat, 'notApplicable', false)
+        this.$set(cat, 'notApplicableAt', '')
+      }
+    },
+    /** 空大类标记为不适用；保留标准骨架并留下可追溯状态。 */
+    markCategoryNotApplicable(cat) {
+      if (!cat) return
+      if (cat.processes && cat.processes.length) {
+        this.$message.warning('该大类已有排放源，不能标记为不适用')
+        return
+      }
+      this.$set(cat, 'notApplicable', true)
+      this.$set(cat, 'notApplicableAt', this.formatTaskTime())
+      this.emptyCategoriesIgnoredAt = this.formatTaskTime()
+      this.modelValidated = false
+      this.saveStageSnapshot()
+      this.$message.success('已将「' + cat.title + '」标记为不适用，标准大类仍保留')
+    },
+    /** 恢复空大类为待补充，允许之后重新添加排放源。 */
+    restoreCategoryApplicability(cat) {
+      if (!cat) return
+      this.$set(cat, 'notApplicable', false)
+      this.$set(cat, 'notApplicableAt', '')
+      this.modelValidated = false
+      this.saveStageSnapshot()
+      this.$message.info('已恢复「' + cat.title + '」为待确认')
+    },
+    /** 一键忽略所有空大类；只改变空大类状态，不删除标准分类。 */
+    ignoreEmptyCategories() {
+      const empty = (this.modelStages || []).filter(stage => !stage.processes || !stage.processes.length)
+      if (!empty.length) {
+        this.$message.info('当前没有空大类需要忽略')
+        return
+      }
+      const now = this.formatTaskTime()
+      empty.forEach(stage => {
+        this.$set(stage, 'notApplicable', true)
+        this.$set(stage, 'notApplicableAt', now)
+      })
+      this.emptyCategoriesIgnoredAt = now
+      this.modelValidated = false
+      this.saveStageSnapshot()
+      this.$message.success('已将 ' + empty.length + ' 个空大类标记为不适用')
+    },
+    /** 已录入排放源的大类数量。 */
+    applicableCategoryCount() {
+      return (this.modelStages || []).filter(stage => stage.processes && stage.processes.length).length
+    },
+    /** 尚未录入且未确认不适用的大类数量。 */
+    pendingEmptyCategoryCount() {
+      return (this.modelStages || []).filter(stage => (!stage.processes || !stage.processes.length) && !stage.notApplicable).length
     },
     /** 添加排放单元（同排放源下不可重复） */
     addUnit(proc) {
@@ -2975,101 +3285,251 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     },
     /** 行业画像：按企业行业推荐重点排放源（引导用户识别清单） */
     // ===== 资源台账读取 =====
-    /** 读取组织资源台账 */
-    _srcLib() { return [] },
+    /** 读取组织资源台账。页面缓存只用于本次交互，后端仍是唯一数据源。 */
+    _srcLib() { return this.orgResourceCache || [] },
     seedResourceLibraryIfEmpty() { return false },
-    /** 台账 → 核算清单（modelStages）：按 范围 → 大类 → 排放源 → 排放单元 组装 */
-    syncModelStagesFromLedger() {
-      if (this.currentTaskId) {
-        recordDependencyAccess(this.currentTaskId, {
-          publicLibraries: ['政策标准库', '核算公式库', '排放因子库'],
-          privateLibraries: ['组织资源库', '企业因子库', '佐证材料库', '组织模板库'],
-          standardCodes: this.selectedStandard ? [this.selectedStandard] : []
-        })
+    async loadOrgResourcesForSkill() {
+      try {
+        const res = await listOrgResources()
+        this.orgResourceCache = Array.isArray(res.data) ? res.data : []
+      } catch (e) {
+        this.orgResourceCache = []
+        throw new Error('企业资源台账加载失败：' + (e.message || '请检查后端服务'))
       }
-      this.seedResourceLibraryIfEmpty()
-      const list = this.getEmissionSourceList() || []
-      if (!list.length) return false
-      const SCOPE_NAMES = {
-        scope1: '范围1 · 直接排放',
-        scope2: '范围2 · 外购能源间接排放',
-        scope3: '范围3 · 价值链间接排放'
+      return this.orgResourceCache
+    },
+    buildOrgModelSkillContext(extra) {
+      const skillTemplate = getEditableModelSkillTemplate('model-construction', 'ORG')
+      return {
+        taskId: this.currentTaskId || '',
+        standardCode: this.selectedStandard,
+        standardConfig: this.selectedStandardConfig,
+        boundaryConfig: this.boundaryConfig,
+        platformTemplates: loadPlatformTemplates(),
+        industry: this.currentIndustry || '',
+        enterprise: this.currentEnterprise || '',
+        promptTemplate: skillTemplate && skillTemplate.promptTemplate,
+        resources: this.orgResourceCache || [],
+        ...(extra || {})
       }
-      const DOTS = ['sd-raw', 'sd-manu', 'sd-trans', 'sd-use', 'sd-recycle']
+    },
+    applyOrgSkillOutput(output, options) {
+      const picked = (options && options.picked) || (output && output.candidates) || []
+      const unresolved = (output && output.unresolved) || []
+      const pickedIds = {}
+      picked.forEach(candidate => {
+        if (candidate && candidate.candidateId && candidate.checked !== false) pickedIds[candidate.candidateId] = true
+      })
+      const outputCategories = (output && output.model && output.model.categories) || []
+      const preserveExisting = !(options && options.preserveExisting === false) && Array.isArray(this.modelStages) && this.modelStages.length > 0
+      const categories = preserveExisting
+        ? JSON.parse(JSON.stringify(this.modelStages))
+        : outputCategories.map(category => ({
+          key: category.categoryKey,
+          classificationKey: category.classificationKey,
+          classificationName: category.classificationName,
+          title: category.title,
+          required: category.required,
+          locked: category.locked,
+          source: category.source,
+          clauseRefs: category.clauseRefs || [],
+          processes: []
+        }))
+      outputCategories.forEach(category => {
+        const exists = categories.some(item => item.key === category.categoryKey ||
+          (item.classificationKey === category.classificationKey && item.title === category.title))
+        if (!exists) {
+          categories.push({
+            key: category.categoryKey,
+            classificationKey: category.classificationKey,
+            classificationName: category.classificationName,
+            scope: category.classificationKey,
+            scopeName: category.classificationName || category.classificationKey,
+            title: category.title,
+            required: category.required,
+            locked: category.locked,
+            source: category.source,
+            clauseRefs: category.clauseRefs || [],
+            processes: []
+          })
+        }
+      })
+      const categoryMap = {}
+      categories.forEach(category => {
+        categoryMap[category.key] = category
+        categoryMap[category.classificationKey + '|' + category.title] = category
+      })
+      let added = 0
+      ;(output && output.candidates || []).forEach(candidate => {
+        if (candidate.kind !== 'source' || candidate.checked === false) return
+        if (!pickedIds[candidate.candidateId]) return
+        let category = categoryMap[candidate.categoryKey] || categoryMap[candidate.classificationKey + '|' + candidate.categoryTitle]
+        if (!category) {
+          if (!(options && options.allowCategoryFallback)) return
+          category = {
+            key: candidate.categoryKey || ('skill-category-' + categories.length),
+            classificationKey: candidate.classificationKey,
+            classificationName: candidate.classificationKey,
+            scope: candidate.classificationKey,
+            scopeName: candidate.classificationKey,
+            title: candidate.categoryTitle,
+            required: false,
+            locked: false,
+            source: 'skill',
+            clauseRefs: [],
+            processes: []
+          }
+          categories.push(category)
+          categoryMap[category.key] = category
+        }
+        let process = (category.processes || []).find(item => item.name === candidate.name)
+        if (!process) {
+          process = {
+            name: candidate.name,
+            formula: this.getFormulaByName(candidate.name),
+            allocation: '设施直接归集',
+            activityData: '',
+            unit: '',
+            factor: '',
+            factorUnit: '',
+            emission: 0,
+            dataSource: '',
+            factorSource: '',
+            proof: '',
+            units: [],
+            inputs: [{ name: '消耗量', value: '', unit: '', factor: '', factorUnit: '', flowType: 'elementary', listType: 'activity' }],
+            outputs: [],
+            sourceType: candidate.sourceType,
+            skillCandidateId: candidate.candidateId,
+            confidence: candidate.confidence,
+            evidence: candidate.evidence || {}
+          }
+          category.processes.push(process)
+        }
+        const unitName = candidate.unitName || candidate.name
+        if (unitName && !(process.units || []).some(unit => unit.name === unitName)) {
+          const demo = this.getDemoParam(candidate.name)
+          process.units.push({ name: unitName, params: this.buildUnitParams(demo), sourceType: candidate.sourceType, skillCandidateId: candidate.candidateId })
+        }
+        if (!process.units || !process.units.length) {
+          const demo = this.getDemoParam(candidate.name)
+          process.units.push({ name: candidate.name, params: this.buildUnitParams(demo), sourceType: candidate.sourceType, skillCandidateId: candidate.candidateId })
+        }
+        added++
+      })
+      if (categories.length) this.modelStages = categories
+      if (added) this.modelValidated = false
+      this.orgModelSkillResult = output || null
+      this.orgModelSkillUnresolved = unresolved
+      return { added, unresolved, categories: categories.length }
+    },
+    async runOrgResourceRecognitionSkill() {
+      const resources = await this.loadOrgResourcesForSkill()
+      if (!this.modelStages || !this.modelStages.length) this.buildOrgCategorySkeleton()
+      const output = runOrgResourceModelSkill(this.buildOrgModelSkillContext({ resources }))
+      this.orgModelSkillResult = output
+      const sources = skillCandidatesToSources(output)
+      if (!sources.length) {
+        this.orgModelSkillUnresolved = output.unresolved || []
+        return { output, added: 0, unresolved: this.orgModelSkillUnresolved, sources }
+      }
+      const picked = output.candidates.filter(candidate => candidate.checked !== false)
+      const result = this.applyOrgSkillOutput(output, { picked, preserveExisting: true })
+      this.$message.success(result.added ? '模型构建 Skill 已补充 ' + result.added + ' 个排放源' : '模型构建 Skill 已执行，未产生新增排放源')
+      return { output, added: result.added, unresolved: result.unresolved, sources }
+    },
+    /** 标准与阶段2边界 → 大类骨架（初始化阶段不调用模型构建 Skill） */
+    buildOrgCategorySkeleton() {
+      const skillTemplate = getEditableModelSkillTemplate('model-construction', 'ORG')
+      const promptTemplate = skillTemplate && skillTemplate.promptTemplate
+      const scheme = getOrgClassificationScheme(this.selectedStandard)
+      const selected = (this.boundaryConfig && this.boundaryConfig.selectedClassificationKeys) || []
+      const allowed = selected.length ? selected : scheme.defaultSelected
+      const labelMap = {}
+      ;(scheme.options || []).forEach(opt => { labelMap[opt.key] = opt.label })
+      const dots = ['sd-raw', 'sd-manu', 'sd-trans', 'sd-use', 'sd-recycle']
       const result = []
-      ;['scope1', 'scope2', 'scope3'].forEach(scopeKey => {
-        const items = list.filter(x => x.scope === scopeKey)
-        if (!items.length) return
-        const catMap = {}
-        items.forEach(x => {
-          catMap[x.category] = catMap[x.category] || {}
-          catMap[x.category][x.type] = catMap[x.category][x.type] || []
-          catMap[x.category][x.type].push(x.unit)
-        })
-        Object.keys(catMap).forEach((catName, ci) => {
+      allowed.forEach(classificationKey => {
+        const groups = getOrgSourceCandidates(this.selectedStandard, classificationKey, this.currentIndustry, promptTemplate)
+        ;(groups || []).forEach((group, groupIndex) => {
+          const globalIndex = result.length
           result.push({
-            key: 'cat-' + scopeKey + '-' + ci,
-            scope: scopeKey,
-            scopeName: SCOPE_NAMES[scopeKey],
-            title: catName,
-            dotClass: DOTS[ci % DOTS.length],
-            processes: Object.keys(catMap[catName]).map(typeName => ({
-              name: typeName,
-              formula: this.getFormulaByName(typeName),
-              allocation: '设施直接归集',
-              activityData: '',
-              unit: '',
-              factor: '',
-              factorUnit: '',
-              emission: 0,
-              dataSource: '',
-              factorSource: '',
-              proof: '',
-              units: catMap[catName][typeName].map(u => {
-                const demo = this.getDemoParam(typeName)
-                const params = this.buildUnitParams(demo)
-                const adP = params.find(p => p.key === 'AD')
-                const efP = params.find(p => p.key === 'EF')
-                const oxP = params.find(p => p.key === 'OX')
-                const ad = adP ? adP.value : ''
-                const ef = efP ? efP.value : ''
-                const ox = oxP ? parseFloat(oxP.value) : 1
-                const emission = (parseFloat(ad) || 0) * (parseFloat(ef) || 0) * (isNaN(ox) ? 1 : ox)
-                return {
-                  name: u,
-                  params,
-                  // 兼容字段（从 params 派生）
-                  activityData: ad,
-                  unit: adP ? adP.unit : '',
-                  factor: ef,
-                  factorUnit: efP ? efP.unit : '',
-                  emission: Math.round(emission * 10) / 10,
-                  dataSource: adP ? adP.source : '',
-                  factorSource: efP ? efP.source : '',
-                  proof: adP ? adP.proof : '',
-                  verified: false,
-                  verifiedAD: false,
-                  verifiedEF: false,
-                  history: []
-                }
-              }),
-              inputs: [{ name: '消耗量', value: '', unit: '', factor: '', factorUnit: '', flowType: 'elementary', listType: 'activity' }],
-              outputs: []
-            }))
+            key: group.key || (classificationKey + '-group-' + (groupIndex + 1)),
+            classificationKey,
+            classificationName: labelMap[classificationKey] || classificationKey,
+            scope: classificationKey,
+            scopeName: labelMap[classificationKey] || classificationKey,
+            title: group.name || (labelMap[classificationKey] || classificationKey),
+            dotClass: dots[globalIndex % dots.length],
+            required: true,
+            locked: false,
+            source: 'skill-candidate',
+            clauseRefs: [],
+            processes: []
           })
         })
       })
-      if (result.length) {
-        this.modelStages = result
-        return true
-      }
+      return result
+    },
+    /** 初始化阶段3：只建立标准大类骨架；资源识别由用户显式触发 Skill。 */
+    initOrgModelFromSkillAndResources() {
+      const skeleton = this.buildOrgCategorySkeleton()
+      this.modelStages = skeleton
+      const matchedTemplate = this.findMatchingOrgTemplate()
+      if (matchedTemplate) this.applyOrgTemplateSources(matchedTemplate)
+      this.orgModelSkillResult = null
+      this.orgModelSkillUnresolved = []
+      return { skeleton, hasResources: false, template: matchedTemplate }
+    },
+    findMatchingOrgTemplate() {
+      const templates = loadPlatformTemplates() || []
+      return templates.find(item => {
+        if (!item || item.type !== '模型模板' || item.scope !== '组织碳核算') return false
+        const code = String((item.caliber && item.caliber.standardCode) || item.standard || '')
+        return code.indexOf(this.selectedStandard) > -1 || this.selectedStandard.indexOf(code) > -1
+      }) || null
+    },
+    applyOrgTemplateSources(template) {
+      const structure = (template && template.structure) || {}
+      const boundary = structure.boundaryStructure || []
+      ;(this.modelStages || []).forEach(stage => {
+        const matched = boundary.find(row => row.key === stage.classificationKey || row.name === stage.classificationName)
+        if (!matched) return
+        const options = Array.isArray(matched.options) ? matched.options : []
+        options.forEach(name => {
+          if ((stage.processes || []).some(proc => proc.name === name)) return
+          stage.processes.push({
+            name,
+            formula: this.getFormulaByName(name),
+            allocation: '设施直接归集',
+            activityData: '',
+            unit: '',
+            factor: '',
+            factorUnit: '',
+            emission: 0,
+            dataSource: '',
+            factorSource: '',
+            proof: '',
+            units: [],
+            inputs: [{ name: '消耗量', value: '', unit: '', factor: '', factorUnit: '', flowType: 'elementary', listType: 'activity' }],
+            outputs: [],
+            sourceType: 'enterprise-template',
+            templateId: template.id,
+            templateName: template.name
+          })
+        })
+      })
+      this.orgTemplateSource = { id: template.id, name: template.name, version: template.version || '' }
+    },
+    /** 旧页面台账同步已停用；企业资源必须走模型构建 Skill。 */
+    syncModelStagesFromLedger() {
       return false
     },
-    /** 跳过所有剩余待处理项（兜底入口） */
+    /** 跳过所有剩余非参数类待处理项（兜底入口） */
     skipAllIssues() {
-      const pending = this.pendingValidationItems
+      const pending = this.nonParamPendingValidationItems
       if (!pending.length) {
-        this.$message.info('无待处理项')
+        this.$message.info('无非参数类待处理项')
         return
       }
       pending.forEach(v => {
@@ -3078,38 +3538,42 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       })
       this.$message.success('已跳过 ' + pending.length + ' 项待处理')
     },
-    /** 定位到下一个待处理项（滚动 + 高亮） */
+    /** 定位到下一个非参数类待处理项（滚动 + 高亮） */
     nextIssue() {
-      const pending = this.pendingValidationItems
+      const pending = this.nonParamPendingValidationItems
       if (!pending.length) {
-        this.$message.success('所有待处理项已完成')
+        this.$message.success('非参数类待处理项已全部完成')
         return
       }
       if (!this._issueCursor) this._issueCursor = -1
       this._issueCursor = (this._issueCursor + 1) % pending.length
       const item = pending[this._issueCursor]
       this.currentIssueId = item.id
-      // 定位到参数行
+      this.validationActiveTab = 'validation'
       this.$nextTick(() => {
-        const el = document.querySelector('[data-issue-id="' + item.id + '"]')
+        const el = document.querySelector('[data-issue-id="ck-' + item.id + '"]')
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' })
           el.classList.add('is-issue-highlight')
           setTimeout(() => el.classList.remove('is-issue-highlight'), 2200)
-          this.$message.info('定位到：' + item.process + ' · ' + item.ioName)
-        } else {
-          // 参数行不存在（可能不在当前页签）→ 切到数据清单
-          this.validationActiveTab = 'activity'
-          this.$nextTick(() => {
-            const el2 = document.querySelector('[data-issue-id="' + item.id + '"]')
-            if (el2) {
-              el2.scrollIntoView({ behavior: 'smooth', block: 'center' })
-              el2.classList.add('is-issue-highlight')
-              setTimeout(() => el2.classList.remove('is-issue-highlight'), 2200)
-            }
-            this.$message.info('定位到：' + item.process + ' · ' + item.ioName)
-          })
         }
+        this.$message.info('定位到：' + item.process + (item.ioName ? ' · ' + item.ioName : ''))
+      })
+    },
+    /** 问题清单 → 切到数据清单并定位到对应排放源 */
+    focusStage6Issue(item) {
+      this.validationActiveTab = 'activity'
+      const procName = (item && item.process) || ''
+      this.$nextTick(() => {
+        const cards = Array.from(document.querySelectorAll('.activity-proc-card'))
+        const el = cards.find(node => (node.getAttribute('data-proc-name') || '') === procName)
+        if (!el) {
+          this.$message.info('请在数据清单中查找排放源：' + procName)
+          return
+        }
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        el.classList.add('is-issue-highlight')
+        setTimeout(() => el.classList.remove('is-issue-highlight'), 2200)
       })
     },
     /** 参数行对应的校验项 id（无则空） */
@@ -3117,8 +3581,8 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const items = this.pendingValidationItems
       if (!items.length) return ''
       const hit = items.find(v =>
-        (v.process === proc.name || (v.stage || '').indexOf(proc.name) > -1) &&
-        (paramType === 'AD' ? v.ioType === 'input' : v.ioType === 'output')
+        v.process === proc.name &&
+        (v.paramKey ? v.paramKey === paramType : (paramType === 'AD' ? v.ioType === 'input' : v.ioType === 'output'))
       )
       return hit ? hit.id : ''
     },
@@ -3298,6 +3762,11 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     /** 参数值变更（记录留痕） */
     onParamChange(unit, paramType, oldVal, newVal) {
       if (oldVal === newVal) return
+      if (paramType === 'AD') {
+        const ad = (unit.params || []).find(p => p.key === 'AD')
+        if (ad) this.$set(ad, 'skipped', false)
+        this.$set(unit, 'skipped', false)
+      }
       if (!unit.history) this.$set(unit, 'history', [])
       unit.history.push({
         time: this.formatTaskTime(),
@@ -3338,16 +3807,23 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const p = unit.params.find(x => x.key === key)
       return p ? p.value : ''
     },
-    /** 重新计算单元排放量（AD × EF × OX） */
+    /** 重新计算单元排放量（AD × EF × OX，单位先归一化再相乘，结果单位 tCO₂e） */
     recalcUnitEmission(unit) {
       if (!unit) return
-      const ad = parseFloat(this.getParamValue(unit, 'AD')) || 0
-      const ef = parseFloat(this.getParamValue(unit, 'EF')) || 0
-      const oxRaw = this.getParamValue(unit, 'OX')
-      const ox = oxRaw === '' ? 1 : (parseFloat(oxRaw) || 1)
-      this.$set(unit, 'emission', Math.round(ad * ef * ox * 10) / 10)
       const adP = (unit.params || []).find(p => p.key === 'AD')
       const efP = (unit.params || []).find(p => p.key === 'EF')
+      const oxP = (unit.params || []).find(p => p.key === 'OX')
+      const ad = parseFloat(this.getParamValue(unit, 'AD')) || 0
+      const ef = parseFloat(this.getParamValue(unit, 'EF')) || 0
+      const adUnit = (adP && adP.unit) || unit.unit || ''
+      const efUnit = (efP && efP.unit) || unit.factorUnit || ''
+      const oxRaw = oxP ? oxP.value : ''
+      const kg = computeUnitEmissionKg(ad, adUnit, ef, efUnit, oxRaw)
+      const tonnes = kgToTonnes(kg)
+      this.$set(unit, 'emission', tonnes)
+      this.$set(unit, 'emissionUnit', 'tCO₂e')
+      // 归一化口径留痕，便于界面回溯「活动数据 × 因子」的换算过程
+      this.$set(unit, 'normalizedAd', toFactorBase(ad, adUnit, efUnit).value)
       if (adP) { unit.activityData = adP.value; unit.unit = adP.unit; unit.dataSource = adP.source; unit.proof = adP.proof }
       if (efP) { unit.factor = efP.value; unit.factorUnit = efP.unit; unit.factorSource = efP.source }
     },
@@ -3392,18 +3868,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       }
       this.$set(p, 'verified', true)
       this.recalcUnitEmission(unit)
-      const procName = proc && proc.name ? proc.name : ''
-      let resolved = 0
-      ;(this.validationItems || []).forEach(v => {
-        if (v.status === 'resolved' || v.status === 'skipped') return
-        const matchProc = procName && (v.process === procName || (v.stage || '').indexOf(procName) > -1)
-        const matchType = paramKey === 'AD' ? v.ioType === 'input' : v.ioType === 'output'
-        if (matchProc && matchType) {
-          v.status = 'resolved'
-          v.statusLabel = '已确认'
-          resolved++
-        }
-      })
+      const resolved = this.syncValidationItemsForParam(proc, paramKey, true)
       const tip = resolved ? '，已处理 ' + resolved + ' 项校验问题' : ''
       this.$message.success('已确认 ' + p.label + '：' + p.value + ' ' + (p.unit || '') + tip)
     },
@@ -3413,16 +3878,7 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const p = unit.params.find(x => x.key === paramKey)
       if (!p) return
       this.$set(p, 'verified', false)
-      const procName = proc && proc.name ? proc.name : ''
-      ;(this.validationItems || []).forEach(v => {
-        if (v.status !== 'resolved') return
-        const matchProc = procName && (v.process === procName || (v.stage || '').indexOf(procName) > -1)
-        const matchType = paramKey === 'AD' ? v.ioType === 'input' : v.ioType === 'output'
-        if (matchProc && matchType) {
-          v.status = 'pending'
-          v.statusLabel = '待确认'
-        }
-      })
+      this.syncValidationItemsForParam(proc, paramKey, false)
     },
     /** 点击参数文本：进入编辑 + 左侧引导 */
     onParamTextClick(proc, unit, paramKey, catTitle) {
@@ -3450,37 +3906,47 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       return list
     },
 
-    /** 演示数据：排放源品种 → 活动数据 / 单位 / 排放因子 / 来源 */
+    /**
+     * 【占位 · 演示数据】排放源品种 → 活动数据 / 单位 / 排放因子 / 来源
+     *
+     * 开发实现说明：
+     * - 本表是原型预览版的**示例数据**，数值取自 IPCC 缺省因子等公开口径，仅用于演示"活动数据 × 因子"链路；
+     *   它不是企业实际数据，也不应被当作默认值写入任务。
+     * - 真实实现的两条来源：
+     *   1) 活动数据（AD）← 阶段4 台账/佐证材料解析结果（`data-collection` Skill + 台账匹配）；
+     *   2) 排放因子（EF）← 阶段5 因子库匹配结果（`factor-matching` Skill + 因子库主数据，须带版本与出处）。
+     * - 未命中时**不得回退本表**，应按「待补充」展示并登记校验项，否则会造成"看起来算过了"的假象。
+     */
     getDemoParam(typeName) {
       const DEMO = {
-        '燃煤': { ad: '1199', adRaw: '1198.6', unit: 't', ef: '2.64', efUnit: 'tCO₂/t', adSrc: '能源台账（1号锅炉）', efSrc: 'IPCC 缺省值',
+        '燃煤': { ad: '1199', adRaw: '1198.6', unit: 't', ef: '2640', efUnit: 'kgCO₂/t', adSrc: '能源台账（1号锅炉）', efSrc: 'IPCC 缺省值（低位发热量 20.9 GJ/t、含碳量 26.04 tC/TJ、碳氧化率 99%）',
           convertFactor: '1', convertFormula: '1 t = 1 t', convertNote: '原始值 1198.6 t 四舍五入至个位得 1199 t，单位一致无需换算',
           extra: [{ key: 'OX', label: '碳氧化率', value: '0.99', unit: '-', source: '缺省值' }] },
-        '天然气': { ad: '85', adRaw: '84.72', unit: '万m³', ef: '21.62', efUnit: 'tCO₂/万m³', adSrc: '燃气结算单', efSrc: 'GHG Protocol 缺省值',
-           convertFactor: '1', convertFormula: '1 万m³ = 1 万m³', convertNote: '原始值 84.72 万m³ 四舍五入至个位得 85 万m³，单位一致无需换算',
+        '天然气': { ad: '85', adRaw: '84.72', unit: '万m³', ef: '2.162', efUnit: 'kgCO₂/m³', adSrc: '燃气结算单', efSrc: 'IPCC 缺省值（低位发热量 389.3 GJ/万m³）',
+           convertFactor: '10000', convertFormula: '85 万m³ × 10000 = 850000 m³', convertNote: '原始值 84.72 万m³ 四舍五入至个位得 85 万m³；活动数据按 1 万m³ = 10000 m³ 折算后与因子分母对齐',
            extra: [{ key: 'OX', label: '碳氧化率', value: '0.995', unit: '-', source: '缺省值' }] },
-        '柴油': { ad: '35', adRaw: '34.8', unit: 't', ef: '3.096', efUnit: 'tCO₂/t', adSrc: '燃料采购台账', efSrc: 'IPCC 缺省值',
+        '柴油': { ad: '35', adRaw: '34.8', unit: 't', ef: '3096', efUnit: 'kgCO₂/t', adSrc: '燃料采购台账', efSrc: 'IPCC 缺省值',
           convertFactor: '1', convertFormula: '1 t = 1 t', convertNote: '原始值 34.8 t 四舍五入至个位得 35 t' },
-        '汽油': { ad: '12', unit: 't', ef: '2.925', efUnit: 'tCO₂/t', adSrc: '加油记录', efSrc: 'IPCC 缺省值' },
-        '燃料油': { ad: '8', unit: 't', ef: '3.17', efUnit: 'tCO₂/t', adSrc: '燃料采购台账', efSrc: 'IPCC 缺省值' },
-        '焦炭': { ad: '50', unit: 't', ef: '3.14', efUnit: 'tCO₂/t', adSrc: '原料领用单', efSrc: 'IPCC 缺省值' },
-        '净购入电力': { ad: '12000', unit: 'MWh', ef: '0.5703', efUnit: 'tCO₂/MWh', adSrc: '电费结算单', efSrc: '生态环境部区域电网因子' },
-        '净购入热力（蒸汽）': { ad: '8500', unit: 'GJ', ef: '0.11', efUnit: 'tCO₂/GJ', adSrc: '热力结算单', efSrc: 'GHG Protocol 缺省值' },
-        '净购入热力（热水）': { ad: '3200', unit: 'GJ', ef: '0.11', efUnit: 'tCO₂/GJ', adSrc: '热力结算单', efSrc: 'GHG Protocol 缺省值' },
-        '外购冷力': { ad: '1500', unit: 'GJ', ef: '0.08', efUnit: 'tCO₂/GJ', adSrc: '冷力结算单', efSrc: '行业平均' },
-        '员工通勤': { ad: '120000', unit: '人·km', ef: '0.00021', efUnit: 'tCO₂/人·km', adSrc: '通勤统计', efSrc: '行业平均' },
-        '上游运输与配送': { ad: '850000', unit: 't·km', ef: '0.0001', efUnit: 'tCO₂/t·km', adSrc: '物流台账', efSrc: '行业平均', extra: [{ key: 'DIST', label: '运输距离', value: '500', unit: 'km', source: '物流台账' }] },
-        '下游运输与配送': { ad: '320000', unit: 't·km', ef: '0.0001', efUnit: 'tCO₂/t·km', adSrc: '物流台账', efSrc: '行业平均' },
-        '商务差旅': { ad: '85000', unit: '人·km', ef: '0.00018', efUnit: 'tCO₂/人·km', adSrc: '差旅系统', efSrc: '行业平均' },
-        '运营废弃物处理': { ad: '280', unit: 't', ef: '0.486', efUnit: 'tCO₂/t', adSrc: '危废转移单', efSrc: 'IPCC 缺省值' },
-        '废水处理': { ad: '950', unit: 'm³', ef: '0.000296', efUnit: 'tCO₂/m³', adSrc: '废水监测报告', efSrc: 'IPCC 缺省值' },
-        '固废填埋': { ad: '150', unit: 't', ef: '0.42', efUnit: 'tCO₂/t', adSrc: '固废台账', efSrc: 'IPCC 缺省值' },
-        '外购商品与服务': { ad: '5000', unit: '万元', ef: '0.32', efUnit: 'tCO₂/万元', adSrc: '采购台账', efSrc: '投入产出法' },
-        '资本商品': { ad: '1200', unit: '万元', ef: '0.28', efUnit: 'tCO₂/万元', adSrc: '固定资产台账', efSrc: '投入产出法' },
-        '制冷剂逃逸': { ad: '45', unit: 'kg', ef: '0.002088', efUnit: 'tCO₂/kg', adSrc: '空调维保记录', efSrc: 'IPCC AR5 GWP（R410A）', extra: [{ key: 'GWP', label: 'GWP 值', value: '2088', unit: '-', source: 'IPCC AR5' }] },
-        '灭火剂逃逸': { ad: '12', unit: 'kg', ef: '0.00322', efUnit: 'tCO₂/kg', adSrc: '消防维保记录', efSrc: 'IPCC AR5 GWP' },
-        'SF6 逃逸': { ad: '0.5', unit: 'kg', ef: '0.0252', efUnit: 'tCO₂/kg', adSrc: '电气设备检修记录', efSrc: 'IPCC AR5 GWP（SF6）' },
-        '甲烷逃逸': { ad: '800', unit: 'kg', ef: '0.000028', efUnit: 'tCO₂/kg', adSrc: '工艺监测', efSrc: 'IPCC AR5 GWP' }
+        '汽油': { ad: '12', unit: 't', ef: '2925', efUnit: 'kgCO₂/t', adSrc: '加油记录', efSrc: 'IPCC 缺省值' },
+        '燃料油': { ad: '8', unit: 't', ef: '3170', efUnit: 'kgCO₂/t', adSrc: '燃料采购台账', efSrc: 'IPCC 缺省值' },
+        '焦炭': { ad: '50', unit: 't', ef: '3140', efUnit: 'kgCO₂/t', adSrc: '原料领用单', efSrc: 'IPCC 缺省值' },
+        '净购入电力': { ad: '12000', unit: 'MWh', ef: '570.3', efUnit: 'kgCO₂/MWh', adSrc: '电费结算单', efSrc: '生态环境部区域电网因子' },
+        '净购入热力（蒸汽）': { ad: '8500', unit: 'GJ', ef: '110', efUnit: 'kgCO₂/GJ', adSrc: '热力结算单', efSrc: 'GHG Protocol 缺省值' },
+        '净购入热力（热水）': { ad: '3200', unit: 'GJ', ef: '110', efUnit: 'kgCO₂/GJ', adSrc: '热力结算单', efSrc: 'GHG Protocol 缺省值' },
+        '外购冷力': { ad: '1500', unit: 'GJ', ef: '80', efUnit: 'kgCO₂/GJ', adSrc: '冷力结算单', efSrc: '行业平均' },
+        '员工通勤': { ad: '120000', unit: '人·km', ef: '0.21', efUnit: 'kgCO₂/人·km', adSrc: '通勤统计', efSrc: '行业平均' },
+        '上游运输与配送': { ad: '850000', unit: 't·km', ef: '0.1', efUnit: 'kgCO₂/t·km', adSrc: '物流台账', efSrc: '行业平均', extra: [{ key: 'DIST', label: '运输距离', value: '500', unit: 'km', source: '物流台账' }] },
+        '下游运输与配送': { ad: '320000', unit: 't·km', ef: '0.1', efUnit: 'kgCO₂/t·km', adSrc: '物流台账', efSrc: '行业平均' },
+        '商务差旅': { ad: '85000', unit: '人·km', ef: '0.18', efUnit: 'kgCO₂/人·km', adSrc: '差旅系统', efSrc: '行业平均' },
+        '运营废弃物处理': { ad: '280', unit: 't', ef: '486', efUnit: 'kgCO₂/t', adSrc: '危废转移单', efSrc: 'IPCC 缺省值' },
+        '废水处理': { ad: '950', unit: 'm³', ef: '0.296', efUnit: 'kgCO₂/m³', adSrc: '废水监测报告', efSrc: 'IPCC 缺省值' },
+        '固废填埋': { ad: '150', unit: 't', ef: '420', efUnit: 'kgCO₂/t', adSrc: '固废台账', efSrc: 'IPCC 缺省值' },
+        '外购商品与服务': { ad: '5000', unit: '万元', ef: '320', efUnit: 'kgCO₂/万元', adSrc: '采购台账', efSrc: '投入产出法' },
+        '资本商品': { ad: '1200', unit: '万元', ef: '280', efUnit: 'kgCO₂/万元', adSrc: '固定资产台账', efSrc: '投入产出法' },
+        '制冷剂逃逸': { ad: '45', unit: 'kg', ef: '2.088', efUnit: 'kgCO₂/kg', adSrc: '空调维保记录', efSrc: 'IPCC AR5 GWP（R410A）', extra: [{ key: 'GWP', label: 'GWP 值', value: '2088', unit: '-', source: 'IPCC AR5' }] },
+        '灭火剂逃逸': { ad: '12', unit: 'kg', ef: '3.22', efUnit: 'kgCO₂/kg', adSrc: '消防维保记录', efSrc: 'IPCC AR5 GWP' },
+        'SF₆ 逃逸': { ad: '0.5', unit: 'kg', ef: '25.2', efUnit: 'kgCO₂/kg', adSrc: '电气设备检修记录', efSrc: 'IPCC AR5 GWP（SF₆）' },
+        '甲烷逃逸': { ad: '800', unit: 'kg', ef: '0.028', efUnit: 'kgCO₂/kg', adSrc: '工艺监测', efSrc: 'IPCC AR5 GWP' }
       }
       return DEMO[typeName] || null
     },
@@ -3552,36 +4018,98 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         }))
     },
     /** 按排放源名称查计算口径 */
+    buildOrgStageSkillTrace(stageIndex) {
+      const idx = String(stageIndex)
+      const run = this.stageSkillRuns && this.stageSkillRuns[idx]
+      if (!run) return ''
+      return 'Skill：' + (run.skillName || run.skillId || '—') +
+        ' · 契约：' + (run.outputContractVersion || '—') +
+        ' · 状态：' + (run.status || '—')
+    },
+    /**
+     * 按排放源名称取计算口径。
+     * 降级链（契约 §6 场景消费链路）：
+     *   ① 公式库（scope 含 ORG + standardRefs 命中当前标准）→ ② 通用工具公式
+     *   → ③ 标准库 structured.formulas → ④ 页面兜底表
+     * 返回值保持字符串以兼容既有调用点；命中层级记入 this._formulaSource 供溯源使用。
+     */
     getFormulaByName(name) {
-      const all = this.stdProcesses || {}
-      for (const k of Object.keys(all)) {
-        const hit = (all[k] || []).find(o => o.name === name)
-        if (hit) return hit.formula
+      const hit = resolveFormula({
+        name,
+        scenario: 'ORG',
+        standardCode: this.selectedStandard,
+        kind: 'emission',
+        standardFormulas: (this.selectedStandardConfig && this.selectedStandardConfig.formulas) || [],
+        fallback: '活动数据 × 排放因子'
+      })
+      // 排放源专属兜底：公式库未命中且标准库未命中时，保留历史口径映射
+      if (hit.source === 'fallback') {
+        const legacy = {
+          '燃煤': '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12',
+          '天然气': '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12',
+          '柴油': '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12',
+          '汽油': '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12',
+          '燃料油': '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12',
+          '焦炭': '消耗量 × 低位发热量 × 单位热值含碳量 × 碳氧化率 × 44/12',
+          '净购入电力': '净购入电量 × 电网排放因子',
+          '净购入热力（蒸汽）': '净购入热量 × 热力排放因子',
+          '净购入热力（热水）': '净购入热量 × 热力排放因子',
+          '外购冷力': '外购冷量 × 冷力排放因子'
+        }
+        if (legacy[name]) {
+          this._formulaSource = { source: 'fallback', id: '', clause: '' }
+          return legacy[name]
+        }
       }
-      // 未在标准枚举中：返回通用口径，避免校验报错
-      return '活动数据 × 排放因子'
+      this._formulaSource = { source: hit.source, id: hit.entry && hit.entry.id ? hit.entry.id : '', clause: hit.clause || '' }
+      return hit.formula
     },
     /** 打开材料识别弹窗 */
     openMaterialDialog() {
       this.materialDialog = true
       this.materialFiles = []
       this.recognizedSources = []
+      this.materialSkillResult = null
     },
-    /** 选择文件：Excel 真实读取表头/数据行；PDF/图片仅登记并提示人工核对 */
+    /** Excel 工具读取表头/数据行；分类由模型材料解析 Skill 和模型构建 Skill 完成。 */
     async onMaterialChange(file, fileList) {
       this.materialFiles = fileList || []
       this.recognizedSources = []
+      this.materialSkillResult = null
+      const raw = file && file.raw ? file.raw : file
+      const fileName = raw && raw.name ? raw.name : ''
       if (!isExcelFile(file)) {
-        this.$message.info('PDF/图片已登记，请人工核对排放源与数据，不进行自动识别')
+        this.materialSkillResult = {
+          scenarioKey: 'ORG',
+          documents: [{ fileName, materialType: 'unstructured', rowCount: 0 }],
+          records: [],
+          candidates: [],
+          unresolved: [],
+          warnings: ['PDF/图片仅登记文件，未做结构化抽取；请人工核对排放源与数据'],
+          errors: []
+        }
+        this.$message.info('PDF/图片已登记，需人工核对排放源与数据')
         return
       }
       this.recognizing = true
       try {
         const rows = await readExcelFile(file)
-        this.recognizedSources = recognizeSourcesFromRows(rows)
-        if (!this.recognizedSources.length) this.$message.warning('Excel 未识别到排放源，请检查表头或手动添加')
+        if (!rows.length) throw new Error('Excel 没有可读取的数据行')
+        const output = runOrgMaterialModelSkills(this.buildOrgModelSkillContext({
+          documents: [{ fileName, materialType: 'modeling-material', rowCount: Math.max(0, rows.length - 1) }],
+          rows,
+          fileName,
+          sheetName: 'Sheet1'
+        }))
+        this.materialSkillResult = output
+        this.recognizedSources = skillCandidatesToSources(output)
+        if (!this.recognizedSources.length) {
+          this.$message.warning('材料解析 Skill 已完成，但没有生成可归入当前清单的候选，请检查表头或待确认项')
+        } else {
+          this.$message.success('材料解析与模型构建 Skill 已完成，请勾选后确认')
+        }
       } catch (e) {
-        this.$message.error(e.message || 'Excel 解析失败')
+        this.$message.error(e.message || '材料 Skill 执行失败')
       } finally {
         this.recognizing = false
       }
@@ -3613,105 +4141,44 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
         { name: '柴油', category: '化石燃料燃烧', unit: '厂内车辆', checked: true }
       ]
     },
-    /** 确认识别结果 → 加入清单 */
+    /** 确认识别结果 → 仅按 Skill 给出的分类键写入现有清单。 */
     confirmRecognized() {
-      const picked = (this.recognizedSources || []).filter(r => r.checked)
+      const picked = (this.recognizedSources || []).filter(item => item.checked)
       if (!picked.length) {
         this.$message.warning('请至少勾选一项')
         return
       }
-      const SCOPE_OF = {
-        '化石燃料燃烧': 'scope1',
-        '工业生产过程排放': 'scope1',
-        '逃逸排放': 'scope1',
-        '净购入电力、热力排放': 'scope2',
-        '运输与配送': 'scope3',
-        '上下游产品与服务': 'scope3',
-        '废弃物处理与其他': 'scope3'
+      const output = this.materialSkillResult
+      if (!output || !Array.isArray(output.candidates)) {
+        this.$message.error('材料 Skill 结果不可用，请重新上传材料')
+        return
       }
-      const SCOPE_NAMES = {
-        scope1: '范围1 · 直接排放',
-        scope2: '范围2 · 外购能源间接排放',
-        scope3: '范围3 · 价值链间接排放'
-      }
-      const DOTS = ['sd-raw', 'sd-manu', 'sd-trans', 'sd-use', 'sd-recycle']
-      let added = 0
-      picked.forEach(r => {
-        const scopeKey = SCOPE_OF[r.category] || 'scope1'
-        // 找同范围同大类的分类
-        let cat = (this.modelStages || []).find(x => x.scope === scopeKey && x.title === r.category)
-        if (!cat) {
-          cat = {
-            key: 'cat-mat-' + Date.now() + '-' + added,
-            scope: scopeKey,
-            scopeName: SCOPE_NAMES[scopeKey],
-            title: r.category,
-            dotClass: DOTS[(this.modelStages || []).length % DOTS.length],
-            processes: []
-          }
-          this.modelStages.push(cat)
-        }
-        // 找同排放源
-        let proc = (cat.processes || []).find(p => p.name === r.name)
-        if (!proc) {
-          proc = {
-            name: r.name,
-            formula: this.getFormulaByName(r.name),
-            allocation: '设施直接归集',
-            units: [],
-            inputs: [{ name: '消耗量', value: '', unit: '', factor: '', factorUnit: '', flowType: 'elementary', listType: 'activity' }],
-            outputs: []
-          }
-          cat.processes.push(proc)
-        }
-        // 加排放单元（去重）
-        if (!(proc.units || []).some(u => u.name === r.unit)) {
-          if (!proc.units) this.$set(proc, 'units', [])
-          proc.units.push({ name: r.unit })
-        }
-        added++
-      })
-      this.manualSourceCount += added
-      this.$message.success('已从材料识别添加 ' + added + ' 项到核算清单')
+      const pickedIds = {}
+      picked.forEach(item => { if (item.candidateId) pickedIds[item.candidateId] = true })
+      const selectedCandidates = output.candidates.filter(candidate => pickedIds[candidate.candidateId])
+      const result = this.applyOrgSkillOutput(output, { picked: selectedCandidates, preserveExisting: true })
+      this.manualSourceCount += result.added
       this.materialDialog = false
       this.recognizedSources = []
       this.materialFiles = []
+      this.$message.success(result.added ? '已添加 ' + result.added + ' 个排放源' : '所选候选已存在或无法归类')
+      // 确认添加后在对话留痕，取消关闭则不产生消息
+      const unresolvedCount = (result.unresolved || []).length
+      let materialSummary = '**【材料识别 · 已归入清单】**\n'
+      materialSummary += '* 新增排放源：**' + (result.added || 0) + '** 个\n'
+      if (unresolvedCount) materialSummary += '* 未能归类：**' + unresolvedCount + '** 项，可在右侧清单手工补充\n'
+      materialSummary += '\n可在右侧继续调整，确认无误后点击「确认清单，启动数据收集」。'
+      this.messages.push({ id: 'MSG-' + Date.now() + '-material-confirm', role: 'assistant', content: materialSummary, timestamp: new Date().toLocaleTimeString('zh-CN') })
+      this.scrollToBottom()
+      this.saveStageSnapshot()
     },
+    /**
+     * 行业提示（阶段3 开场引导用）：返回 { scope1|scope2|scope3: [{name, why}] } 或 null
+     * 来源：企业档案的行业字段 only 用于「建议重点关注」提示，不写入排放源清单；
+     * 当前未匹配到的行业返回 null，由 stage3 引导走通用文案（不硬编码任何行业样本）
+     */
     getIndustryHints() {
-      const industry = this.currentIndustry || ''
-      const HINTS = {
-        '新能源汽车制造': {
-          scope1: [
-            { name: '天然气', why: '涂装烘干炉 / 焊装预热' },
-            { name: '柴油', why: '厂内物流车辆 / 叉车' },
-            { name: '制冷剂逃逸', why: '车间空调 / 电池包测试冷却（R410A、R134a）' },
-            { name: '焊接保护气', why: '焊装车间 CO₂ / 氩气' }
-          ],
-          scope2: [
-            { name: '净购入电力', why: '冲压 / 焊装 / 涂装 / 总装四大工艺用电' },
-            { name: '净购入热力（蒸汽）', why: '涂装烘干固化用蒸汽' }
-          ],
-          scope3: [
-            { name: '上游运输与配送', why: '电池原材料 / 零部件入厂运输' },
-            { name: '员工通勤', why: '厂区通勤班车' },
-            { name: '商务差旅', why: '销售与技术支持差旅' }
-          ]
-        },
-        '锂离子动力电池制造': {
-          scope1: [
-            { name: '天然气', why: '极片烘干 / 化成工序' },
-            { name: '柴油', why: '厂内物流' },
-            { name: '制冷剂逃逸', why: '车间空调 / 老化房冷却' }
-          ],
-          scope2: [
-            { name: '净购入电力', why: '涂布 / 辊压 / 分容化成高耗电工序' }
-          ],
-          scope3: [
-            { name: '上游运输与配送', why: '正负极材料 / 隔膜运输' }
-          ]
-        }
-      }
-      return HINTS[industry] || null
+      return null
     },
 
     /** 阶段2：场景 Skill 预填，再以标准明确项固化 */
@@ -3719,20 +4186,36 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       const defaults = getBoundaryDefaults('ORG')
       if (defaults && defaults.template) {
         const tpl = defaults.template
-        ;['lifecycleScope', 'unitType', 'unitDetail', 'baseYear', 'includedEmissionCategories', 'timeBoundary', 'availableFactorLibraries'].forEach(field => {
+        ;['lifecycleScope', 'baseYear', 'includedEmissionCategories', 'timeBoundary', 'availableFactorLibraries'].forEach(field => {
           if (tpl[field]) this.$set(this.boundaryConfig, field, tpl[field])
         })
         this.boundarySourceMeta = { ...defaults.sourceMeta, appliedAt: new Date().toLocaleString('zh-CN') }
       }
       this.syncOrgBoundaryFromStandard()
     },
+    ensureOrgClassification() {
+      const cfg = this.selectedStandardConfig
+      if (!cfg || !this.boundaryConfig) return
+      const scheme = getOrgClassificationScheme(cfg.code)
+      const schemeChanged = this.boundaryConfig.classificationScheme !== scheme.key
+      this.$set(this.boundaryConfig, 'classificationScheme', scheme.key)
+      this.$set(this.boundaryConfig, 'classificationOptions', JSON.parse(JSON.stringify(scheme.options || [])))
+      const currentKeys = Array.isArray(this.boundaryConfig.selectedClassificationKeys) ? this.boundaryConfig.selectedClassificationKeys : []
+      const validKeys = currentKeys.filter(key => (scheme.options || []).some(opt => opt.key === key))
+      if (schemeChanged || !validKeys.length) {
+        this.$set(this.boundaryConfig, 'selectedClassificationKeys', scheme.defaultSelected.slice())
+      }
+    },
     syncOrgBoundaryFromStandard() {
       const cfg = this.selectedStandardConfig
       if (!cfg || !this.boundaryConfig) return
+      this.ensureOrgClassification()
       const bt = cfg.boundaryTemplate || {}
       if (cfg.scopeFixedValue) this.$set(this.boundaryConfig, 'lifecycleScope', cfg.scopeFixedValue)
-      if (bt.unitType) this.$set(this.boundaryConfig, 'unitType', this.normalizeOrgScope(bt.unitType))
-      if (bt.unitDetail) this.$set(this.boundaryConfig, 'unitDetail', bt.unitDetail)
+      // 标准规定的核算范围 → 收窄已选分类键（仅范围1/2/3体系适用，ISO类别由标准默认值决定）
+      if (bt.unitType && getOrgClassificationScheme(cfg.code).key === 'ghg-scopes' && this.normalizeOrgScope(bt.unitType) === 'scope12') {
+        this.$set(this.boundaryConfig, 'selectedClassificationKeys', ['scope1', 'scope2'])
+      }
       if (bt.baseYear) this.$set(this.boundaryConfig, 'baseYear', bt.baseYear)
       if (bt.includedEmissionCategories) this.$set(this.boundaryConfig, 'includedEmissionCategories', bt.includedEmissionCategories.slice())
       if (bt.availableFactorLibraries) this.$set(this.boundaryConfig, 'availableFactorLibraries', bt.availableFactorLibraries.slice())
@@ -3757,12 +4240,25 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
       return map[String(value || '').trim()] || 'scope123'
     },
     onBoundaryEdit(field) {
-      // 核算范围变化 → 自动生成说明（说明只读，不允许手工编辑）
-      if (field === 'unitType') {
-        this.boundaryConfig.unitDetail = this.boundaryConfig.unitType === 'scope12'
-          ? '覆盖范围1（直接排放）、范围2（外购能源间接），范围3 暂不纳入'
-          : '覆盖范围1（直接排放）、范围2（外购能源间接）、范围3（价值链其他间接）'
+      // 纳入类别是分类口径唯一来源，派生展示由 computed 自动更新，不再回写独立字段
+      if (field === 'classification') return
+    },
+    isClassificationSelected(key) {
+      return ((this.boundaryConfig && this.boundaryConfig.selectedClassificationKeys) || []).indexOf(key) > -1
+    },
+    isClassificationLocked(key) {
+      const selected = this.isClassificationSelected(key)
+      return selected && ((this.boundaryConfig && this.boundaryConfig.selectedClassificationKeys) || []).length <= 1
+    },
+    toggleClassification(key) {
+      const keys = (this.boundaryConfig && this.boundaryConfig.selectedClassificationKeys) || []
+      const next = keys.indexOf(key) > -1 ? keys.filter(k => k !== key) : keys.concat(key)
+      if (!next.length) {
+        this.$message.warning('至少保留一个纳入类别')
+        return
       }
+      this.$set(this.boundaryConfig, 'selectedClassificationKeys', next)
+      this.onBoundaryEdit('classification')
     },
     /** 阶段2 修改数据所属期 → 同步 periodRange / 任务名 / 任务卡片 */
     onBoundaryPeriodChange(val) {
@@ -3788,9 +4284,15 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
     validateModel() {
       const issues = []
       this.modelStages.forEach(stage => {
-        // ① 大类下必须有排放源
+        // ① 大类下必须有排放源；已明确标记不适用的空大类可跳过
         if (!stage.processes || stage.processes.length === 0) {
-          issues.push(`【${stage.title}】尚未录入排放源，请从台账匹配或手动添加`)
+          if (!stage.notApplicable) {
+            issues.push(`【${stage.title}】尚未录入排放源，请添加排放源或标记为不适用`)
+          }
+          return
+        }
+        if (stage.notApplicable) {
+          issues.push(`【${stage.title}】已标记为不适用，但仍有排放源，请恢复该大类或移除排放源`)
           return
         }
         const procNames = {}
@@ -3821,6 +4323,9 @@ import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/z
           })
         })
       })
+      if (!this.applicableCategoryCount()) {
+        issues.push('当前清单没有任何排放源，至少需要保留一个适用的大类并录入排放源')
+      }
       return issues
     },
   },

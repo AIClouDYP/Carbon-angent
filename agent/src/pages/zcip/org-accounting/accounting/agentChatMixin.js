@@ -408,26 +408,16 @@ export default {
       }, 300)
     },
     buildPhase7Content() {
-      const totals = { scope1: 0, scope2: 0, scope3: 0 }
-      ;(this.modelStages || []).forEach(stage => {
-        const sc = stage.scope || 'scope1'
-        let sum = 0
-        ;(stage.processes || []).forEach(proc => {
-          if (proc.units && proc.units.length) {
-            sum += proc.units.reduce((a, u) => a + (parseFloat(u.emission) || 0), 0)
-          } else {
-            sum += parseFloat(proc.emission) || 0
-          }
-        })
-        totals[sc] = (totals[sc] || 0) + sum
-      })
-      const total = totals.scope1 + totals.scope2 + totals.scope3
+      // 汇总口径与结果树同源，分类名称跟随阶段2 已选标准分类
       const fmt = (v) => this.formatEmission(v)
-      return '**【阶段七：排放量计算 - 完成】**\n已按范围1/2/3 完成排放量计算：\n\n'
-        + '* **范围1 · 直接排放**：' + fmt(totals.scope1) + ' tCO₂e\n'
-        + '* **范围2 · 外购能源间接**：' + fmt(totals.scope2) + ' tCO₂e\n'
-        + '* **范围3 · 价值链间接**：' + fmt(totals.scope3) + ' tCO₂e\n\n'
-        + '**合计排放量**：**' + fmt(total) + ' tCO₂e**'
+      const groups = this.emissionTreeData || []
+      const lines = groups.map(group => '* **' + group.name + '**：' + fmt(group.emission) + ' tCO₂e')
+      const selectedTotal = ((this.boundaryConfig && this.boundaryConfig.selectedClassificationKeys) || []).length
+      const emptyCount = Math.max(0, selectedTotal - groups.length)
+      if (emptyCount > 0) lines.push('\n其余 ' + emptyCount + ' 个分类本次无排放。')
+      return '**【阶段七：排放量计算 - 完成】**\n已按' + this.classificationSummaryText + '完成排放量计算：\n\n'
+        + (lines.length ? lines.join('\n') : '* 暂无可汇总的排放数据')
+        + '\n\n**合计排放量**：**' + fmt(this.totalCarbonEmission) + ' tCO₂e**'
     },
     selectStandard(code) {
       // 选中校验：仅允许选择当前列表中已通过初筛的标准（剔除失效/重复/不可计算项）
@@ -486,14 +476,7 @@ export default {
     initChatFlow() {
       // 任务加载后校正标准（避免沿用其他场景的标准 code）
       this.ensureStandardValid && this.ensureStandardValid()
-      // 构建个性化欢迎消息（风机任务定制：五环节 LCA、排放强度目标）
-      if (this.isWindTask()) {
-        const windWelcome = `您好！我是小易，组织碳核算智能体。\n\n当前核算对象为 **' + (this.currentEnterprise || '本企业') + '**。\n\n当前处于 **【阶段一：政策标准】**：请在右侧「政策标准库」确认核算标准，系统将解析该标准的适用范围、生命周期阶段、边界量化规则与数据质量要求，作为后续核算的依据。\n\n当前已选中标准：**${this.selectedStandard}**`
-        this.messages = [
-          { id: 'MSG-001', role: 'assistant', content: windWelcome, timestamp: new Date().toLocaleTimeString('zh-CN'), suggestions: ['确认使用当前标准'] }
-        ]
-        return
-      }
+      // 构建个性化欢迎消息
       // 构建通用个性化欢迎消息
       let welcomeContent = `您好！我是小易，组织碳核算智能体。\n\n我将引导您对组织温室气体排放的九阶段智能核算。\n当前系统处于 **【阶段一：政策标准】**。\n\n当前已选中标准：**${this.selectedStandard}**`
 
@@ -538,11 +521,11 @@ export default {
           suggests: ['确认使用当前标准']
         },
         1: {
-          right: '右侧为**核算边界配置**（组织边界 / 核算范围 / 基准年 / 时间边界 / 排放因子库），可自由调整。确认后进入核算模型。',
+          right: '右侧为**核算边界配置**（组织边界 / 纳入类别 / 基准年 / 时间边界 / 排放因子库），可自由调整。确认后进入核算模型。',
           suggests: ['确认边界配置']
         },
         2: {
-          right: '右侧为**排放源清单**（范围1/2/3），可增删改排放源与活动数据结构，确认后进入活动数据采集。',
+          right: '右侧为**排放源清单**（' + this.classificationSummaryText + '），可增删改排放源与活动数据结构，确认后进入活动数据采集。',
           suggests: ['确认清单，启动数据收集']
         },
         3: {
@@ -558,7 +541,7 @@ export default {
           suggests: ['查看结果']
         },
         6: {
-          right: '右侧为**排放量计算结果**（范围1+2+3 汇总及各排放源贡献），请核对计算结果。',
+          right: '右侧为**排放量计算结果**（' + this.classificationSummaryText + '汇总及各排放源贡献），请核对计算结果。',
           suggests: ['查看排放贡献分析', '进入排放分析']
         },
         7: {
@@ -651,7 +634,8 @@ export default {
       task.stageSnapshot = {
         currentStepIndex: this.currentStepIndex,
         selectedStandard: this.selectedStandard,
-        selectedUnit: this.selectedUnit,
+        // 与 PCF 对齐：标准全名单独落快照，避免恢复时依赖标准库当前内容
+        standardName: task.standardName || this.getStandardName(this.selectedStandard) || '',
         boundarySubStep: this.boundarySubStep,
         boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
         selectedFactorLibs: JSON.parse(JSON.stringify(this.selectedFactorLibs || [])),
@@ -670,6 +654,15 @@ export default {
         emissionValueMap: JSON.parse(JSON.stringify(this.emissionValueMap || {})),
         standards: JSON.parse(JSON.stringify(this.standards || [])),
         stageSkillRuns: JSON.parse(JSON.stringify(this.stageSkillRuns || {})),
+        orgModelSkillResult: JSON.parse(JSON.stringify(this.orgModelSkillResult || null)),
+        orgModelSkillUnresolved: JSON.parse(JSON.stringify(this.orgModelSkillUnresolved || [])),
+        orgDataCollectionResult: JSON.parse(JSON.stringify(this.orgDataCollectionResult || null)),
+        orgFactorMatchingResult: JSON.parse(JSON.stringify(this.orgFactorMatchingResult || null)),
+        orgValidationResult: JSON.parse(JSON.stringify(this.orgValidationResult || null)),
+        orgStageGate: JSON.parse(JSON.stringify(this.orgStageGate || {})),
+        orgStage456Orchestration: JSON.parse(JSON.stringify(this.orgStage456Orchestration || {})),
+        emptyCategoriesIgnoredAt: this.emptyCategoriesIgnoredAt || '',
+        materialSkillResult: JSON.parse(JSON.stringify(this.materialSkillResult || null)),
         messages: JSON.parse(JSON.stringify(this.messages || []))
       }
       return this.persistTaskList()
@@ -679,7 +672,6 @@ export default {
       // 从快照恢复所有阶段状态数据
       this.currentStepIndex = snapshot.currentStepIndex || 0
       this.selectedStandard = snapshot.selectedStandard || this.defaultStandardCode()
-      this.selectedUnit = snapshot.selectedUnit || 'scope123'
       this.boundarySubStep = snapshot.boundarySubStep || 0
       this.boundaryConfig = snapshot.boundaryConfig ? JSON.parse(JSON.stringify(snapshot.boundaryConfig)) : this.boundaryConfig
       if (Array.isArray(snapshot.selectedFactorLibs)) {
@@ -692,8 +684,14 @@ export default {
         this.elecFactorMode = snapshot.elecFactorMode
         this.$set(this.boundaryConfig, 'elecFactorMode', snapshot.elecFactorMode)
       }
-      this.boundaryConfig.unitType = this.normalizeOrgScope(this.boundaryConfig.unitType)
-      this.selectedUnit = this.normalizeOrgScope(this.selectedUnit)
+      // 旧快照兼容：早期快照用 unitType 表达核算范围，恢复时转换为已选分类键并清除冗余字段
+      const restoredKeys = Array.isArray(this.boundaryConfig.selectedClassificationKeys) ? this.boundaryConfig.selectedClassificationKeys : []
+      if (!restoredKeys.length) {
+        const legacyScope = this.normalizeOrgScope(this.boundaryConfig.unitType)
+        this.$set(this.boundaryConfig, 'selectedClassificationKeys', legacyScope === 'scope12' ? ['scope1', 'scope2'] : ['scope1', 'scope2', 'scope3'])
+      }
+      this.$delete(this.boundaryConfig, 'unitType')
+      this.$delete(this.boundaryConfig, 'unitDetail')
       // 旧快照可能缺 baseYear（新增字段），补齐默认值
       if (this.boundaryConfig && !this.boundaryConfig.baseYear) {
         this.boundaryConfig.baseYear = '2024'
@@ -712,15 +710,32 @@ export default {
       this.emissionValueMap = snapshot.emissionValueMap ? JSON.parse(JSON.stringify(snapshot.emissionValueMap)) : this.emissionValueMap
       this.standards = snapshot.standards ? JSON.parse(JSON.stringify(snapshot.standards)) : this.standards
       this.stageSkillRuns = snapshot.stageSkillRuns ? JSON.parse(JSON.stringify(snapshot.stageSkillRuns)) : this.stageSkillRuns
+      this.orgModelSkillResult = snapshot.orgModelSkillResult ? JSON.parse(JSON.stringify(snapshot.orgModelSkillResult)) : null
+      this.orgModelSkillUnresolved = snapshot.orgModelSkillUnresolved ? JSON.parse(JSON.stringify(snapshot.orgModelSkillUnresolved)) : []
+      this.emptyCategoriesIgnoredAt = snapshot.emptyCategoriesIgnoredAt || ''
+      this.orgDataCollectionResult = snapshot.orgDataCollectionResult ? JSON.parse(JSON.stringify(snapshot.orgDataCollectionResult)) : null
+      this.orgFactorMatchingResult = snapshot.orgFactorMatchingResult ? JSON.parse(JSON.stringify(snapshot.orgFactorMatchingResult)) : null
+      this.orgValidationResult = snapshot.orgValidationResult ? JSON.parse(JSON.stringify(snapshot.orgValidationResult)) : null
+      this.orgStageGate = snapshot.orgStageGate ? JSON.parse(JSON.stringify(snapshot.orgStageGate)) : { dataConfirmed: false, factorsConfirmed: false }
+      this.orgStage456Orchestration = snapshot.orgStage456Orchestration ? JSON.parse(JSON.stringify(snapshot.orgStage456Orchestration)) : this.orgStage456Orchestration
+      if ((this.currentStepIndex === 3 || this.currentStepIndex === 4) && !this.orgStage456Orchestration.running) {
+        this.orgStage456Orchestration.currentStage = 5
+        this.currentStepIndex = 5
+        this.validationStep = 1
+        this.validationActiveTab = 'validation'
+        this.orgStage456Orchestration.steps = (this.orgStage456Orchestration.steps || []).map(step =>
+          step.status === 'running' ? { ...step, status: 'pending' } : step
+        )
+      }
+      // 快照恢复后按参数确认状态对齐校验项，避免历史任务卡在"参数已确认但校验项未处理"
+      this.alignValidationItems()
+      this.materialSkillResult = snapshot.materialSkillResult ? JSON.parse(JSON.stringify(snapshot.materialSkillResult)) : null
       this.messages = snapshot.messages ? JSON.parse(JSON.stringify(snapshot.messages)) : this.messages
-      // 清洗历史消息中的旧偏好文案（跨场景标准串扰，如 EU PEF）→ 统一为当前标准
+      // 统一历史消息中的标准名称，确保恢复任务后与当前组织碳标准一致
       const curStd = this.selectedStandard || this.defaultStandardCode() || 'GHG Protocol'
       ;(this.messages || []).forEach(m => {
         if (m && m.content && m.content.indexOf('前任标准：') > -1) {
           m.content = m.content.replace(/前任标准：[^\n*）)]*/g, '前任标准：' + curStd)
-        }
-        if (m && m.content && m.content.indexOf('常用标准：') > -1 && m.content.indexOf('EU PEF') > -1) {
-          m.content = m.content.replace(/常用标准：EU PEF/g, '常用标准：' + curStd)
         }
       })
     },
@@ -850,17 +865,9 @@ export default {
     },
     continueTask(task) {
       this.currentTaskId = task.id
-      // 无快照恢复时按任务类型应用画像（风机/通用）；有快照时快照内已含对应状态
-      // 无快照恢复时按任务类型应用画像（风机/通用）；有快照时快照内已含对应状态
+      // 无快照恢复时应用组织碳默认画像；有快照时快照内已含对应状态
       if (!task.stageSnapshot) {
-        if (this.isWindTask()) this.applyWindTaskProfile()
-        else this.applyDefaultTaskProfile()
-      } else {
-        // 风机任务即使有快照也校准模型与校验项（风机五环节模型可能已随版本更新）
-        if (this.isWindTask()) {
-          this.applyWindTaskProfile()
-          this.validationItems = this.createWindValidationItems()
-        }
+        this.applyDefaultTaskProfile()
       }
       // 从快照恢复所有阶段状态，不再重新初始化
       if (task.stageSnapshot) {
@@ -872,12 +879,8 @@ export default {
         if (task.currentStepIndex >= 2) this.isModelBuilt = true
         this.initChatFlow()
       }
-      // 快照恢复可能带回汽车口径（旧快照），风机任务最后强制校准
-      if (this.isWindTask()) {
-        this.applyWindTaskProfile()
-        this.validationItems = this.createWindValidationItems()
-        if (!this.standards.some(x => x.code === this.selectedStandard)) this.selectedStandard = this.defaultStandardCode()
-      }
+      // 快照恢复可能带回旧口径的标准，最后校准一次
+      if (!this.standards.some(x => x.code === this.selectedStandard)) this.selectedStandard = this.defaultStandardCode()
       this.pageMode = 'task-active'
     },
     deleteTask(taskId) {
@@ -942,7 +945,6 @@ export default {
     resetSession() {
       this.currentStepIndex = 0
       this.selectedStandard = this.defaultStandardCode()
-      this.selectedUnit = 'scope123'
       this.boundarySubStep = 0
       this.validationStep = 0
       this.validationActiveTab = 'validation'
@@ -955,8 +957,13 @@ export default {
       this.isSopPublished = false
       this.boundaryConfig = {
         lifecycleScope: 'operational',
-        unitType: 'scope123',
-        unitDetail: '覆盖范围1（直接排放）、范围2（外购能源间接）、范围3（价值链其他间接）',
+        classificationScheme: 'ghg-scopes',
+        classificationOptions: [
+          { key: 'scope1', label: '范围1 · 直接排放' },
+          { key: 'scope2', label: '范围2 · 外购能源间接排放' },
+          { key: 'scope3', label: '范围3 · 价值链间接排放' }
+        ],
+        selectedClassificationKeys: ['scope1', 'scope2'],
         baseYear: '2024',
         timeBoundary: '2025-01-01 - 2025-12-31'
       }
@@ -965,8 +972,7 @@ export default {
         item.statusLabel = item.type === 'completeness' ? '待补充' : '待确认'
       })
       this.supplementFiles = []
-      if (this.isWindTask()) this.applyWindTaskProfile()
-      else this.applyDefaultTaskProfile()
+      this.applyDefaultTaskProfile()
       this.initChatFlow()
       // 重置后清空该任务的快照，防止返回列表后再继续时恢复旧数据
       if (this.currentTaskId) {
@@ -1085,17 +1091,17 @@ export default {
       }
       var summaries = [
         '**【阶段1·政策标准】**\n请从右侧政策标准库选择核算标准，查看标准解析结果。选择标准后系统将自动进入下一阶段。',
-        '**【阶段2·核算边界】**\n配置组织边界、核算范围、基准年、时间边界与排放因子库。',
-        '**【阶段3·核算模型】**\n右侧已初始化排放源清单框架（范围1/2/3 五类），请录入或上传排放源与活动数据结构，系统将自动匹配排放因子。',
+        '**【阶段2·核算边界】**\n配置组织边界、纳入类别、基准年、时间边界与排放因子库。',
+        '**【阶段3·核算模型】**\n右侧已初始化排放源清单框架（' + this.classificationSummaryText + '），请录入或上传排放源与活动数据结构，系统将自动匹配排放因子。',
         '**【阶段4·活动数据】**\n系统已并发拉取排放源活动数据（燃料消耗、外购电量、原料投入等），右侧清单已显示实测数据值。',
         '**【阶段5·排放因子】**\n右侧已自动绑定排放因子库中的对应因子，可查看各排放源的因子绑定情况。',
         '',
-        '**【阶段7·排放计算】**\n右侧展示排放总量（范围1+2+3）及各排放源贡献树形表。',
+        '**【阶段7·排放计算】**\n右侧展示排放总量（' + this.classificationSummaryText + '）及各排放源贡献树形表。',
         '**【阶段8·排放分析】**\n进行范围构成分析、不确定性分析和排放因子敏感性分析。',
         '**【阶段9·排放报告】**\n查看并导出组织温室气体排放核算报告，可发布为SOP或提交第三方认证。'
       ]
       var suggestionsMap = [
-        this.isWindTask() ? ['选择 GHG Protocol 标准', '选择 ISO 14064-1 标准'] : ['选择 GHG Protocol 标准', '选择 ISO 14064-1 标准'],
+        ['选择 GHG Protocol 标准', '选择 ISO 14064-1 标准'],
         ['确认边界配置'],
         ['确认清单，启动数据收集', '确认清单，启动数据收集'],
         ['确认数据，进入因子匹配'],
@@ -1194,6 +1200,11 @@ export default {
           this.scrollToBottom()
           await this.saveStageSnapshot()
         }
+        if (typeof response.afterRender === 'function') {
+          this.$nextTick(() => {
+            setTimeout(() => response.afterRender(), 100)
+          })
+        }
       }).catch(() => {
         this.isTyping = false
         this.saveStageSnapshot()
@@ -1213,7 +1224,7 @@ export default {
       }
       return '**【阶段三：排放源清单】**\n核算清单是本次核算的**基础**，直接决定后续活动数据收集与排放计算的完整性。'
         + hintBlock
-        + '\n\n**右侧清单已按范围1/2/3 分类**，请按以下方式确认：\n'
+        + '\n\n**右侧清单已按' + this.classificationSummaryText + '分类**，请按以下方式确认：\n'
         + '* ✓ **保留**：本企业适用的排放源\n'
         + '* ✗ **删除**：不适用的（如无燃煤锅炉）\n'
         + '* ＋ **补充**：遗漏的（下拉选择或输入自定义名称）\n'
@@ -1250,7 +1261,7 @@ export default {
       this.scrollToBottom()
     },
     async resolveChatResponse(text) {
-        const response = this.generateAIResponse(text)
+        const response = await this.generateAIResponse(text)
         if (response) return response
         try {
           const ai = await chatWithAi({
@@ -1266,22 +1277,60 @@ export default {
           return null
         }
       },
-    generateAIResponse(input) {
+    async generateAIResponse(input) {
       const lower = input.toLowerCase()
 
-        // ===== 从台账重新匹配 =====
-        if (lower.includes('从台账') || lower.includes('重新匹配') || lower.includes('台账同步')) {
-          const ok = this.syncModelStagesFromLedger()
-          const unitCount = this.getEmissionSourceList().length
-          if (ok) {
+        // ===== 从企业模板复制（如有） =====
+        if (lower.includes('企业模板') || lower.includes('模板复制')) {
+          const templates = (loadPlatformTemplates() || []).filter(item => item.type === '模型模板' && item.scope === '组织碳核算')
+          if (!templates.length) {
             return {
-              content: `**【台账重新匹配】已完成**\n\n已根据当前场景补充信息刷新清单：\n* **排放单元**：${unitCount} 个\n* **排放源**：${(this.modelStages || []).reduce((a, s) => a + (s.processes || []).length, 0)} 个\n* **大类**：${(this.modelStages || []).length} 个\n\n如有遗漏，可**上传材料识别**或**手动补充**；确认无误后启动数据收集。`,
-              suggestions: ['上传材料识别', '确认清单，启动数据收集']
+              content: '**【从企业模板复制】** 当前未找到可用的组织碳企业模板。大类骨架已保留，可继续使用「从企业资源识别」或「上传材料识别」补充具体排放源。',
+              suggestions: ['从企业资源识别', '上传材料识别', '确认清单，启动数据收集']
             }
           }
+          this.initOrgModelFromSkillAndResources()
           return {
-            content: '**【台账重新匹配】** 当前场景尚未补充排放源设备。\n\n请通过**上传材料识别**或在场景内补充排放源。',
-            suggestions: ['上传材料识别']
+            content: `**【从企业模板复制】** 已找到 ${templates.length} 个组织碳模型模板。
+
+模板将只补充排放源、排放单元和参数位，不改变标准要求的大类骨架。当前清单：
+* **大类**：${(this.modelStages || []).length} 个
+* **排放源**：${(this.modelStages || []).reduce((a, s) => a + (s.processes || []).length, 0)} 个
+
+可继续通过企业资源或上传材料补充。`,
+              suggestions: ['从企业资源识别', '上传材料识别', '确认清单，启动数据收集']
+            }
+        }
+
+        // ===== 从企业资源识别：调用组织碳模型构建 Skill =====
+        if (lower.includes('企业资源') || lower.includes('资源识别') || lower.includes('从台账') || lower.includes('重新匹配') || lower.includes('台账同步')) {
+          try {
+            const result = await this.runOrgResourceRecognitionSkill()
+            const output = result.output || {}
+            const runMeta = output.runMeta || {}
+            const sourceCount = (this.modelStages || []).reduce((a, s) => a + (s.processes || []).length, 0)
+            return {
+              content: `**【从企业资源识别】Skill 执行完成**
+
+调用 Skill：**${runMeta.skillName || '模型构建'}**
+执行方式：**${runMeta.executionMode === 'rule-runtime' ? '规则运行时（由 Skill Prompt 约束）' : (runMeta.executionMode || '未标注')}**
+契约版本：**${output.contractVersion || '—'}**
+
+* **新增排放源**：${result.added} 个
+* **识别候选**：${result.sources.length} 个
+* **待确认项**：${(result.unresolved || []).length} 个
+* **当前排放源**：${sourceCount} 个
+* **当前大类**：${(this.modelStages || []).length} 个
+
+${result.sources.length ? '已按 Skill 给出的归类写入现有大类骨架。' : '资源台账没有可用于建模的记录。'}
+${(result.unresolved || []).length ? '未归类或超出边界的项目已进入待确认区。' : ''}`,
+              suggestions: ['上传材料识别', '确认清单，启动数据收集']
+            }
+          } catch (e) {
+            return {
+              content: '**【从企业资源识别】Skill 执行失败**\n\n' + (e.message || '请检查企业资源台账与后端服务'),
+              suggestions: ['从企业资源识别', '上传材料识别']
+            }
           }
         }
 
@@ -1303,10 +1352,9 @@ export default {
 
         // ===== 材料识别（任意阶段可用）=====
         if (lower.includes('上传材料') || lower.includes('材料识别')) {
-          this.materialDialog = true
+          this.openMaterialDialog()
           return {
-            content: `**【材料识别】已打开上传窗口**\n\n请上传以下材料，我会自动识别排放源并加入右侧清单：\n* **设备清单**（Excel）：锅炉、窑炉、车辆等设备\n* **能源台账**（Excel）：电、气、水、热消耗记录\n* **能源审计报告**（PDF）：含排放源与用能分析\n* **设备铭牌/照片**（图片）：识别燃料类型与功率\n\n识别结果会以**勾选列表**展示，确认后自动归入对应范围与大类。`,
-            suggestions: ['取消上传']
+            content: `**【材料识别】已打开上传窗口**\n\n请上传以下材料，我会自动识别排放源并加入右侧清单：\n* **设备清单**（Excel）：锅炉、窑炉、车辆等设备\n* **能源台账**（Excel）：电、气、水、热消耗记录\n* **能源审计报告**（PDF）：含排放源与用能分析\n* **设备铭牌/照片**（图片）：识别燃料类型与功率\n\n识别结果会以**勾选列表**展示，确认后自动归入对应范围与大类。`
           }
         }
 
@@ -1317,8 +1365,9 @@ export default {
         // 阶段1：核算依据 → 确认标准，进入阶段2
         if (step === 0) {
           this.boundarySubStep = 0
+          this.ensureOrgClassification()
           return {
-            content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 核算范围 / 基准年 / 时间边界 / 排放因子库，均可直接调整）。\n\n本次核算的主体与范围（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* 核算范围（范围1+2 / 范围1+2+3）\n\n时间边界可在此调整。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
+            content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 纳入分类 / 基准年 / 时间边界 / 排放因子库，均可直接调整）。\n\n本次核算的主体与分类（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n* **标准分类体系**：${this.boundaryConfig.classificationScheme === 'iso-categories' ? 'ISO 14064-1 类别 1–6' : 'GHG Protocol 范围 1/2/3'}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* ${this.boundaryClassificationLabel}（当前可选：${(this.boundaryConfig.classificationOptions || []).map(o => o.label).join('、')}）\n\n时间边界可在此调整。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
             nextStepIndex: 1,
             suggestions: ['确认边界配置']
           }
@@ -1326,7 +1375,7 @@ export default {
         // 阶段2：核算边界
         if (step === 1) {
           return {
-            content: `**【阶段2·核算边界】**\n当前配置：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n确认无误后，点击下方「确认边界配置」进入核算模型。`,
+            content: `**【阶段2·核算边界】**\n当前配置：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **纳入类别**：${this.classificationSummaryText}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n确认无误后，点击下方「确认边界配置」进入核算模型。`,
             suggestions: ['确认边界配置'],
             nextStepIndex: 1
           }
@@ -1334,7 +1383,7 @@ export default {
         // 阶段3：核算模型
         if (step === 2) {
           return {
-            content: `**【阶段3·核算模型】**\n右侧已按范围1/2/3 构建排放源清单。\n\n请确认排放源与活动数据结构，确认无误后进入活动数据采集。`,
+            content: `**【阶段3·核算模型】**\n右侧已按${this.classificationSummaryText}构建排放源清单。\n\n请确认排放源与活动数据结构，确认无误后进入活动数据采集。`,
             suggestions: ['确认清单，启动数据收集'],
             nextStepIndex: 2
           }
@@ -1431,7 +1480,7 @@ export default {
         this.boundarySubStep = 0
         // 先推送标准确认消息，再弹出因子库选择对话框
         return {
-          content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 核算范围 / 基准年 / 时间边界 / 排放因子库，均可直接调整）。\n\n本次核算的主体与范围（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* 核算范围（范围1+2 / 范围1+2+3）\n\n时间边界可在此调整。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
+          content: `**阶段一：政策标准 - 完成**\n已确认适用标准：**${this.selectedStandard} 《${this.getStandardName(this.selectedStandard)}》**。标准解析完毕，政策条款与核算要求已提取。\n\n**【阶段二：核算边界】**\n右侧已进入核算边界配置（组织边界 / 纳入分类 / 基准年 / 时间边界 / 排放因子库，均可直接调整）。\n\n本次核算的主体与分类（请确认）：\n* **核算主体**：${this.currentEnterprise}\n* **核算标准**：${this.selectedStandard}\n* **标准分类体系**：${this.boundaryConfig.classificationScheme === 'iso-categories' ? 'ISO 14064-1 类别 1–6' : 'GHG Protocol 范围 1/2/3'}\n\n请依次确认：\n* 组织边界（运营控制权法 / 财务控制权法 / 股权比例法）\n* ${this.boundaryClassificationLabel}（当前可选：${(this.boundaryConfig.classificationOptions || []).map(o => o.label).join('、')}）\n\n时间边界可在此调整。\n\n同时选择 **排放因子库**（可多选，按标准推荐）。确认无误后点击底部「确认边界配置，进入核算模型」。`,
           nextStepIndex: 1,
           suggestions: ['确认边界配置']
         }
@@ -1450,15 +1499,15 @@ export default {
             }
           this.boundarySubStep = 5
           this.isModelBuilt = true
+          this.modelValidated = false
           // 优先从资源台账匹配排放清单，失败回退标准模板
-          const synced2 = this.syncModelStagesFromLedger()
-          if (!synced2) this.modelStages = this.createInitialModelStages()
+          this.initOrgModelFromSkillAndResources()
           return {
             content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}
-* **核算范围**：${this.unitTypeLabel} — ${this.boundaryConfig.unitDetail}
+* **纳入类别**：${this.classificationSummaryText}
 \n所有边界参数已保存。`,
             followUpContent: this.buildStage3Guide(),
-            followUpSuggestions: ['从台账重新匹配', '上传材料识别', '确认清单，启动数据收集'],
+            followUpSuggestions: ['从企业资源识别', '上传材料识别', '确认清单，启动数据收集'],
             nextStepIndex: 2
           }
         }
@@ -1471,32 +1520,43 @@ export default {
           this.boundarySubStep = 1
           return {
             content: `**【阶段二 - 步骤 1/2】组织边界**\n已确认：**${this.lifecycleScopeLabel}**\n\n请选择本次核算的范围口径：`,
-            suggestions: ['范围1+2', '范围1+2+3'],
+            suggestions: (this.boundaryConfig.classificationOptions || []).map(opt => opt.label),
             nextStepIndex: 1
           }
         }
 
         if (this.boundarySubStep === 1) {
-          let scope = 'scope123'
-          if ((lower.includes('范围1+2') || lower.includes('范围1和2')) && !lower.includes('3')) scope = 'scope12'
-          this.boundaryConfig.unitType = scope
-          this.selectedUnit = scope
-          if (!this.boundaryConfig.unitDetail || this.boundaryConfig.unitDetail.indexOf('覆盖') === 0) {
-            this.boundaryConfig.unitDetail = scope === 'scope12'
-              ? '覆盖范围1（直接排放）、范围2（外购能源间接），范围3 暂不纳入'
-              : '覆盖范围1（直接排放）、范围2（外购能源间接）、范围3（价值链其他间接）'
+          const options = this.boundaryConfig.classificationOptions || []
+          const matched = options.filter(opt => lower.includes(opt.label) || lower.includes(opt.key))
+          if (matched.length) {
+            this.boundaryConfig.selectedClassificationKeys = matched.map(opt => opt.key)
+            this.onBoundaryEdit('classification')
           }
           this.boundarySubStep = 2
           this.isModelBuilt = true
+          this.modelValidated = false
           // 优先从资源台账匹配排放清单，失败回退标准模板
-          const synced = this.syncModelStagesFromLedger()
-          if (!synced) this.modelStages = this.createInitialModelStages()
+          this.initOrgModelFromSkillAndResources()
           return {
-            content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **核算范围**：${this.unitTypeLabel} — ${this.boundaryConfig.unitDetail}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n下一步进入核算模型（排放源 → 活动数据 → 排放因子）。`,
+            content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **纳入类别**：${this.classificationSummaryText}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n下一步进入核算模型（排放源 → 活动数据 → 排放因子）。`,
             followUpContent: this.buildStage3Guide(),
-            followUpSuggestions: ['从台账重新匹配', '上传材料识别', '确认清单，启动数据收集'],
+            followUpSuggestions: ['从企业资源识别', '上传材料识别', '确认清单，启动数据收集'],
             nextStepIndex: 2
           }
+        }
+      }
+
+      // ===== 空大类批量忽略：只处理未录入排放源且尚未确认不适用的大类 =====
+      if (lower.includes('忽略空大类') || lower.includes('忽略不存在') || lower.includes('忽略未录入')) {
+        const empty = (this.modelStages || []).filter(stage => (!stage.processes || !stage.processes.length) && !stage.notApplicable)
+        if (!empty.length) {
+          return { content: '当前没有需要忽略的空大类。', suggestions: ['确认清单，启动数据收集'] }
+        }
+        this.ignoreEmptyCategories()
+        const applicable = this.applicableCategoryCount()
+        return {
+          content: `**【空大类处理】已完成**\n\n已将 **${empty.length}** 个空大类标记为**不适用**，标准大类仍保留在清单中。\n\n* **适用大类**：${applicable} 个\n* **不适用大类**：${(this.modelStages || []).filter(stage => stage.notApplicable).length} 个\n\n${applicable ? '清单已有实际排放源，可重新确认模型。' : '当前仍没有任何排放源，请至少录入一个后再继续。'}`,
+          suggestions: applicable ? ['已修正，重新确认模型'] : ['从企业资源识别', '上传材料识别']
         }
       }
 
@@ -1505,69 +1565,67 @@ export default {
         this.isModelBuilt = true
         this.modelStages = this.buildModelStages()
         return {
-          content: `**【阶段三：排放源清单】排放源清单已就绪**\n已解析排放源与活动数据结构，**右侧已按范围1/2/3 构建排放源清单**！\n\n在启动活动数据采集前，您可以直接在右侧对排放源进行**增删改**（排放源名称、活动数据、排放因子）。`,
+          content: `**【阶段三：排放源清单】排放源清单已就绪**\n已解析排放源与活动数据结构，**右侧已按${this.classificationSummaryText}构建排放源清单**！\n\n在启动活动数据采集前，您可以直接在右侧对排放源进行**增删改**（排放源名称、活动数据、排放因子）。`,
           suggestions: ['确认清单，启动数据收集'],
           nextStepIndex: 2
         }
       }
 
-      // ===== 确认模型 / 重新确认（先校验模型结构，有问题抛出，无误才进下一阶段） =====
-      if (lower.includes('确认模型') || lower.includes('数据收集') || lower.includes('启动多源') || lower.includes('重新确认') || lower.includes('已修正')) {
-        // 第一次确认：进行模型校验
+      // ===== 确认模型：通过后进入阶段4，不再跳过数据采集 =====
+      if (lower.includes('确认模型') || lower.includes('启动数据采集') || lower.includes('确认清单，启动数据收集') || lower.includes('重新确认') || lower.includes('已修正')) {
+        if (this.modelValidated && this.currentStepIndex !== 2) return null
         if (!this.modelValidated) {
           const issues = this.validateModel()
           if (issues.length > 0) {
-            // 有问题：列出问题，要求用户修正后重新确认
-            let issueText = issues.map((iss, i) => `${i + 1}. ${iss}`).join('\n')
+            const issueText = issues.map((iss, i) => `${i + 1}. ${iss}`).join('\n')
+            const canIgnoreEmpty = this.pendingEmptyCategoryCount() > 0
             return {
-              content: `**【模型结构校验】检测到 ${issues.length} 个问题**\n\n${issueText}\n\n请在右侧列表中修正上述问题后，点击「已修正，重新确认」继续。`,
-              suggestions: ['已修正，重新确认模型'],
+              content: `**【模型结构校验】检测到 ${issues.length} 个问题**\n\n${issueText}\n\n${canIgnoreEmpty ? '若空大类确实不适用于本企业，可点击「一键忽略空大类」；该操作只标记不适用，不会删除标准大类。' : '请修正上述问题后重新确认。'}`,
+              suggestions: canIgnoreEmpty ? ['一键忽略空大类', '已修正，重新确认模型'] : ['已修正，重新确认模型'],
               nextStepIndex: 2
             }
-          } else {
-            // 无问题：标记已校验 → 后台自动完成阶段4、5 → 直接进入阶段6（数据校验）
-            this.modelValidated = true
-            this.validationItems.forEach(item => {
-              item.status = item.type === 'completeness' ? 'missing' : 'pending'
-              item.statusLabel = item.type === 'completeness' ? '待补充' : '待确认'
-            })
-            return {
-              content: `**【阶段三：排放源清单 - 完成】**\n排放源清单结构校验通过！\n\n**【阶段四：活动数据 - 自动完成】**\n已从能源台账 / 采购系统 / 计量点并发拉取各排放源活动数据，数值、原始值与数据来源均已自动关联。\n\n**【阶段五：排放因子 - 自动完成】**\n系统已按 P-1 企业实测 → P0 企业记忆 → 规则表 → 兜底缺省 四级链路自动匹配各排放源因子，匹配置信度已记录。\n\n**【阶段六：数据校验】**\n已完成完整性、一致性、DQR 多重校验，以下为校验结果：`,
-              followUpContent: this.buildValidationSummary(),
-              followUpSuggestions: ['全部使用建议值确认', '暂不处理，直接计算'],
-              nextStepIndex: 5,
-              validationStep: 1
-            }
           }
-        } else {
-          // 已校验过，直接进入下一阶段（防止重复触发）
-          return null
+          this.modelValidated = true
+          this.orgStageGate.dataConfirmed = false
+          this.orgStageGate.factorsConfirmed = false
+          return {
+            content: '**【阶段三：排放源清单 - 完成】**\n\n模型结构校验通过。智能体将自动连续执行：\n1. 阶段四 · 活动数据采集\n2. 阶段五 · 排放因子匹配\n3. 阶段六 · 数据校验\n\n阶段四、五无需单独确认，执行结果统一进入阶段六由您确认。',
+            suggestions: ['查看智能体执行进度'],
+            afterRender: () => this.runOrgStage456Orchestration()
+          }
         }
+        return null
       }
 
-      // ===== 阶段4→5：确认数据，进入因子匹配 =====
-      if (this.currentStepIndex === 3 && (lower.includes('确认数据') || lower.includes('因子匹配'))) {
-        return {
-          content: `**【阶段四：活动数据 - 完成】**\n\n**已确认内容：**\n· 活动数据（AD）逐项核对完成\n· 原始值与单位换算已确认\n· 数据来源与佐证材料已关联\n\n活动数据已锁定，将作为排放计算的输入依据。`,
-          followUpContent: `**【阶段五：排放因子】**\n\n系统已按**四级匹配链路**自动匹配各排放源对应的排放因子：\n\n**匹配链路：** P-1 企业实测 → P0 企业记忆 → 规则表 → 兜底缺省\n\n右侧清单已显示因子绑定标签与匹配置信度。请逐项确认因子匹配结果：\n\n> 提示：命中「兜底缺省」的因子（置信度 0.82）建议后续升级为企业实测或行业数据。`,
-          followUpSuggestions: ['确认因子，进入数据校验'],
-          nextStepIndex: 4
+      // ===== 阶段4-6 自动编排：查看执行明细（用户主动展开才展示 Skill 名与契约号） =====
+      if (lower.includes('查看智能体执行进度') || lower.includes('执行进度')) {
+        const steps = (this.orgStage456Orchestration && this.orgStage456Orchestration.steps) || []
+        if (!steps.length) {
+          return { content: '当前没有可查看的自动编排记录。' }
         }
-      }
-
-      // ===== 阶段5→6：确认因子，进入数据校验 =====
-      if (this.currentStepIndex === 4 && (lower.includes('确认因子') || lower.includes('数据校验'))) {
-        // 重置验证项为初始状态
-        this.validationItems.forEach(item => {
-          item.status = item.type === 'completeness' ? 'missing' : 'pending'
-          item.statusLabel = item.type === 'completeness' ? '待补充' : '待确认'
+        const lines = ['**【阶段四至阶段六 · 执行明细】**', '']
+        steps.forEach(step => {
+          const mark = step.status === 'done' ? '✅' : step.status === 'running' ? '⏳' : '⚪'
+          lines.push(mark + ' **' + step.stage + ' · ' + step.name + '**')
+          lines.push('　　Skill：' + (step.skillName || '—') + (step.skillUpdatedAt ? '（更新于 ' + step.skillUpdatedAt + '）' : ''))
+          if (step.output && step.output.contractVersion) lines.push('　　输出契约：' + step.output.contractVersion)
+          if (step.result) lines.push('　　结果：' + step.result)
         })
+        if (this.orgStage456Orchestration.error) {
+          lines.push('')
+          lines.push('**失败原因**：' + this.orgStage456Orchestration.error)
+        }
+        return { content: lines.join('\n') }
+      }
+
+      // ===== 阶段4-6 由智能体自动编排；这里只提供重跑入口 =====
+      if ((this.currentStepIndex === 3 || this.currentStepIndex === 4 || this.currentStepIndex === 5) &&
+        (lower.includes('重新执行数据采集') || lower.includes('重新执行阶段4') || lower.includes('重新执行因子匹配'))) {
+        this.orgStage456Orchestration.completed = false
+        this.runOrgStage456Orchestration()
         return {
-          content: `**【阶段五：排放因子 - 完成】**\n\n**已确认内容：**\n· 排放因子（EF）逐项匹配完成\n· 因子来源与权威池已核实\n· 匹配置信度已记录\n\n所有排放源均已绑定对应因子。`,
-          followUpContent: this.buildQualitySummary(),
-          followUpSuggestions: ['确认质量评估，进入排放分析'],
-          nextStepIndex: 5,
-          validationStep: 1
+          content: '**【重新执行阶段四至阶段六】**\n智能体将重新连续执行活动数据采集、排放因子匹配和数据校验，结果统一进入阶段六确认。',
+          nextStepIndex: 3
         }
       }
 
@@ -1672,10 +1730,10 @@ export default {
       }
 
       if (lower.includes('报告') || lower.includes('导出')) {
-        const filePrefix = this.isWindTask() ? '华北风力发电有限公司' : '小米汽车'
+        const filePrefix = this.currentEnterprise || '本企业'
         return {
-          content: `**【阶段九：排放报告】已编写导出完毕**\n系统已生成以下审计就绪成果：\n* ${filePrefix}_碳排放审计报告.pdf\n* ${filePrefix}_碳排放核算明细.xlsx\n\n本次核算摘要已归档至长期记忆中。\n\n💡 您还可进一步：\n* **数据溯源** — 查看每项活动数据与排放因子的来源追溯记录\n* **核查推荐** — 查看内置第三方核查机构名片，获取独立验证建议`,
-          suggestions: ['数据溯源', '核查推荐', '重新开始核算'],
+          content: `**【阶段九：排放报告】已编写导出完毕**\n系统已生成以下审计就绪成果：\n* ${filePrefix}_碳排放审计报告.pdf\n* ${filePrefix}_碳排放核算明细.xlsx\n\n本次核算摘要已归档至长期记忆中。\n\n💡 数据溯源与核查推荐已收口到右侧操作栏，可直接点击查看。`,
+          suggestions: ['重新开始核算'],
           nextStepIndex: 8
         }
       }
@@ -1700,8 +1758,8 @@ export default {
         this.reportViewMode = 'report'
         this._reportChartsInitDone = false
         return {
-          content: `已切换回报告视图。您可继续查看碳排放核算报告的各章节内容。`,
-          suggestions: ['数据溯源', '核查推荐', '导出排放报告', '重新开始核算']
+          content: `已切换回报告视图。您可继续查看报告各章节，或使用右侧操作栏进行数据溯源、核查推荐与报告导出。`,
+          suggestions: ['重新开始核算']
         }
       }
 
@@ -1736,7 +1794,7 @@ export default {
     },
     handleValItemClick(item) {
       if (item.status === 'resolved') return
-      
+
       let text = ''
       if (item.id === 'val-1') {
         const val = item.value || '30'
@@ -1763,7 +1821,7 @@ export default {
         const val = item.value || '3.0'
         text = `接受并确认玻纤处置因子地理评分: ${val}`
       }
-      
+
       // Update UI status immediately
       item.status = 'resolved'
       item.statusLabel = '已处理'
@@ -1829,8 +1887,68 @@ export default {
           })
         }
         this.scrollToBottom()
+        // 补充进校验项的数据要回填到采集行，再按统一后的口径重算（阶段6 重算）
+        this.applyValidationToCollect()
+        this.recalcOrgEmissionsAfterSupplement()
         this.saveStageSnapshot()
       }, 1500)
+    },
+    // 把校验项里确认/补充的值回填到采集行（AD 写活动数据、EF 写排放因子），
+    // 回填后 rawValue 作废，交给下一次单位统一重新登记原始值。
+    applyValidationToCollect() {
+      const items = this.validationItems || []
+      if (!items.length) return 0
+      let filled = 0
+      // 组织碳的采集行结构是 排放源 → 计量单元 → params(AD/EF)，校验项只带 stageKey/process/unitName，
+      // 这里按「分类 → 排放源名 → 计量单元名」逐层放宽匹配，保证补充/确认的值真能落到对应行。
+      const norm = v => String(v || '').replace(/\s+/g, '').toLowerCase()
+      const sameStage = (stage, item) => {
+        if (!item.stageKey) return true
+        return item.stageKey === stage.key || norm(item.stageKey) === norm(stage.key) ||
+          norm(item.stageName) === norm(stage.title) || norm(item.stageKey) === norm(stage.title)
+      }
+      const sameProc = (proc, item) => {
+        if (!item.process && !item.processName) return true
+        const targets = [norm(item.process), norm(item.processName)].filter(Boolean)
+        const current = [norm(proc.name), norm(proc.code), norm(proc.skillCandidateId)].filter(Boolean)
+        return targets.some(t => current.some(c => c === t || c.indexOf(t) >= 0 || t.indexOf(c) >= 0))
+      }
+      const sameUnit = (unit, proc, item) => {
+        if (!item.unitName) return (proc.units || []).length <= 1
+        const t = norm(item.unitName)
+        const c = norm(unit.name)
+        return c === t || c.indexOf(t) >= 0 || t.indexOf(c) >= 0
+      }
+      ;(this.modelStages || []).forEach(stage => {
+        ;(stage.processes || []).forEach(proc => {
+          ;(proc.units || []).forEach(unit => {
+            items.forEach(item => {
+              if (!item) return
+              if (!sameStage(stage, item)) return
+              if (!sameProc(proc, item)) return
+              if (!sameUnit(unit, proc, item)) return
+              if (item.status === 'skipped') return
+              const v = item.value !== undefined && item.value !== '' ? item.value
+                : (item.currentValue !== undefined && item.currentValue !== '' ? item.currentValue : item.recommended)
+              if (v === undefined || v === '') return
+              const params = unit.params || []
+              const p = params.find(x => x.key === item.paramKey)
+              if (!p) return
+              if (String(p.value) === String(v)) return
+              p.value = v
+              // 录入值变了，上一次的原始单位/换算结果全部作废，交给阶段6 统一重新登记
+              if (p.unit && p.baseUnit) p.unit = p.baseUnit
+              delete p.rawValue
+              delete p.rawUnit
+              delete p.baseValue
+              delete p.baseUnit
+              p.updatedAt = '阶段6'
+              filled++
+            })
+          })
+        })
+      })
+      return filled
     },
     // 采纳智能体推荐值：一键填入推荐值并按当前流程提交确认
     adoptRecommended(item) {
@@ -1842,23 +1960,45 @@ export default {
       return { completeness: '完整性校验', consistency: '一致性校验', dqr: '数据质量校验' }[type] || '数据校验'
     },
     // 右侧校验面板：全部校验项处理完毕后，点击按钮直接进入阶段七
-    finishValidation() {
+    async finishValidation() {
+      const pending = (this.validationItems || []).filter(v => v.status !== 'resolved' && v.status !== 'skipped')
+      if (pending.length) {
+        this.$message.warning('仍有 ' + pending.length + ' 项校验未处理')
+        return
+      }
       const resolved = this.validationItems.filter(v => v.status === 'resolved')
       const skipped = this.validationItems.filter(v => v.status === 'skipped')
-      const lines = this.validationItems.map(v => `* ${v.status === 'skipped' ? '⏭️' : '✅'} ${this.valTypeName(v.type)}：【${v.stage}·${v.process}】${v.ioName}${v.status === 'skipped' ? ' 暂未补充（已跳过）' : ` ${v.value}${v.unit ? ' ' + v.unit : ''} 已确认`}`).join('\n')
+      const displayVal = (v) => {
+        if (v.value !== undefined && v.value !== '') return String(v.value)
+        if (v.currentValue !== undefined && v.currentValue !== '') return String(v.currentValue)
+        if (v.recommended !== undefined && v.recommended !== '') return String(v.recommended)
+        return '—'
+      }
+      const lines = this.validationItems.map(v => `* ${v.status === 'skipped' ? '⏭️' : '✅'} ${this.valTypeName(v.type)}：【${v.stage}·${v.process}】${v.ioName}${v.status === 'skipped' ? ' 暂未补充（已跳过）' : ` ${displayVal(v)}${v.unit ? ' ' + v.unit : ''} 已确认`}`).join('\n')
       const now = () => new Date().toLocaleTimeString('zh-CN')
+      const summaryText = this.validationItems.length
+        ? `${resolved.length} 项已处理${skipped.length ? `、${skipped.length} 项已跳过` : ''}：\n${lines}`
+        : '校验未发现待处理问题。'
       this.messages.push({
         id: 'MSG-' + Date.now(),
         role: 'assistant',
-        content: `**【阶段六：数据校验 - 全部完成】**\n${resolved.length} 项已处理${skipped.length ? `、${skipped.length} 项已跳过` : ''}：\n${lines}\n\n数据质量满足核算要求。`,
-        timestamp: now(),
-        suggestions: ['进入排放分析']
+        content: `**【阶段六：数据校验 - 全部完成】**\n${summaryText}\n\n数据质量满足核算要求。`,
+        timestamp: now()
+      })
+      // 阶段6 补充数据/确认因子之后的口径重算：单位再统一一次，并按公式库重算排放量
+      const recalc = this.recalcOrgEmissionsAfterSupplement()
+      this.messages.push({
+        id: 'MSG-' + (Date.now() + 1),
+        role: 'assistant',
+        content: this.orgUnitSummary(recalc.unitStat, recalc.calc),
+        timestamp: now()
       })
       this.messages.push({
         id: 'MSG-' + (Date.now() + 1),
         role: 'assistant',
         content: this.buildPhase7Content(),
-        timestamp: now()
+        timestamp: now(),
+        suggestions: ['进入排放分析']
       })
       this.currentStepIndex = 6
       this.validationStep = 5

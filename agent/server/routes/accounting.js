@@ -138,7 +138,23 @@ module.exports = function createAccountingRouter(db) {
       source_agent: b.sourceAgent || '', payload: toJson(b),
       created_at: b.createdAt || now, updated_at: now
     }
-    db.prepare('INSERT INTO report_archive (id,report_no,name,type,type_label,subject,standard,period,total_emission,emission_unit,status,source_agent,payload,created_at,updated_at) VALUES (@id,@report_no,@name,@type,@type_label,@subject,@standard,@period,@total_emission,@emission_unit,@status,@source_agent,@payload,@created_at,@updated_at)').run(row)
+    db.prepare(`INSERT INTO report_archive
+      (id,report_no,name,type,type_label,subject,standard,period,total_emission,emission_unit,status,source_agent,payload,created_at,updated_at)
+      VALUES (@id,@report_no,@name,@type,@type_label,@subject,@standard,@period,@total_emission,@emission_unit,@status,@source_agent,@payload,@created_at,@updated_at)
+      ON CONFLICT(id) DO UPDATE SET
+        report_no=excluded.report_no,
+        name=excluded.name,
+        type=excluded.type,
+        type_label=excluded.type_label,
+        subject=excluded.subject,
+        standard=excluded.standard,
+        period=excluded.period,
+        total_emission=excluded.total_emission,
+        emission_unit=excluded.emission_unit,
+        status=excluded.status,
+        source_agent=excluded.source_agent,
+        payload=excluded.payload,
+        updated_at=excluded.updated_at`).run(row)
     res.json(ok(toReport(db.prepare('SELECT * FROM report_archive WHERE id = ?').get(row.id))))
   })
 

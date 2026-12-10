@@ -102,7 +102,7 @@ tasks.unshift({
     { id: 'step-ice-1', name: '产品建模', detail: '根据燃油汽车ICE-A160的BOM表与5阶段工艺路线(原材料获取/整车生产/整车分销/使用环节/报废拆解)，构建产品碳足迹核算模型，功能单位1台，系统边界摇篮到坟墓(Cradle-to-Grave)', status: 'completed', startTime: '2026-07-14 20:30:15', duration: 45, result: '成功' },
     { id: 'step-ice-2', name: 'LCI数据采集', detail: '采集原材料获取(铸造铝合金/非合金钢/热塑性塑料等13项)+整车生产(涂装/焊接/冲压/总装4工序23项)+整车分销(国际海运/公路/国内水运/公路5项)+使用环节(汽油使用/生产+轮胎/润滑剂/蓄电池等13项)+报废拆解(废塑料/废钢/柴油等11项)全生命周期清单数据，共58个排放源', status: 'running', startTime: '2026-07-14 20:31:00', duration: 120, result: '处理中' },
     { id: 'step-ice-3', name: '排放分配', detail: '对整车生产多工序共线生产场景(涂装/焊接/冲压/总装)进行排放量分配，基于物理关系分配方法', status: 'pending', startTime: null, duration: 0, result: null },
-    { id: 'step-ice-4', name: '碳足迹计算', detail: '依据ISO 14067标准计算燃油汽车全生命周期碳足迹，预估15501.4 kgCO2e/台，使用环节占82.8%', status: 'pending', startTime: null, duration: 0, result: null },
+    { id: 'step-ice-4', name: '碳足迹计算', detail: '依据ISO 14067标准计算燃油汽车全生命周期碳足迹，预估15501.4 kgCO₂e/台，使用环节占82.8%', status: 'pending', startTime: null, duration: 0, result: null },
     { id: 'step-ice-5', name: '碳标签生成', detail: '生成燃油汽车ICE-A160产品碳标签与碳足迹声明，支持第三方核验与供应链碳披露', status: 'pending', startTime: null, duration: 0, result: null }
   ],
   summary: '燃油汽车ICE-A160(1.6L排量)产品碳足迹核算任务，覆盖5个生命周期阶段58个排放源，使用环节汽油燃烧排放占绝对主导(82.8%)'

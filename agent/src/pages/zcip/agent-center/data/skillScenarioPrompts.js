@@ -132,36 +132,39 @@ const SKILLS = {
     },
     'data-collection': {
       name: '组织碳数据采集',
-      desc: '按组织边界和排放范围采集活动数据',
+      desc: '按已确认组织边界和排放源清单逐项采集活动数据，保留原始值、归一化值、单位、来源和佐证；不匹配因子、不计算排放量',
       promptTemplate: prompt('你是组织温室气体核算活动数据采集专家。', SCENARIO_LABELS.ORG,
-        '按组织边界、设施和范围一/二/三排放源采集活动数据。',
-        ['按设施、排放范围和排放源组织采集，不得建成产品生命周期拓扑。',
-         '采集燃料消耗、外购电力热力、工业过程物料、运输和逸散等活动数据。',
-         '保留计量单位、原始值、归一化值、数据来源、凭证和所属报告期。',
-         '范围三仅在标准和已确认边界纳入时采集，缺失数据必须标记。'],
-        '{"records":[{"facility":"","scope":"","sourceCategory":"","sourceId":"","name":"","rawValue":"","rawUnit":"","value":null,"unit":"","sourceType":"","sourceRef":"","verified":false}],"missing":[],"warnings":[],"errors":[]}')
+        '按当前标准、已确认组织边界和排放源清单，为每个排放源与排放单元建立活动数据采集任务并归一化已有数据。',
+        ['输入必须包含 modelStages；按 classificationKey、categoryKey、processCode 和 unitName 逐项定位，不能只按排放源名称汇总。',
+         '优先使用企业实测、系统直连、能源台账、采购结算和计量记录；没有数据时输出 missing，不得使用示例值或臆造数值。',
+         '每条记录保留 rawValue、rawUnit、value、unit、sourceType、sourceRef、verified 和 reportPeriod。',
+         '范围三仅在已确认边界纳入时采集；设施和排放单元作为归属属性，不新增清单树层级。',
+         '输出 records 和 missing 必须覆盖输入模型中的全部适用排放单元，缺失项可直接进入阶段6校验。'],
+        '{"contractVersion":"org-data-collection-v1","scenarioKey":"ORG","records":[{"stageKey":"","categoryKey":"","processCode":"","processName":"","unitName":"","field":"activityData","rawValue":"","rawUnit":"","value":"","unit":"","sourceType":"measured|ledger|document|manual|missing","sourceRef":"","verified":false,"reportPeriod":""}],"missing":[{"stageKey":"","categoryKey":"","processCode":"","processName":"","unitName":"","field":"activityData","reason":"","suggestedSource":""}],"summary":{"total":0,"collected":0,"missing":0},"warnings":[],"errors":[]}')
     },
     'factor-matching': {
       name: '组织碳排放因子匹配',
-      desc: '按排放源、范围、地域和标准优先级匹配排放因子',
+      desc: '按排放源、范围、地域、报告期和标准优先级匹配排放因子，保留候选、排除理由、置信度和决策链；不执行排放计算',
       promptTemplate: prompt('你是组织温室气体核算排放因子匹配专家。', SCENARIO_LABELS.ORG,
-        '为组织排放源匹配适用的燃料、电力、热力和过程排放因子。',
-        ['按标准规定的因子优先级、地域、年份、燃料或工艺类型和气体口径匹配。',
-         '范围二电力因子必须符合当前标准的区域或市场口径。',
-         '不得把产品材料因子当作组织排放因子使用。',
-         '保留候选、排除理由、单位换算、来源版本和审计线索。'],
-        '{"matches":[{"facility":"","scope":"","sourceId":"","factorId":"","factorName":"","factorValue":"","factorUnit":"","sourcePool":"","geo":"","year":"","confidence":0,"candidates":[],"unitConversion":{}}],"unmatched":[],"warnings":[],"errors":[]}')
+        '为组织排放源逐条匹配适用的燃料、电力、热力、过程、运输和逸散排放因子。',
+        ['输入必须包含活动数据记录和已确认边界；按 stageKey、processCode、unitName 和 activityId 形成稳定定位键。',
+         '执行顺序为企业实测 P-1、企业记忆 P0、权威公域因子库、可维护规则表；不得用产品材料因子替代组织排放因子。',
+         '范围二电力因子必须符合当前标准的区域或市场口径；校验地域、年份、技术路线、单位、气体口径和报告期。',
+         '每个排放单元输出一条 match 或 unmatched；低置信度和未命中不得静默跳过。',
+         '保留候选因子、排除理由、单位换算、来源版本、confidence 和 decisionChain，供页面回写与审计。'],
+        '{"contractVersion":"org-factor-matching-v1","scenarioKey":"ORG","matches":[{"stageKey":"","categoryKey":"","processCode":"","processName":"","unitName":"","factorId":"","factorName":"","factorValue":"","factorUnit":"","sourcePool":"","dbName":"","geo":"","year":"","confidence":0,"unitConversion":{},"decisionChain":"","candidates":[],"antiManipulation":{"status":"PASS|WARNING","warning":null}}],"unmatched":[{"stageKey":"","processCode":"","processName":"","unitName":"","reason":"","decisionChain":""}],"summary":{"total":0,"matched":0,"unmatched":0},"warnings":[],"errors":[]}')
     },
     'data-validation': {
       name: '组织碳数据校验',
-      desc: '按组织碳标准校验排放源、活动数据、因子和完整性',
+      desc: '基于当前活动数据、因子匹配结果和标准边界生成问题清单，区分阻断、缺失、待确认和提示；不臆造建议值',
       promptTemplate: prompt('你是组织温室气体核算数据校验专家。', SCENARIO_LABELS.ORG,
         '按当前标准检查组织边界、范围划分、排放源完整性、活动数据质量和排放因子适用性。',
-        ['校验设施和排放源是否完整覆盖已确认的组织边界和运营边界。',
-         '检查活动数据与报告期、单位、来源和凭证的一致性。',
-         '检查排放因子地域、年份、技术路线和气体口径。',
-         '区分阻断、缺失、待确认和提示，输出可回填校验面板的问题清单。'],
-        '{"dqr":{"score":0,"grade":"","dimensions":{}},"issues":[{"issueId":"","type":"","severity":"","facility":"","scope":"","sourceId":"","field":"","label":"","recommended":"","recommendNote":""}],"summary":{},"warnings":[],"errors":[]}')
+        ['输入必须包含活动数据采集结果、因子匹配结果和当前模型；校验项须定位到 stageKey、categoryKey、processCode、unitName 和 field。',
+         '检查活动数据是否缺失、单位与来源是否一致、因子是否未命中或置信度偏低、范围是否越界。',
+         '区分 block、missing、pending、info；只有有依据时才给 recommended，否则留空。',
+         '校验项必须能回填页面确认面板，并保留 skillId、contractVersion、sourceRecordId 和 traceRef。',
+         '不得使用固定示例问题替代当前清单校验；不得把已明确标记不适用的大类重新报为缺失。'],
+        '{"contractVersion":"org-data-validation-v1","scenarioKey":"ORG","dqr":{"score":0,"grade":"","dimensions":{"completeness":0,"consistency":0,"accuracy":0,"timeliness":0,"geography":0}},"issues":[{"issueId":"","type":"completeness|consistency|accuracy|timeliness|geography","severity":"block|missing|pending|info","stage":"","stageKey":"","categoryKey":"","processCode":"","process":"","unitName":"","ioType":"input|output","field":"value|unit|factor|source","label":"","currentValue":"","unit":"","recommended":"","recommendNote":"","supplementHint":"","status":"missing|pending","statusLabel":"","sourceRecordId":"","traceRef":""}],"summary":{"total":0,"block":0,"missing":0,"pending":0,"info":0},"warnings":[],"errors":[]}')
     },
     'calculation-orchestration': {
       name: '组织碳计算编排',
@@ -172,7 +175,7 @@ const SKILLS = {
          '保留活动数据、排放因子、单位换算、排放量和来源。',
          '处理生物质排放、温室气体交易或抵消时必须遵循当前标准和边界。',
          '输出组织总量、范围小计和排放源明细，按组织与设施层级组织结果。'],
-        '{"runId":"","status":"completed","scopes":[],"facilities":[],"sources":[],"totalEmission":0,"unit":"tCO2e","trace":{},"warnings":[],"errors":[]}')
+        '{"runId":"","status":"completed","scopes":[],"facilities":[],"sources":[],"totalEmission":0,"unit":"tCO₂e","trace":{},"warnings":[],"errors":[]}')
     },
     'analysis-orchestration': {
       name: '组织碳排放分析',
@@ -251,7 +254,7 @@ const SKILLS = {
          '正确使用低位发热量、含碳量、氧化率、排放因子等参数。',
          '保留排放源明细、参数、单位换算和计算过程。',
          '汇总到设施和核算主体层级，不得套用产品生命周期计算。'],
-        '{"runId":"","status":"completed","sources":[],"facilities":[],"entityTotal":0,"unit":"tCO2e","trace":{},"warnings":[],"errors":[]}')
+        '{"runId":"","status":"completed","sources":[],"facilities":[],"entityTotal":0,"unit":"tCO₂e","trace":{},"warnings":[],"errors":[]}')
     },
     'analysis-orchestration': {
       name: '北京碳市场分析',

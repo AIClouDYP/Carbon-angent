@@ -135,15 +135,18 @@ export default {
         return pendIds.length ? ['下载材料清单', '上传自评材料'] : ['下载材料清单']
       }
       if (i === 1) {
-        // 阶段2 数据收集与校验（新结构：指标→参数→确认）
+        return ['查看核算模型', '下一步：数据收集与校验']
+      }
+      if (i === 2) {
+        // 阶段3 数据收集与校验（指标→参数→确认）
         const pc = this.collectPendingCount || { missing: 0, pending: 0, total: 0 }
         if (pc.total) {
-          return ['下一项待处理', '确认当前参数', '数据清单说明']
+          return ['确认当前参数', '数据清单说明']
         }
         return ['数据清单说明', '下一步：指标核算与评价']
       }
-      if (i === 2) {
-        // 阶段3 指标核算与评价
+      if (i === 3) {
+        // 阶段4 指标核算与评价
         return ['查看核算明细', '下一步：数据溯源与材料归档']
       }
       if (i < last) {
@@ -189,15 +192,6 @@ export default {
     },
 
     processActiveInput(input) {
-      // 阶段4：确认/调整建设目标（与底部确认按钮、①标题区「调整目标」同链路，引导语随确认状态切换；silent 防止双重推送）
-      if (this.currentStepIndex === 3 && (input.includes('确认建设目标') || input.includes('调整建设目标'))) {
-        if (input.includes('调整')) {
-          this.phaseOps.goalConfirmed = false
-          return this.buildOptGuideHtml()
-        }
-        this.toggleGoalConfirm(true)
-        return this.buildGoalConfirmedGuideHtml()
-      }
       // 阶段1：下载材料清单（资格证明材料备料清单，已匹配/待上传分状态）
       if (this.currentStepIndex === 0 && (input.includes('材料清单') || (input.includes('下载') && input.includes('材料')))) {
         const q = this.phaseDetails[0].qualification
@@ -225,31 +219,35 @@ export default {
       }
       // 材料上传识别（阶段2：上传 + 材料指令短名）
       // 阶段2：下一项待处理
-      if (this.currentStepIndex === 1 && input.includes('下一项')) {
+      if (this.currentStepIndex === 2 && input.includes('下一项')) {
         this.locateNextPending()
         return null // 引导由 locateNextPending 推送
       }
       // 阶段2：确认当前参数
-      if (this.currentStepIndex === 1 && input.includes('确认当前参数')) {
+      if (this.currentStepIndex === 2 && input.includes('确认当前参数')) {
         if (!this.currentCollectParam) {
           return '请先在右侧单击某个参数行（或点「下一项待处理」），再执行确认。'
         }
         return '请在右侧点击该参数的状态标签（待确认 → 已确认）完成确认；也可点「下一项待处理」继续。'
       }
       // 阶段2：数据清单说明
-      if (this.currentStepIndex === 1 && (input.includes('数据清单') || input.includes('清单说明'))) {
+      if (this.currentStepIndex === 2 && (input.includes('数据清单') || input.includes('清单说明'))) {
         const pc = this.collectPendingCount || { missing: 0, pending: 0, total: 0 }
+        const groups = (this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []
+        const catCount = {}
+        groups.forEach(g => { catCount[g.category] = (catCount[g.category] || 0) + 1 })
+        const catText = Object.keys(catCount).map(c => c + ' ' + catCount[c]).join(' / ')
         return '<strong>数据收集清单说明</strong><br/><br/>' +
           '<div style="padding:10px 12px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;margin:8px 0;line-height:1.9;">' +
-          '按 <b>评价指标 → 计算参数 → 参数详情</b> 组织，共 14 项指标、5 个一级分类（能源低碳化 4 / 资源高效化 4 / 生产洁净化 3 / 产品绿色化 2 / 用地集约化 1）。<br/>' +
+          '按 <b>评价指标 → 计算参数 → 参数详情</b> 组织，共 ' + groups.length + ' 项指标（' + catText + '）。<br/>' +
           '每项参数包含：数值、数据源（底座/材料）、状态（待补充/待确认/已确认）。<br/>' +
           '<b>单位产品类指标</b>（1.1 / 3.1 / 4.4）按产品分组：独立计量产品各自成组，分摊产品共用计量项后按产量比例分摊。' +
           '</div>' +
           '当前待处理：<b style="color:#E6A23C;">待补充 ' + pc.missing + ' · 待确认 ' + pc.pending + '</b><br/>' +
           '→ 点顶部「下一项待处理」逐项推进，或直接单击右侧参数行查看详情'
       }
-      if (input.includes('上传') && this.currentStepIndex === 1) {
-        const mhs = this.phaseDetails[1].materialHints
+      if (input.includes('上传') && this.currentStepIndex === 2) {
+        const mhs = this.phaseDetails[1].materialHints || []
         const idx = mhs.findIndex(m => m.cmd && input.includes(m.cmd))
         if (idx > -1) {
           if (mhs[idx].status === 'done') {
@@ -261,9 +259,6 @@ export default {
       }
       if (input.includes('下一步') || input.includes('继续') || input.includes('数据确认')) {
         // 阶段4：目标未确认 → 引导先确认；已确认（措施默认全采纳，可取消）→ 放行推进
-        if (this.currentStepIndex === 3 && !this.phaseOps.goalConfirmed) {
-          return '请先完成建设目标设定：在右侧调整建设期与各指标期末目标值（核心 3 项不得低于官方要求），点击底部「确认建设目标」或直接输入「确认建设目标」。'
-        }
         if (this.currentStepIndex < this.phases.length - 1) {
           this.nextPhase()
           return null // 阶段进入引导消息由 nextPhase 统一推送
@@ -281,11 +276,11 @@ export default {
         return this.getLibraryInfo()
       }
       // 阶段3双页签切换指令
-      if (this.currentStepIndex === 1 && (input.includes('待处理') || input.includes('待补充'))) {
+      if (this.currentStepIndex === 2 && (input.includes('待处理') || input.includes('待补充'))) {
         this.phaseOps.dataTab = 'validation'
         return '<strong>已切换至「待补充 / 待确认」页签</strong><br/><br/>右侧展示待处理清单：明细可下载、支持上传佐证材料、逐项填报数值 / 确认口径，每项可关联佐证材料库已有材料或上传新材料。'
       }
-      if (this.currentStepIndex === 1 && (input.includes('活动数据') || input.includes('采集清单'))) {
+      if (this.currentStepIndex === 2 && (input.includes('活动数据') || input.includes('采集清单'))) {
         this.phaseOps.dataTab = 'activity'
         return '<strong>已切换至「活动数据与因子」页签</strong><br/><br/>按指标分组（指标 → 数据项）展示：每个输入项的活动数据与匹配因子成对呈现、数值可直接修正，每行数据 / 因子可独立关联或上传证明材料；填报指标直接填报结果值。'
       }
@@ -308,28 +303,12 @@ export default {
 
     // ===== 信息卡片 =====
     startNewTask(input) {
-      // 绿色工厂：直接创建任务并进入详情（不弹窗确认）
-      // 默认：评价依据 = 最新政策版本；主体类型 = 制造型企业；评价年度 = 政策要求年
-      const plan = this.planVersions[0]
-      const name = this.autoFactoryName
-      const baseYear = String(plan.baselineYear)
-      const sameYear = this.taskList.find(t => t.factoryName === name && String(t.baselineYear) === baseYear)
-      if (sameYear) {
-        this.$nextTick(() => { this.continueTask(sameYear) })
-        return '<strong>已进入现有自评任务</strong><br/>' +
-          '<div style="padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;margin:8px 0;">' +
-          '「<b>' + name + '</b>」评价年度 ' + baseYear + ' 年 · 制造型企业<br/>' +
-          '正在加载任务详情，可继续推进流程。' +
-          '</div>'
-      }
-      const task = this.createTask(name, 'GF', 'manufacturing', plan)
-      task.baselineYear = baseYear
-      this.$nextTick(() => { this.continueTask(task) })
-      return '<strong>已创建自评任务</strong><br/>' +
+      // 统一走新建任务对话框：用户确认评价依据、主体类型和评价年度后再创建
+      this.openNewTaskDialog()
+      return '<strong>新建绿色工厂自评任务</strong><br/>' +
         '<div style="padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;margin:8px 0;">' +
-        '「<b>' + name + '</b>」· 制造型企业 · 评价年度 ' + baseYear + ' 年<br/>' +
-        '评价依据：' + plan.label + '<br/>' +
-        '正在进入任务详情...' +
+        '请在弹窗中确认评价依据、评价主体类型和评价年度，点击「创建并进入」后开始自评。<br/>' +
+        '同一企业、同一评价年度的任务已存在时，系统会提示进入已有任务。' +
         '</div>'
     },
 

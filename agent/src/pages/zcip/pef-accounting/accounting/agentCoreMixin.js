@@ -1,8 +1,11 @@
 import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@/utils/factorMatchingService'
+import { convertQuantity } from '../../agent-center/data/units'
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
 import { loadPefStandardsForAgent, ensureSeed, loadStandardsForScenarioFromBackend, getBoundaryDefaults } from '@/utils/policyStandardService'
 import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
 import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
+import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collectUnitBasis'
+import { forEachFlow, unifyFlow, recalcFlows, basisSummaryLines } from '@/pages/zcip/agent-center/data/collectUnitRecalc'
 ﻿export default {
   data() {
     return {
@@ -177,7 +180,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
       validationStep: 0,
       validationActiveTab: 'validation',
       validationItems: this.createDefaultValidationItems(),
-      supplementFiles: []
+      supplementFiles: [],
+      // 采集层单位统一（阶段4 内部口径 / 阶段6 重算留痕；阶段4 不对外展示）
+      collectUnitStat: null,
+      collectUnitCalc: null
     }
   },
   watch: {
@@ -999,24 +1005,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
       return null
     },
     // ===== C-PSTGT-E 智能因子匹配引擎 (v2.0 全景闭环核心算法) =====
-    // 单元换算辅助：支持 MWh<->kWh, t<->kg, Nm3<->m3 等
+    // 单元换算统一由共享工具 units.js 提供（支持 万kWh / 吨 / 万Nm³ 等写法与量纲校验），
+    // 不再各自维护 IF 链；无法换算时返回原值并带 error，由调用方在证据链里展示。
     normalizeUnitAndQuantity(val, rawUnit, targetUnit) {
-      let v = parseFloat(val) || 0
-      let multiplier = 1
-      const u1 = (rawUnit || '').trim().toLowerCase()
-      const u2 = (targetUnit || '').trim().toLowerCase()
-      if (u1 === u2) return { val: v, multiplier: 1, converted: false }
-      // 电能
-      if (u1 === 'mwh' && u2 === 'kwh') { v *= 1000; multiplier = 1000 }
-      else if (u1 === 'kwh' && u2 === 'mwh') { v /= 1000; multiplier = 0.001 }
-      // 质量
-      else if (u1 === 't' && u2 === 'kg') { v *= 1000; multiplier = 1000 }
-      else if (u1 === 'kg' && u2 === 't') { v /= 1000; multiplier = 0.001 }
-      else if (u1 === 'g' && u2 === 'kg') { v /= 1000; multiplier = 0.001 }
-      // 体积
-      else if (u1 === 'nm³' && u2 === 'm³') { multiplier = 1 }
-      else if (u1 === 'l' && u2 === 'm³') { v /= 1000; multiplier = 0.001 }
-      return { val: v, multiplier, converted: multiplier !== 1 }
+      return convertQuantity(val, rawUnit, targetUnit)
     },
 
     // 执行 C-PSTGT-E 完整决策链匹配
@@ -1025,8 +1017,9 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
       const taskRegion = (this.boundaryConfig && this.boundaryConfig.region) || '华东'
       // 调用公共轻量匹配服务
       const trace = matchFactor(item, 'footprint', { region: taskRegion, standard, stageKey })
-      item.factor = trace.selected.factorValue
-      item.factorUnit = trace.selected.factorUnit
+      // 规则引用的因子失效等情况下 selected 为空：不写入 undefined，交由界面按 evidenceTrace 提示转人工确认
+      item.factor = trace.selected ? trace.selected.factorValue : ''
+      item.factorUnit = trace.selected ? trace.selected.factorUnit : ''
       item.evidenceTrace = trace
       return trace
     },
@@ -1981,11 +1974,11 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
               inputs: [
                 { name: '市电', value: '2800', unit: 'kWh', factor: '0.581', factorUnit: 'kgCO₂e/kWh', flowType: 'elementary', listType: 'energy' },
                 { name: '光伏电', value: '180', unit: 'kWh', factor: '0.048', factorUnit: 'kgCO₂e/kWh', flowType: 'elementary', listType: 'energy' },
-                { name: 'CO2', value: '0.12', unit: 't', factor: '0.705', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'resource' },
+                { name: 'CO₂', value: '0.12', unit: 't', factor: '0.705', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'resource' },
                 { name: '水', value: '120', unit: 't', factor: '0.193', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'resource' }
               ],
               outputs: [
-                { name: 'CO2', value: '0.12', unit: 't', factor: '1.401', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'waste_gas' },
+                { name: 'CO₂', value: '0.12', unit: 't', factor: '1.401', factorUnit: 'kgCO₂e/t', flowType: 'elementary', listType: 'waste_gas' },
                 { name: '废水', value: '85', unit: 'm³', factor: '0.296', factorUnit: 'kgCO₂e/m³', flowType: 'elementary', listType: 'wastewater' }
               ]
             },
@@ -2291,6 +2284,35 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
         }
       }
       return issues
+    },
+    // ===== 采集层单位统一（阶段4 采集收尾 + 阶段6 补充后重算，同一份口径） =====
+    // 流级口径：AD = value × unit，EF = factor × factorUnit；乘得通才写 baseValue/baseUnit。
+    collectUnitBasis(phase) {
+      const unitStat = this.collectUnitUnify(this.modelStages || [], { phase: phase || 4 })
+      const calcStat = this.collectUnitRecalc(this.modelStages || [], { phase: phase || 6 })
+      this.collectUnitStat = unitStat
+      this.collectUnitCalc = calcStat
+      return { unitStat, calcStat, summary: basisSummaryLines(unitStat, calcStat) }
+    },
+    recalcEmissionsAfterSupplement() {
+      return this.collectUnitBasis(6)
+    },
+    collectUnitUnify(modelStages, opt) {
+      const stat = newBasisStat((opt && opt.phase) || 4)
+      forEachFlow(modelStages, (flow, proc) => {
+        const res = unifyFlow(flow)
+        tallyBasis(stat, res, { process: proc.name, unit: flow.name })
+      })
+      return stat
+    },
+    collectUnitRecalc(modelStages, opt) {
+      return recalcFlows(modelStages, { scenario: 'PEF', standardCode: this.selectedStandard || '', phase: (opt && opt.phase) || 6 })
+    },
+    collectUnitSummary(phase) {
+      if (!this.collectUnitCalc) return ''
+      const lines = basisSummaryLines(this.collectUnitStat, this.collectUnitCalc)
+      if (!lines.length) return ''
+      return '**【单位口径统一 · 阶段' + (phase || 4) + '】**\n' + lines.map(x => '- ' + x).join('\n')
     },
   },
   mounted() {

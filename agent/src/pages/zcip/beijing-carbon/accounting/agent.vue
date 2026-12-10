@@ -173,36 +173,53 @@
               @select-all="selectAllFactorLibs"
               @elec-mode-change="onElecFactorModeChange"
             >
-              <!-- ① 组织边界 -->
+              <!-- ① 核算主体边界 -->
               <div class="boundary-edit-row">
-                <span class="boundary-edit-label">组织边界</span>
-                <el-select value="operational" size="mini" class="boundary-edit-control" disabled>
+                <span class="boundary-edit-label">核算主体边界</span>
+                <el-select v-model="boundaryConfig.lifecycleScope" size="mini" class="boundary-edit-control" @change="onBoundaryEdit('lifecycleScope')">
                   <el-option label="法人边界（运营控制权法）" value="operational"></el-option>
+                  <el-option label="财务控制权法" value="financial"></el-option>
+                  <el-option label="股权比例法" value="equity"></el-option>
                 </el-select>
               </div>
-              <!-- ② 核算范围 -->
-              <div class="boundary-edit-row">
-                <span class="boundary-edit-label">核算范围</span>
-                <div class="boundary-edit-group">
-                  <el-select v-model="boundaryConfig.unitType" size="mini" class="boundary-edit-type" @change="onBoundaryEdit('unitType')">
-                    <el-option label="范围1+2" value="scope12"></el-option>
-                  </el-select>
-                  <div class="boundary-edit-detail-text" title="按选定范围自动生成">{{ boundaryConfig.unitDetail }}</div>
+              <!-- ② 纳入类别 -->
+              <div class="boundary-edit-row boundary-classification-row">
+                <div class="boundary-classification-head">
+                  <span class="boundary-edit-label">纳入类别</span>
+                  <span class="boundary-classification-scheme">{{ boundaryConfig.classificationScheme === 'bj-direct-indirect' ? '北京直接/间接排放' : '标准分类' }}</span>
+                  <span class="boundary-classification-count">已选 {{ selectedClassificationCount }} / {{ (boundaryConfig.classificationOptions || []).length }}</span>
+                </div>
+                <div class="boundary-classification-options">
+                  <button
+                    v-for="opt in boundaryConfig.classificationOptions || []"
+                    :key="opt.key"
+                    type="button"
+                    :class="['boundary-classification-chip', { 'is-active': isClassificationSelected(opt.key) }]"
+                    @click="toggleClassification(opt.key)">
+                    <i :class="isClassificationSelected(opt.key) ? 'el-icon-check' : 'el-icon-plus'"></i>
+                    <span>{{ opt.label }}</span>
+                  </button>
                 </div>
               </div>
-              <!-- ③ 数据归集方式 -->
+              <!-- ③ 数据归集方式（标准约束，UI 与产品碳足迹一致） -->
               <div class="boundary-edit-row">
                 <span class="boundary-edit-label">数据归集方式</span>
-                <el-select v-model="boundaryConfig.aggregationRule" size="mini" class="boundary-edit-control" @change="onBoundaryEdit('aggregationRule')">
+                <template v-if="boundaryLockedFields.aggregationRule">
+                  <span class="boundary-locked-value">{{ allocationRuleLabel }}</span>
+                  <el-tag size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
+                  <span class="boundary-locked-detail">{{ boundaryLockedFields.aggregationRule }}</span>
+                </template>
+                <el-select v-else v-model="boundaryConfig.aggregationRule" size="mini" class="boundary-edit-control" @change="onBoundaryEdit('aggregationRule')">
                   <el-option label="按设施归集" value="facility"></el-option>
                   <el-option label="按部门分摊" value="dept"></el-option>
                   <el-option label="总部统一归集" value="hq"></el-option>
                 </el-select>
               </div>
-              <!-- ④ 重要性/实质性标准（北京碳市场口径） -->
+              <!-- ④ 重要性/实质性标准（标准约束，UI 与产品碳足迹一致） -->
               <div class="boundary-edit-row">
                 <span class="boundary-edit-label">重要性标准</span>
-                <span class="boundary-readonly-text">{{ boundaryConfig.materialityRule }}</span>
+                <span class="boundary-locked-value boundary-locked-long">{{ boundaryConfig.materialityRule }}</span>
+                <el-tag size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
               </div>
             </boundary-stage-panel>
           </div>
@@ -230,8 +247,8 @@
             </div>
           </div>
 
-          <!-- 页签1：待补充 / 待确认清单（仅阶段6） -->
-          <div v-if="currentStepIndex === 5 && validationActiveTab === 'validation'" class="val-tab-content">
+          <!-- 页签1：待补充 / 待确认清单（仅阶段6，三段固定分区） -->
+          <div v-if="currentStepIndex === 5 && validationActiveTab === 'validation'" class="val-tab-content val-tab-fixed">
 
             <!-- ① 补充/确认清单（全宽，可下载） -->
             <div class="val-section val-checklist-section">
@@ -249,17 +266,19 @@
                 <el-button size="mini" type="text" icon="el-icon-download" @click="downloadMissingChecklist">下载清单</el-button>
               </div>
               <div class="val-checklist-body">
-                <div v-for="item in validationItems.filter(v => v.status !== 'resolved' && v.status !== 'skipped')" :key="'ck-' + item.id" class="checklist-item">
+                <div v-for="item in pendingValidationItems" :key="'ck-' + item.id" :data-issue-id="'ck-' + item.id" class="checklist-item">
                   <div class="checklist-item-info">
                     <i :class="item.status === 'missing' ? 'el-icon-error' : 'el-icon-question'" :style="{ color: item.status === 'missing' ? '#f56c6c' : '#e6a23c', fontSize: '14px' }"></i>
                     <span class="checklist-item-name">{{ item.ioName || item.name || item.label }}</span>
                     <el-tag size="mini" :type="item.status === 'missing' ? 'danger' : 'warning'" effect="plain">{{ item.stage }}</el-tag>
                     <el-tag size="mini" type="info" effect="plain">{{ item.statusLabel }}</el-tag>
+                    <el-tag v-if="item.paramKey" size="mini" type="success" effect="plain">清单处理</el-tag>
                   </div>
                   <div class="checklist-item-desc">{{ item.label }}</div>
                   <div class="checklist-item-suggest">
                     <i class="el-icon-paperclip"></i>
                     <span>建议上传：{{ item.supplementHint || '相关数据台账/清单文件' }}</span>
+                    <el-button size="mini" type="text" icon="el-icon-position" style="margin-left:auto" @click="focusBjIssue(item)">在数据清单中定位</el-button>
                   </div>
                 </div>
                 <div v-if="validationItems.filter(v => v.status === 'resolved').length > 0" class="checklist-resolved-tip">
@@ -301,136 +320,33 @@
               </div>
             </div>
 
-            <!-- ③ 可编辑列表（全宽，逐项填报/确认） -->
-            <div class="val-section val-edit-section">
-              <div class="val-section-header">
-                <div class="val-section-title">
-                  <i class="el-icon-edit-outline"></i>
-                  <span>逐项填报 / 确认</span>
-                </div>
-              </div>
-              <div class="val-edit-list">
-                <div v-for="item in validationItems" :key="item.id" class="validation-task-card" :class="`is-status-${item.status}`">
-                  <div class="vtc-header">
-                    <div class="vtc-title">
-                      <el-tag size="mini" effect="dark" type="info">{{ item.stage }}</el-tag>
-                      <i class="el-icon-arrow-right vtc-arrow"></i>
-                      <el-tag size="mini" effect="plain" type="success">{{ item.process }}</el-tag>
-                      <span class="vtc-problem-desc">
-                        <i :class="item.status === 'missing' ? 'el-icon-warning-outline' : 'el-icon-info'" :style="{ color: item.status === 'missing' ? '#f56c6c' : '#e6a23c', marginRight: '4px' }"></i>
-                        {{ item.label }}
-                      </span>
-                    </div>
-                    <div class="vtc-status">
-                      <el-tag size="small" :type="statusTagType(item.status)">{{ item.statusLabel }}</el-tag>
-                    </div>
-                  </div>
-                  <div class="vtc-body">
-                    <div class="vtc-data-field">
-                      <span class="vtc-label">{{ item.ioType === 'input' ? '输入项' : '输出项' }}名称：</span>
-                      <span class="vtc-value-name">{{ item.ioName || item.name || '—' }}</span>
-                    </div>
-                    <div class="vtc-data-field">
-                      <span class="vtc-label">{{ item.status === 'missing' ? '待填报数值' : '待确认数值' }}：</span>
-                      <div v-if="item.status !== 'resolved' && item.status !== 'skipped'" class="vtc-input-group">
-                        <el-input size="small" v-model="item.value" placeholder="请输入..." style="width: 140px;">
-                          <template slot="append" v-if="item.unit">{{ item.unit }}</template>
-                        </el-input>
-                      </div>
-                      <div v-else class="vtc-readonly-val">
-                        <strong>{{ item.value || '—' }}</strong>
-                      </div>
-                    </div>
-                    <div class="vtc-data-field vtc-recommend-field" v-if="item.recommended !== undefined && item.status !== 'resolved' && item.status !== 'skipped'">
-                      <span class="vtc-label">智能体推荐值：</span>
-                      <span class="vtc-recommend-val">{{ item.recommended }}{{ item.unit ? ' ' + item.unit : '' }}</span>
-                      <span class="vtc-recommend-note">{{ item.recommendNote }}</span>
-                      <el-button type="text" size="mini" class="vtc-adopt-btn" @click="adoptRecommended(item)">采纳</el-button>
-                    </div>
-                    <div class="vtc-actions">
-                      <el-button v-if="item.status !== 'resolved' && item.status !== 'skipped'" size="small" :type="item.status === 'missing' ? 'primary' : 'warning'" @click="handleValItemClick(item)">
-                        <i class="el-icon-check"></i> {{ item.status === 'missing' ? '提交填报' : '确认数据' }}
-                      </el-button>
-                      <span v-else-if="item.status === 'resolved'" class="vtc-resolved-mark"><i class="el-icon-circle-check"></i> 已处理</span>
-                      <span v-else class="vtc-skipped-mark"><i class="el-icon-remove-outline"></i> 已跳过</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- 全部校验项处理完毕后的下一步入口 -->
-            <div class="val-next-bar" v-if="currentStepIndex === 5 && validationAllResolved">
-              <el-button type="primary" size="small" @click="finishValidation"><i class="el-icon-right"></i> 确认数据，进入下一步</el-button>
+            <!-- 底部操作栏（固定在页签底部） -->
+            <div class="val-next-bar val-fixed-bar">
+              <span v-if="pendingValidationCount > 0" class="val-bar-tip">
+                <i class="el-icon-warning-outline"></i>
+                还有 {{ pendingValidationCount }} 项待处理，请在「数据清单」中逐行确认
+              </span>
+              <span v-else class="val-bar-tip is-done">
+                <i class="el-icon-circle-check"></i>
+                全部校验项已处理，可进入下一阶段
+              </span>
+              <el-button v-if="pendingValidationCount > 0" size="small" @click="validationActiveTab = 'activity'">
+                去数据清单处理
+              </el-button>
+              <el-button v-else type="primary" size="small" @click="finishValidation">
+                <i class="el-icon-check"></i> 确认数据，进入下一步
+              </el-button>
             </div>
 
           </div>
-
-          <!-- 页签0：整体质量评估（仅阶段6，保留作为可选页签） -->
-          <div v-if="currentStepIndex === 5 && validationActiveTab === 'quality'" class="val-tab-content quality-tab">
-            <!-- 加权质量分 + DQR 环形图 -->
-            <div class="qa-row-2">
-              <div class="qa-hero qa-hero-clickable" title="点击查看质量分解读" @click="onQaChartClick('score')">
-                <div class="qa-hero-score">
-                  <span class="qa-score-num">{{ qualityAssessment.weightedScore }}</span>
-                  <span class="qa-score-max">/ 5.0</span>
-                </div>
-                <div class="qa-hero-meta">
-                  <span :class="['qa-grade', 'is-' + qualityAssessment.weightedGrade.toLowerCase()]">{{ qualityAssessment.weightedGrade }} 级</span>
-                  <span class="qa-hero-label">加权质量分</span>
-                </div>
-              </div>
-              <div class="qa-card qa-card-chart">
-                <div class="qa-card-title"><i class="el-icon-pie-chart"></i> DQR 分布</div>
-                <div ref="qaDqrChart" class="qa-chart qa-chart-clickable" style="height:152px" title="点击查看解读" @click="onQaChartClick('dqr')"></div>
-              </div>
-            </div>
-
-            <!-- 数据来源结构（环形） + 覆盖率（仪表盘） -->
-            <div class="qa-row-2">
-              <div class="qa-card qa-card-chart">
-                <div class="qa-card-title"><i class="el-icon-coin"></i> 数据来源结构</div>
-                <div ref="qaSourceChart" class="qa-chart qa-chart-clickable" style="height:172px" title="点击查看解读" @click="onQaChartClick('source')"></div>
-              </div>
-              <div class="qa-card qa-card-chart">
-                <div class="qa-card-title"><i class="el-icon-aim"></i> 覆盖率</div>
-                <div ref="qaCoverChart" class="qa-chart qa-chart-clickable" style="height:172px" title="点击查看解读" @click="onQaChartClick('coverage')"></div>
-              </div>
-            </div>
-
-            <!-- 因子置信度（横向条形） + 时效性（柱状对比） -->
-            <div class="qa-row-2">
-              <div class="qa-card qa-card-chart">
-                <div class="qa-card-title"><i class="el-icon-medal"></i> 因子匹配置信度</div>
-                <div ref="qaConfChart" class="qa-chart qa-chart-clickable" style="height:172px" title="点击查看解读" @click="onQaChartClick('conf')"></div>
-              </div>
-              <div class="qa-card qa-card-chart">
-                <div class="qa-card-title"><i class="el-icon-time"></i> 时效性</div>
-                <div ref="qaTimeChart" class="qa-chart qa-chart-clickable" style="height:172px" title="点击查看解读" @click="onQaChartClick('time')"></div>
-              </div>
-            </div>
-
-            <!-- 低质量项清单 -->
-            <div class="qa-card">
-              <div class="qa-card-title">
-                <i class="el-icon-warning-outline"></i> 低质量项
-                <span class="qa-badge">{{ qualityAssessment.lowQuality.length }}</span>
-              </div>
-              <div v-if="!qualityAssessment.lowQuality.length" class="qa-empty">无低质量项</div>
-              <div v-else class="qa-low-list">
-                <div v-for="(x, i) in qualityAssessment.lowQuality" :key="i" class="qa-low-item">
-                  <span :class="['qa-low-dot', x.level === 'block' ? 'is-block' : 'is-warn']"></span>
-                  <span class="qa-low-name">{{ x.proc }} · {{ x.unit }} · {{ x.key }}</span>
-                  <span class="qa-low-level">{{ x.level === 'block' ? '阻断' : '警告' }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
 
           <!-- 页签2：活动数据与因子（范围 → 大类 → 排放源 → 排放单元） -->
             <div v-if="currentStepIndex < 5 || validationActiveTab === 'activity'" class="val-tab-content">
-                <div v-for="scope in modelTree" :key="scope.key" class="activity-scope-group">
+                <div v-if="!applicableModelTree.length" class="val-edit-empty">
+                  <i class="el-icon-info"></i>
+                  当前没有已录入排放源的适用大类，请返回阶段三补充清单。
+                </div>
+                <div v-for="scope in applicableModelTree" :key="scope.key" class="activity-scope-group">
                   <!-- ① 范围 -->
                   <div class="activity-scope-header">
                     <i class="el-icon-folder-opened activity-scope-icon"></i>
@@ -447,7 +363,7 @@
                     </div>
 
                     <!-- ③ 排放源 -->
-                    <div v-for="proc in cat.processes" :key="proc.name" class="activity-proc-card">
+                    <div v-for="proc in cat.processes" :key="proc.name" class="activity-proc-card" :data-proc-name="proc.name">
                       <div class="activity-proc-title">
                         <i class="el-icon-document"></i>
                         <span class="activity-proc-name">{{ proc.name }}</span>
@@ -999,7 +915,7 @@
               <div class="meta-row"><span class="meta-lbl">核算主体</span><span class="meta-val">{{ reportProfile.product }}</span></div>
               <div class="meta-row"><span class="meta-lbl">组织层级</span><span class="meta-val">{{ reportProfile.model }}</span></div>
               <div class="meta-row"><span class="meta-lbl">核算标准</span><span class="meta-val">{{ selectedStandard }}</span></div>
-              <div class="meta-row"><span class="meta-lbl">量化单位</span><span class="meta-val">{{ unitTypeLabel }} — {{ boundaryConfig.unitDetail }}</span></div>
+              <div class="meta-row"><span class="meta-lbl">纳入类别</span><span class="meta-val">{{ classificationSummaryText }}</span></div>
               <div class="meta-row"><span class="meta-lbl">时间边界</span><span class="meta-val">{{ boundaryConfig.timeBoundary || '2024-01-01 - 2024-12-31' }}</span></div>
             </div>
           </div>
@@ -1014,7 +930,7 @@
             </div>
             <div class="report-meta-grid">
               <div class="meta-row"><span class="meta-lbl">合并方法</span><span class="meta-val">{{ lifecycleScopeLabel }}</span></div>
-              <div class="meta-row"><span class="meta-lbl">核算范围</span><span class="meta-val">{{ unitTypeLabel }}</span></div>
+              <div class="meta-row"><span class="meta-lbl">纳入类别</span><span class="meta-val">{{ classificationSummaryText }}</span></div>
               <div class="meta-row"><span class="meta-lbl">重要性标准</span><span class="meta-val">{{ boundaryConfig.materialityRule }}</span></div>
             </div>
           </div>
@@ -1198,7 +1114,7 @@
                 <li><b>核算边界限制</b>：本报告遵循 {{ selectedStandard }} 规范设定核算边界，并按标准规定执行重要性/实质性判断。</li>
                 <li><b>排放因子时效性</b>：排放因子数据引用截止日期为 {{ boundaryConfig.timeBoundary || '2024-01-01 - 2024-12-31' }}，因子版本更新可能导致数值差异。建议定期复核因子库版本，及时更新引用。</li>
                 <li><b>不确定性声明</b>：采用误差传播法（IPCC 方法1）量化结果表明，在 {{ uncertaintyParams.confidenceLevel }}% 置信水平下，排放总量的不确定度范围为 {{ confidenceIntervalText }} tCO₂e。实际值可能在此区间内波动，决策时应考虑不确定度影响。</li>
-                <li><b>适用范围</b>：本报告仅适用于 {{ boundaryConfig.unitDetail }} 范围内的组织温室气体排放核算结果，不可直接用于其他组织、其他区域或其他时间周期的碳排放比较。</li>
+                <li><b>适用范围</b>：本报告仅适用于 {{ classificationSummaryText }} 范围内的报告主体温室气体排放核算结果，不可直接用于其他组织、其他区域或其他时间周期的碳排放比较。</li>
                 <li><b>知识产权</b>：本报告内容受版权保护，未经书面授权不得复制、传播或用于商业用途。报告中的方法论及核算模型归核算方所有。</li>
                 <li><b>专家复核</b>：本报告尚未经独立专家复核，若需用于正式披露或法规合规用途，建议委托具备资质的专家进行复核验证。</li>
               </ol>
@@ -1209,6 +1125,8 @@
             </div>
           </div>
             <div class="report-actions-panel" data-marker="v2">
+              <el-button size="small" icon="el-icon-link" plain @click="reportViewMode = 'traceability'">数据溯源</el-button>
+              <el-button size="small" icon="el-icon-circle-check" plain @click="reportViewMode = 'verification'">核查推荐</el-button>
               <el-button type="success" size="small" :icon="isReportArchived ? 'el-icon-check' : 'el-icon-folder-checked'" @click="handleArchiveReport" :disabled="isReportArchived">
                 {{ isReportArchived ? '已归档至企业碳资产库' : '报告存档' }}
               </el-button>
@@ -1337,7 +1255,6 @@
                     <div class="content-header-row">
                       <i class="el-icon-finished"></i>
                       <span class="content-header-title">排放量计算结果</span>
-                      <span class="content-header-sub">范围1+2 汇总（化石燃料燃烧 + 工业过程 + 外购电力热力）</span>
                     </div>
                   </div>
                 <div class="result-banner" style="margin-bottom: 12px;">

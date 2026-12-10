@@ -146,7 +146,6 @@
         </div>
       </div>
 
-      <!-- 右栏：历史申报项目列表（固定窄栏） -->
       <aside class="cd-sidebar cd-sidebar-list">
         <div class="cd-tabs-header">
           <div class="cd-tab active"><i class="el-icon-folder-opened"></i><span>历史申报</span></div>
@@ -164,12 +163,16 @@
               </el-dropdown>
             </div>
             <div class="cd-tc-fields">
-              <div class="cd-tc-field"><span>年度</span>{{ task.baselineYear || '2025' }} 年</div>
-              <div class="cd-tc-field"><span>主体</span>{{ task.caseType === 'computing' ? '算力设施' : '制造型' }}</div>
-              <div class="cd-tc-field"><span>阶段</span>{{ getPhaseName(task.currentStepIndex) }}</div>
+              <div class="cd-tc-field"><span>年度</span><span class="cd-tc-value">{{ task.baselineYear || '2025' }} 年</span></div>
+              <div class="cd-tc-field"><span>主体</span><span class="cd-tc-value">{{ task.caseType === 'computing' ? '算力设施' : '制造型' }}</span></div>
+              <div class="cd-tc-field cd-tc-field-wide"><span>阶段</span><span class="cd-tc-value">{{ getPhaseName(task.currentStepIndex) }}</span></div>
+              <div class="cd-tc-field cd-tc-field-wide cd-tc-field-basis">
+                <span>编制依据</span>
+                <span class="cd-tc-value" :title="task.planLabel || task.standard || ''">{{ task.planLabel || task.standard || '未记录编制依据' }}</span>
+              </div>
             </div>
             <div class="cd-tc-foot">
-              <el-progress :percentage="Math.round(task.currentStepIndex / 5 * 100)" :stroke-width="4" :show-text="false" :color="task.status === 'completed' ? '#67C23A' : '#0067FE'"></el-progress>
+              <el-progress class="cd-tc-progress" :percentage="Math.round(task.currentStepIndex / 5 * 100)" :stroke-width="4" :show-text="false" :color="task.status === 'completed' ? '#67C23A' : '#0067FE'"></el-progress>
               <span>{{ Math.round(task.currentStepIndex / 5 * 100) }}%</span>
               <small>{{ task.updatedAt }}</small>
             </div>
@@ -740,9 +743,17 @@
                         <div :key="r.item + '-dk'" class="cg-cell cg-cell-kind"><span :class="['line-kind', r.judge ? 'line-kind-judge' : (sub.fillMode ? 'line-kind-fill' : 'line-kind-data')]">{{ r.judge ? '判定' : (sub.fillMode ? '填报' : '数据') }}</span></div>
                         <div :key="r.item + '-dv'" class="cg-cell">
                           <div v-if="r.judge" class="collect-judge"><i class="el-icon-circle-check"></i> {{ r.data.value }}（系统判定）</div>
-                          <el-input v-else size="mini" v-model="r.data.value" placeholder="请输入数值">
-                            <template slot="append" v-if="r.data.unit">{{ r.data.unit }}</template>
-                          </el-input>
+                          <template v-else>
+                            <el-input size="mini" v-model="r.data.rawValue" placeholder="请输入数值" @change="normalizeCollectUnits(2)">
+                              <template slot="append" v-if="r.data.rawUnit">{{ r.data.rawUnit }}</template>
+                            </el-input>
+                            <div v-if="r.data.convertError" class="collect-unit-warn" :title="r.data.convertError">
+                              <i class="el-icon-warning-outline"></i> 单位待核对
+                            </div>
+                            <div v-else-if="r.data.baseValue !== null && r.data.baseValue !== undefined && r.data.baseUnit !== r.data.rawUnit" class="collect-unit-calc">
+                              = {{ r.data.baseValue }} {{ r.data.baseUnit }}
+                            </div>
+                          </template>
                         </div>
                         <div :key="r.item + '-ds'" class="cg-cell"><span class="line-src-text">{{ r.data.source }}</span></div>
                         <div :key="r.item + '-do'" class="cg-cell cg-cell-op">
@@ -789,7 +800,11 @@
                   </div>
                   <div v-for="ind in phaseDetails[3].indicators" :key="ind.name" class="pd-tr">
                     <span class="pd-td pd-td-name">{{ ind.name }}</span>
-                    <span class="pd-td pd-td-value">{{ ind.value }}</span>
+                    <span class="pd-td pd-td-value">
+                      {{ indicatorDisplay(ind).value }}
+                      <em v-if="indicatorDisplay(ind).fromFormula" class="calc-badge" :title="indicatorDisplay(ind).clause">公式库</em>
+                      <em v-if="indicatorDisplay(ind).fromDemo" class="calc-badge calc-badge-demo" title="公式库暂无该指标的取数配置，当前显示演示数据；接入后自动切换为计算值">演示数据</em>
+                    </span>
                     <span class="pd-td">{{ ind.basic }}</span>
                     <span class="pd-td">{{ ind.target }}</span>
                     <span class="pd-td">
@@ -1335,6 +1350,22 @@ export default {
   components: { AgentIcon, OnboardingGuide },
   mixins: [agentCoreMixin, agentChatMixin],
   methods: {
+    // 指标值显示：公式库能算出的以公式库为准（标注「公式库」），算不出的用演示值并显式标注来源
+    // 不做静默兜底——页面上必须能看出这个数是算出来的还是填进去的
+    indicatorDisplay(ind) {
+      const r = this.zcfFormulaResults()[ind.name]
+      if (r && r.ok) {
+        const isPct = /%/.test(ind.value)
+        const unit = ind.value.replace(/^[\d.,\s]+/, '')
+        const num = Number(r.value).toFixed(isPct ? 1 : 2)
+        return {
+          value: isPct ? num + '%' : (unit.indexOf('tCO') > -1 ? num + ' ' + unit : num + unit),
+          fromFormula: true,
+          clause: '公式库' + (r.entry && r.entry.id ? ' ' + r.entry.id : '') + (r.clause ? ' · ' + r.clause : '')
+        }
+      }
+      return { value: ind.value, fromDemo: true, reason: (r && r.error) || '公式库无该指标取数配置' }
+    },
     // 新建对话：回到首页欢迎态（当前会话已由 updateTaskProgress 自动同步至任务）
     newConversation() {
       this.tlMessages = []
@@ -1364,6 +1395,16 @@ export default {
   },
   mounted() {
     this.loadTasks()
+    // 采集数据单位统一：录入数据后立即把原始单位折算到计算单位（幂等，重复执行不改原始值）
+    this.normalizeCollectUnits(2)
+    // 算力设施案例同步做一次单位统一（内容自成一体的独立演示数据）
+    if (Array.isArray(this.computingPhaseDetails) && this.computingPhaseDetails[2]) {
+      const unify = this.normalizeCollectUnits
+      const backup = this.phaseDetails
+      this.phaseDetails = this.computingPhaseDetails
+      unify(2)
+      this.phaseDetails = backup
+    }
     if (this.tlMessages.length === 0) {
       this.tlMessages.push({
         role: 'agent',

@@ -1,0 +1,1645 @@
+{
+  "code": "QC/T 1160-2022",
+  "name": "汽车行业整车制造绿色工厂评价导则",
+  "type": "行业标准",
+  "issuer": "中华人民共和国工业和信息化部",
+  "year": "2022",
+  "yearNum": 2022,
+  "version": "2022",
+  "scenarios": [
+    "GF"
+  ],
+  "scope": "适用于汽车行业整车制造绿色工厂的评价。",
+  "status": "现行",
+  "parseStatus": "pending",
+  "desc": "规定汽车行业整车制造绿色工厂的术语和定义、基本要求、基础设施、管理体系、能源与资源投入、产品、环境排放、绩效和评价方法；附录A为规范性绩效指标计算方法，附录B为规范性绿色工厂评价指标表。",
+  "sourceFile": "QCT+1160-2022.pdf",
+  "sourcePath": "98输出材料/10政策标准库/标准文件/QCT+1160-2022.pdf",
+  "structured": {
+    "kind": "accounting",
+    "scenarioKind": "GF",
+    "parseMeta": {
+      "source": "standard-parsing-ocr-assisted",
+      "skillId": "standard-parsing",
+      "skillName": "标准解析",
+      "fileName": "QCT+1160-2022.pdf",
+      "sourceFiles": [
+        {
+          "name": "QCT+1160-2022.pdf",
+          "role": "main",
+          "size": 2722362
+        }
+      ],
+      "parsedAt": "2026-12-10T00:00:00.000Z",
+      "extraction": "PDF为28页扫描件，使用EasyOCR逐页识别，并对附录A公式、附录B评分表进行原图人工复核。",
+      "pageCount": 28,
+      "indicatorsExtracted": 64
+    },
+    "dimensions": [
+      {
+        "key": "principle",
+        "name": "评价基本要求与原则",
+        "desc": "绿色工厂定义/评价范围/评价原则/基本要求/评价流程",
+        "type": "list",
+        "points": [
+          {
+            "text": "绿色工厂定义为实现了用地集约化、原料无害化、生产洁净化、废物资源化和能源低碳化的工厂。",
+            "clauseRefs": [
+              "第3.1条"
+            ]
+          },
+          {
+            "text": "本导则适用于汽车行业整车制造绿色工厂的评价。",
+            "clauseRefs": [
+              "第1章"
+            ]
+          },
+          {
+            "text": "整车制造以冲压、焊接、涂装和总装工艺为主要制造工艺，将动力系统、底盘、电器及车身等零部件组装成整辆汽车。",
+            "clauseRefs": [
+              "第3.2条"
+            ]
+          },
+          {
+            "text": "工厂应依法设立，近三年无重大安全、环保、质量或其他方面的事故，并作出自我声明、提供证明材料；对利益相关方环境要求作出承诺并公开。",
+            "clauseRefs": [
+              "第4.2.1条"
+            ]
+          },
+          {
+            "text": "所属生产企业应取得道路机动车辆或新能源汽车生产企业准入，并提供相关证明。",
+            "clauseRefs": [
+              "第4.2.2条"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "infrastructure",
+        "name": "基础设施",
+        "desc": "建筑/照明/使用设备/计量设备/污染物处理设备",
+        "type": "list",
+        "points": [
+          {
+            "text": "建筑应取得土地使用权证、建设用地规划许可证、环评批复和建设工程规划许可证；遵守“三同时”制度。",
+            "clauseRefs": [
+              "第5.1.1条",
+              "第5.1.2条"
+            ]
+          },
+          {
+            "text": "危险品仓库、有毒有害操作间及废弃物处理间等产生污染物的房间应独立设置；前处理和电泳涂装车间地面应做防渗漏处理。",
+            "clauseRefs": [
+              "第5.1.3条",
+              "第5.1.4条"
+            ]
+          },
+          {
+            "text": "厂区及房间人工照明应符合GB 50034；宜使用自然光并采取分区、分组和定时自动调光等节能措施。",
+            "clauseRefs": [
+              "第5.2条"
+            ]
+          },
+          {
+            "text": "企业应淘汰高耗能落后机电设备，年度淘汰计划完成率达到100%；用能设备宜采用节能型产品。",
+            "clauseRefs": [
+              "第5.3条"
+            ]
+          },
+          {
+            "text": "应依据GB 17167、GB 24789配备能源、水等计量器具，按资源类型分类计量；应具备大气、水体污染物在线监测设备。",
+            "clauseRefs": [
+              "第5.4条"
+            ]
+          },
+          {
+            "text": "焊装车间应具备焊接烟气、粉尘集中收集处理设备；涂装车间应具备VOCs收集处理设备，收集率和综合处理效率符合GB 37822。",
+            "clauseRefs": [
+              "第5.5条"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "management",
+        "name": "管理体系",
+        "desc": "质量/职业健康安全/环境/能源管理体系/社会责任报告/绿色发展报告",
+        "type": "list",
+        "points": [
+          {
+            "text": "应建立、实施并保持满足GB/T 19001要求的质量管理体系，宜通过第三方认证；宜通过IATF 16949汽车质量管理体系认证。",
+            "clauseRefs": [
+              "第6.1条"
+            ]
+          },
+          {
+            "text": "应建立、实施并保持满足GB/T 45001要求的职业健康安全管理体系，宜通过第三方认证。",
+            "clauseRefs": [
+              "第6.2条"
+            ]
+          },
+          {
+            "text": "应建立、实施并保持满足GB/T 24001要求的环境管理体系，宜通过第三方认证。",
+            "clauseRefs": [
+              "第6.3条"
+            ]
+          },
+          {
+            "text": "应建立、实施并保持满足GB/T 23331要求的能源管理体系，宜通过第三方认证。",
+            "clauseRefs": [
+              "第6.4条"
+            ]
+          },
+          {
+            "text": "公开可查询每年度的社会责任报告；归属企业每年宜编制汽车行业企业绿色发展报告并通过公开渠道披露。",
+            "clauseRefs": [
+              "第6.5条",
+              "第6.6条"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "energy_resource",
+        "name": "能源与资源投入",
+        "desc": "能源投入/资源投入/采购",
+        "type": "list",
+        "points": [
+          {
+            "text": "应建有能源管理中心，至少包括管理组织架构、基础设施和管理平台；五年内应开展能源审计或工业节能诊断。",
+            "clauseRefs": [
+              "第7.1.1条",
+              "第7.1.2条"
+            ]
+          },
+          {
+            "text": "宜采用CIMS、MES、ERP、SCM等智能控制系统，按GB/T 37393开展数字化车间建设；宜采取智能微电网等节能降耗措施，使用太阳能、风能等可再生能源。",
+            "clauseRefs": [
+              "第7.1.3条",
+              "第7.1.4条",
+              "第7.1.5条"
+            ]
+          },
+          {
+            "text": "宜在包装材料等方面使用可回收材料；减少有害物质及化学品使用并建立实施方案。",
+            "clauseRefs": [
+              "第7.2.1条",
+              "第7.2.2条"
+            ]
+          },
+          {
+            "text": "近三年内宜有两年满足年实际产能与年设计产能的比值高于70%。",
+            "clauseRefs": [
+              "第7.2.3条"
+            ]
+          },
+          {
+            "text": "应对供应商准入有信息溯源要求，要求通过行业信息平台上传材料数据；新能源汽车生产企业应单独管理电池生产企业并获取电池编码溯源、拆卸、拆解及贮存信息。",
+            "clauseRefs": [
+              "第7.3.1条"
+            ]
+          },
+          {
+            "text": "应在采购合同或采购文件中提出环保要求；宜鼓励一级零部件供应商通过环境和能源管理体系认证，并对供应商每年至少考核一次、分级评价。",
+            "clauseRefs": [
+              "第7.3.2条",
+              "第7.3.3条",
+              "第7.3.4条",
+              "第7.3.5条"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "product",
+        "name": "产品绿色化",
+        "desc": "绿色设计/禁用物质/可回收利用/绿色设计产品",
+        "type": "list",
+        "points": [
+          {
+            "text": "汽车产品应依据GB/T 30512对铅、汞、镉、六价铬、多溴联苯和多溴二苯醚等有害物质进行有效控制。",
+            "clauseRefs": [
+              "第8.1.1条"
+            ]
+          },
+          {
+            "text": "宜按GB/T 33460编制报废汽车拆解手册并公开发布；按GB/T 19515核算可再利用率和可回收利用率并提供核算报告。",
+            "clauseRefs": [
+              "第8.1.2条",
+              "第8.1.3条"
+            ]
+          },
+          {
+            "text": "汽车产品可再利用率宜达到85%，可回收利用率宜达到95%；产品获评工信部汽车行业绿色设计产品。",
+            "clauseRefs": [
+              "第8.1.4条",
+              "第8.1.5条"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "emission",
+        "name": "环境排放",
+        "desc": "大气/水体/固体废弃物/厂界噪声/温室气体",
+        "type": "list",
+        "points": [
+          {
+            "text": "大气污染物排放应符合GB 16297、GB 14554及当地要求；水体污染物排放应符合GB 8978及当地要求。",
+            "clauseRefs": [
+              "第9.1条",
+              "第9.2条"
+            ]
+          },
+          {
+            "text": "固体废弃物贮存、处置设施和场所宜符合GB 18599、GB 18597；厂界环境噪声应符合GB 12348，冲压车间应设置降噪设施。",
+            "clauseRefs": [
+              "第9.3条",
+              "第9.4条"
+            ]
+          },
+          {
+            "text": "宜采用GB/T 32150或适用标准核查并报告厂界温室气体排放，公开披露结果，并利用核算结果建立改善方案和计划。",
+            "clauseRefs": [
+              "第9.5条"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "performance",
+        "name": "绩效与评价",
+        "desc": "用地集约化/原料无害化/生产洁净化/废物资源化/能源低碳化",
+        "type": "list",
+        "points": [
+          {
+            "text": "绩效指标应按附录A计算或评估；适用时各项绩效指标至少满足行业准入要求，综合绩效指标应达到行业先进水平。",
+            "clauseRefs": [
+              "第10.1条"
+            ]
+          },
+          {
+            "text": "交通运输设备制造业工厂容积率不宜低于0.7；乘用车单位用地面积产能不宜小于0.2辆/平方米。",
+            "clauseRefs": [
+              "第10.2条"
+            ]
+          },
+          {
+            "text": "钢材和非金属材料选用应符合GB/T 30512；车辆涂料有害物质限值应符合GB 24409，并计算绿色涂料使用率。",
+            "clauseRefs": [
+              "第10.3条"
+            ]
+          },
+          {
+            "text": "涂装工艺单位面积CODcr产生量≤10 g/m²、总磷产生量≤0.3 g/m²、危险废物产生量≤140 g/m²；单位涂装面积VOCs按车型分档限值。",
+            "clauseRefs": [
+              "第10.4条"
+            ]
+          },
+          {
+            "text": "工业固体废物综合利用率宜≥70%；废水回用率宜≥70%；单位汽车产品综合能耗和碳排放量按附录A.8、A.9计算。",
+            "clauseRefs": [
+              "第10.5条",
+              "第10.6条"
+            ]
+          },
+          {
+            "text": "评价应满足附录B必选项要求；不符合必选项的不得参加绿色工厂评选；总得分由六类指标实际得分求和。",
+            "clauseRefs": [
+              "第11.1条",
+              "第11.2条"
+            ]
+          }
+        ]
+      }
+    ],
+    "formulas": [
+      {
+        "code": "QC1160-A1",
+        "name": "能源计量在线采集配备率",
+        "expression": "E = G / S × 100%",
+        "resultIndicator": "能源计量在线采集配备率",
+        "resultUnit": "%",
+        "paramRefs": [
+          "G",
+          "S"
+        ],
+        "paramRefsText": "G, S",
+        "clauseRef": "附录A.1",
+        "verified": false
+      },
+      {
+        "code": "QC1160-A2",
+        "name": "容积率",
+        "expression": "R = (A_建筑物 + A_构筑物) / A_地",
+        "resultIndicator": "容积率",
+        "resultUnit": "无量纲",
+        "paramRefs": [
+          "A_建筑物",
+          "A_构筑物",
+          "A_地"
+        ],
+        "paramRefsText": "A_建筑物, A_构筑物, A_地",
+        "clauseRef": "附录A.2",
+        "verified": false
+      },
+      {
+        "code": "QC1160-A3",
+        "name": "单位用地面积产能",
+        "expression": "n = N / A_地",
+        "resultIndicator": "单位用地面积产能",
+        "resultUnit": "辆/平方米",
+        "paramRefs": [
+          "N",
+          "A_地"
+        ],
+        "paramRefsText": "N, A_地",
+        "clauseRef": "附录A.3",
+        "verified": false
+      },
+      {
+        "code": "QC1160-A4",
+        "name": "绿色涂料使用率",
+        "expression": "E_绿 = G_绿 / (G_绿 + G_非绿) × 100%",
+        "resultIndicator": "绿色涂料使用率",
+        "resultUnit": "%",
+        "paramRefs": [
+          "G_绿",
+          "G_非绿"
+        ],
+        "paramRefsText": "G_绿, G_非绿",
+        "clauseRef": "附录A.4",
+        "verified": false
+      },
+      {
+        "code": "QC1160-A5",
+        "name": "单位涂装面积VOCs排放量",
+        "expression": "E_VOCs = T_VOCs / A_涂",
+        "resultIndicator": "单位涂装面积VOCs排放量",
+        "resultUnit": "g/m²",
+        "paramRefs": [
+          "T_VOCs",
+          "A_涂"
+        ],
+        "paramRefsText": "T_VOCs, A_涂",
+        "clauseRef": "附录A.5",
+        "verified": false
+      },
+      {
+        "code": "QC1160-A6",
+        "name": "工业固体废物综合利用率",
+        "expression": "K = Z_r / Z × 100%",
+        "resultIndicator": "工业固体废物综合利用率",
+        "resultUnit": "%",
+        "paramRefs": [
+          "Z_r",
+          "Z"
+        ],
+        "paramRefsText": "Z_r, Z",
+        "clauseRef": "附录A.6",
+        "verified": false
+      },
+      {
+        "code": "QC1160-A7",
+        "name": "废水回用率",
+        "expression": "K_w = V_r / (V_D + V_r) × 100%",
+        "resultIndicator": "废水回用率",
+        "resultUnit": "%",
+        "paramRefs": [
+          "V_r",
+          "V_D"
+        ],
+        "paramRefsText": "V_r, V_D",
+        "clauseRef": "附录A.7",
+        "verified": false
+      },
+      {
+        "code": "QC1160-A8",
+        "name": "单位产品综合能耗",
+        "expression": "E_ui = E_t / Q",
+        "resultIndicator": "单位产品综合能耗",
+        "resultUnit": "kgce/辆",
+        "paramRefs": [
+          "E_t",
+          "Q"
+        ],
+        "paramRefsText": "E_t, Q",
+        "clauseRef": "附录A.8",
+        "verified": false
+      },
+      {
+        "code": "QC1160-A9",
+        "name": "单位产品碳排放量",
+        "expression": "C = C_总 / Q",
+        "resultIndicator": "单位产品碳排放量",
+        "resultUnit": "kgCO₂e/辆",
+        "paramRefs": [
+          "C_总",
+          "Q"
+        ],
+        "paramRefsText": "C_总, Q",
+        "clauseRef": "附录A.9",
+        "verified": false
+      }
+    ],
+    "parameters": [
+      {
+        "key": "G",
+        "name": "在线接入能源管理中心的计量设备数量",
+        "definition": "在线接入能源管理中心的计量设备数量",
+        "unit": "个",
+        "source": "企业计量台账/能源管理中心",
+        "value": "",
+        "clauseRef": "附录A.1",
+        "verified": false
+      },
+      {
+        "key": "S",
+        "name": "工厂内所有能源计量设备数量",
+        "definition": "工厂内全部能源计量设备数量",
+        "unit": "个",
+        "source": "企业计量台账",
+        "value": "",
+        "clauseRef": "附录A.1",
+        "verified": false
+      },
+      {
+        "key": "A_建筑物",
+        "name": "工厂总建筑物计容面积",
+        "definition": "正负0标高以上建筑面积，按GB/T 50353计算",
+        "unit": "m²",
+        "source": "竣工图/规划许可",
+        "value": "",
+        "clauseRef": "附录A.2",
+        "verified": false
+      },
+      {
+        "key": "A_构筑物",
+        "name": "工厂总构筑物计容面积",
+        "definition": "按GB/T 50353计算",
+        "unit": "m²",
+        "source": "竣工图/规划许可",
+        "value": "",
+        "clauseRef": "附录A.2",
+        "verified": false
+      },
+      {
+        "key": "A_地",
+        "name": "工厂用地面积",
+        "definition": "工厂厂区用地面积",
+        "unit": "m²",
+        "source": "土地使用权证",
+        "value": "",
+        "clauseRef": "附录A.2",
+        "verified": false
+      },
+      {
+        "key": "N",
+        "name": "工厂总产能",
+        "definition": "工厂全年生产汽车总量",
+        "unit": "辆",
+        "source": "生产统计",
+        "value": "",
+        "clauseRef": "附录A.3",
+        "verified": false
+      },
+      {
+        "key": "G_绿",
+        "name": "绿色涂料使用量",
+        "definition": "统计期内符合《有毒有害原料（产品）替代目录（2016年版）》的绿色涂料使用量",
+        "unit": "按产品种类确定",
+        "source": "采购台账",
+        "value": "",
+        "clauseRef": "附录A.4",
+        "verified": false
+      },
+      {
+        "key": "G_非绿",
+        "name": "非绿色物料总使用量",
+        "definition": "统计期内非绿色物料总使用量",
+        "unit": "按产品种类确定",
+        "source": "采购台账",
+        "value": "",
+        "clauseRef": "附录A.4",
+        "verified": false
+      },
+      {
+        "key": "T_VOCs",
+        "name": "涂装产生的总VOCs量",
+        "definition": "一定计量时间内涂装产生的总VOCs量",
+        "unit": "kg",
+        "source": "在线监测/物料衡算",
+        "value": "",
+        "clauseRef": "附录A.5",
+        "verified": false
+      },
+      {
+        "key": "A_涂",
+        "name": "涂装面积总和",
+        "definition": "一定计量时间内涂装的面积总和",
+        "unit": "m²",
+        "source": "生产统计",
+        "value": "",
+        "clauseRef": "附录A.5",
+        "verified": false
+      },
+      {
+        "key": "Z_r",
+        "name": "工业固体废物综合利用量",
+        "definition": "统计期内工业固体废物综合利用量",
+        "unit": "t",
+        "source": "固废台账",
+        "value": "",
+        "clauseRef": "附录A.6",
+        "verified": false
+      },
+      {
+        "key": "Z",
+        "name": "工业固体废物产生量",
+        "definition": "统计期内工业固体废物产生量",
+        "unit": "t",
+        "source": "固废台账",
+        "value": "",
+        "clauseRef": "附录A.6",
+        "verified": false
+      },
+      {
+        "key": "V_r",
+        "name": "自行处理后的回用水量",
+        "definition": "统计期内企业外排废水自行处理后的回用水量",
+        "unit": "t",
+        "source": "水处理运行记录",
+        "value": "",
+        "clauseRef": "附录A.7",
+        "verified": false
+      },
+      {
+        "key": "V_D",
+        "name": "向外排放的废水量",
+        "definition": "统计期内企业向外排放的废水量",
+        "unit": "t",
+        "source": "在线监测/排污台账",
+        "value": "",
+        "clauseRef": "附录A.7",
+        "verified": false
+      },
+      {
+        "key": "E_t",
+        "name": "汽车产品总综合能耗",
+        "definition": "统计期内汽车产品以标准煤当量计的总综合能耗",
+        "unit": "kgce",
+        "source": "能源统计",
+        "value": "",
+        "clauseRef": "附录A.8",
+        "verified": false
+      },
+      {
+        "key": "C_总",
+        "name": "工厂边界内碳排放量",
+        "definition": "统计期内工厂边界内以二氧化碳当量计的碳排放量",
+        "unit": "kgCO2e",
+        "source": "温室气体核算报告",
+        "value": "",
+        "clauseRef": "附录A.9",
+        "verified": false
+      },
+      {
+        "key": "Q",
+        "name": "统计期内合格产品量",
+        "definition": "统计期内合格产品数量",
+        "unit": "辆",
+        "source": "生产统计",
+        "value": "",
+        "clauseRef": "附录A.8、A.9",
+        "verified": false
+      }
+    ],
+    "calcRules": [
+      {
+        "type": "适用规则",
+        "content": "本文件仅适用于汽车行业整车制造绿色工厂评价。",
+        "target": "全部评价指标",
+        "clauseRef": "第1章",
+        "verified": false
+      },
+      {
+        "type": "校验规则",
+        "content": "附录B中标注“必选”的指标不符合要求时，不得参加绿色工厂评选。",
+        "target": "附录B评价指标",
+        "clauseRef": "第11.2.1条",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "容积率R<0.7不得分；0.7≤R<0.9得0.5分；0.9≤R<0.96得1.0分；0.96≤R<0.98得1.5分；R≥1得2.0分。",
+        "target": "容积率",
+        "clauseRef": "附录B.1",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "单位用地面积产能n<0.2不得分；0.2≤n<0.3得1.0分；0.3≤n<0.4得1.5分；0.4≤n<0.5得2.0分；n≥0.5得2.5分。",
+        "target": "单位用地面积产能",
+        "clauseRef": "附录B.1",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "绿色涂料使用率E：0%≤E<25%得0分；25%≤E<50%得1.0分；50%≤E<75%得1.5分；75%≤E<100%得2.5分。",
+        "target": "绿色涂料使用率",
+        "clauseRef": "附录B.1",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "工业固体废物综合利用率K<70%得0分；70%≤K<75%得1.0分；75%≤K<80%得2.0分；80%≤K<90%得2.5分；K≥90%得3.0分。",
+        "target": "工业固体废物综合利用率",
+        "clauseRef": "附录B.1",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "废水回用率K_w<70%得0分；70%≤K_w<80%得2.0分；80%≤K_w<85%得2.5分；K_w≥85%得3.0分。",
+        "target": "废水回用率",
+        "clauseRef": "附录B.1",
+        "verified": false
+      },
+      {
+        "type": "适用规则",
+        "content": "单位汽车产品综合能耗相比上一年下降得2.0分，下降10%及以上得3.0分；单位汽车产品碳排放量同规则。",
+        "target": "单位汽车产品综合能耗/碳排放量",
+        "clauseRef": "附录B.1",
+        "verified": false
+      },
+      {
+        "type": "处理规则",
+        "content": "总得分为六类指标各自评分项实际得分的求和。",
+        "target": "绿色工厂总得分",
+        "clauseRef": "第11.2.4条、第11.2.5条",
+        "verified": false
+      }
+    ],
+    "reportTemplate": {
+      "file": {
+        "name": "QC/T 1160-2022 汽车行业整车制造绿色工厂评价导则",
+        "pages": "28",
+        "uploadedAt": "2026-12-10"
+      },
+      "sections": [
+        {
+          "name": "企业基本信息",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "企业名称",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "统一社会信用代码",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "整车制造工厂地址",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "评价年度",
+              "type": "number",
+              "unit": "年",
+              "required": true,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "基本要求符合性",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "依法设立及近三年事故情况",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "道路机动车辆生产企业准入",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "最高管理者职责与绿色工厂管理机构",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "绩效指标与得分",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "指标名称",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "指标值",
+              "type": "calc",
+              "unit": "",
+              "required": true,
+              "calcRule": "按附录A公式计算"
+            },
+            {
+              "name": "评分",
+              "type": "calc",
+              "unit": "分",
+              "required": true,
+              "calcRule": "按附录B评分标准"
+            },
+            {
+              "name": "证明材料",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "评价结论",
+          "type": "form",
+          "verified": false,
+          "fields": [
+            {
+              "name": "必选项符合情况",
+              "type": "text",
+              "unit": "",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "总得分",
+              "type": "calc",
+              "unit": "分",
+              "required": true,
+              "calcRule": "六类指标实际得分求和"
+            }
+          ]
+        }
+      ]
+    },
+    "indicators": [
+      {
+        "no": 1,
+        "category": "基本要求",
+        "subcategory": "基础合规性与相关方要求",
+        "name": "依法设立、近三年无重大事故、公开环境承诺",
+        "indicator": "依法设立、近三年无重大事故、公开环境承诺",
+        "type": "必选",
+        "required": true,
+        "score": 0,
+        "scoreText": "不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 2,
+        "category": "基本要求",
+        "subcategory": "最高管理者要求",
+        "name": "最高管理者领导作用、职责权限分配",
+        "indicator": "最高管理者领导作用、职责权限分配",
+        "type": "必选",
+        "required": true,
+        "score": 0,
+        "scoreText": "不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 3,
+        "category": "基本要求",
+        "subcategory": "工厂要求",
+        "name": "绿色工厂管理机构、中长期规划及年度目标、教育培训",
+        "indicator": "绿色工厂管理机构、中长期规划及年度目标、教育培训",
+        "type": "必选",
+        "required": true,
+        "score": 0,
+        "scoreText": "不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 4,
+        "category": "基础设施",
+        "subcategory": "建筑",
+        "name": "取得土地、规划、环评等证明并落实三同时",
+        "indicator": "取得土地、规划、环评等证明并落实三同时",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 5,
+        "category": "基础设施",
+        "subcategory": "建筑",
+        "name": "危险品仓库、有毒有害操作间、废弃物处理间独立设置",
+        "indicator": "危险品仓库、有毒有害操作间、废弃物处理间独立设置",
+        "type": "必选",
+        "required": true,
+        "score": 1,
+        "scoreText": "符合得1.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 6,
+        "category": "基础设施",
+        "subcategory": "建筑",
+        "name": "前处理、电泳涂装车间地面防渗漏",
+        "indicator": "前处理、电泳涂装车间地面防渗漏",
+        "type": "必选",
+        "required": true,
+        "score": 1.5,
+        "scoreText": "符合得1.5分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 7,
+        "category": "基础设施",
+        "subcategory": "建筑",
+        "name": "按GB/T 50878实施建筑节材节能节水节地",
+        "indicator": "按GB/T 50878实施建筑节材节能节水节地",
+        "type": "可选",
+        "required": false,
+        "score": 1,
+        "scoreText": "满足一项得1.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 8,
+        "category": "基础设施",
+        "subcategory": "建筑",
+        "name": "宜采用多层建筑",
+        "indicator": "宜采用多层建筑",
+        "type": "可选",
+        "required": false,
+        "score": 0.5,
+        "scoreText": "符合得0.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 9,
+        "category": "基础设施",
+        "subcategory": "照明",
+        "name": "人工照明符合GB 50034",
+        "indicator": "人工照明符合GB 50034",
+        "type": "必选",
+        "required": true,
+        "score": 1,
+        "scoreText": "符合得1.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 10,
+        "category": "基础设施",
+        "subcategory": "照明",
+        "name": "自然采光、分级照明、分区定时自动调光",
+        "indicator": "自然采光、分级照明、分区定时自动调光",
+        "type": "可选",
+        "required": false,
+        "score": 1,
+        "scoreText": "符合得1.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 11,
+        "category": "基础设施",
+        "subcategory": "使用设备",
+        "name": "淘汰高耗能落后机电设备，年度计划完成率100%",
+        "indicator": "淘汰高耗能落后机电设备，年度计划完成率100%",
+        "type": "必选",
+        "required": true,
+        "score": 1.5,
+        "scoreText": "符合得1.5分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 12,
+        "category": "基础设施",
+        "subcategory": "使用设备",
+        "name": "通用设备选用节能型产品",
+        "indicator": "通用设备选用节能型产品",
+        "type": "可选",
+        "required": false,
+        "score": 1,
+        "scoreText": "符合得1.0分，可减少分值",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 13,
+        "category": "基础设施",
+        "subcategory": "计量设备",
+        "name": "按GB 17167、GB 24789配备计量器具并分类计量",
+        "indicator": "按GB 17167、GB 24789配备计量器具并分类计量",
+        "type": "必选",
+        "required": true,
+        "score": 1.5,
+        "scoreText": "符合得1.5分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 14,
+        "category": "基础设施",
+        "subcategory": "计量设备",
+        "name": "具备大气、水体污染物在线监测设备",
+        "indicator": "具备大气、水体污染物在线监测设备",
+        "type": "可选",
+        "required": false,
+        "score": 1,
+        "scoreText": "符合得1.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 15,
+        "category": "基础设施",
+        "subcategory": "计量设备",
+        "name": "能源计量在线采集配备率",
+        "indicator": "能源计量在线采集配备率",
+        "type": "可选",
+        "required": false,
+        "score": 1,
+        "scoreText": "<80%得0分；80%~90%得0.5分；90%以上得1.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 16,
+        "category": "基础设施",
+        "subcategory": "污染物处理设备",
+        "name": "焊装车间焊接烟气、粉尘集中收集处理",
+        "indicator": "焊装车间焊接烟气、粉尘集中收集处理",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 17,
+        "category": "基础设施",
+        "subcategory": "污染物处理设备",
+        "name": "涂装车间VOCs收集处理，收集率和综合处理效率符合GB 37822",
+        "indicator": "涂装车间VOCs收集处理，收集率和综合处理效率符合GB 37822",
+        "type": "必选",
+        "required": true,
+        "score": 1,
+        "scoreText": "符合得1.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 18,
+        "category": "管理体系",
+        "subcategory": "质量管理体系",
+        "name": "建立并保持GB/T 19001质量管理体系",
+        "indicator": "建立并保持GB/T 19001质量管理体系",
+        "type": "必选",
+        "required": true,
+        "score": 0.5,
+        "scoreText": "符合得0.5分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 19,
+        "category": "管理体系",
+        "subcategory": "质量管理体系",
+        "name": "通过GB/T 19001第三方认证",
+        "indicator": "通过GB/T 19001第三方认证",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 20,
+        "category": "管理体系",
+        "subcategory": "质量管理体系",
+        "name": "通过IATF 16949汽车质量管理体系认证",
+        "indicator": "通过IATF 16949汽车质量管理体系认证",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 21,
+        "category": "管理体系",
+        "subcategory": "职业健康安全管理体系",
+        "name": "建立并保持GB/T 45001体系",
+        "indicator": "建立并保持GB/T 45001体系",
+        "type": "必选",
+        "required": true,
+        "score": 0.5,
+        "scoreText": "符合得0.5分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 22,
+        "category": "管理体系",
+        "subcategory": "职业健康安全管理体系",
+        "name": "通过GB/T 45001第三方认证",
+        "indicator": "通过GB/T 45001第三方认证",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 23,
+        "category": "管理体系",
+        "subcategory": "环境管理体系",
+        "name": "建立并保持GB/T 24001体系",
+        "indicator": "建立并保持GB/T 24001体系",
+        "type": "必选",
+        "required": true,
+        "score": 0.5,
+        "scoreText": "符合得0.5分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 24,
+        "category": "管理体系",
+        "subcategory": "环境管理体系",
+        "name": "通过GB/T 24001第三方认证",
+        "indicator": "通过GB/T 24001第三方认证",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 25,
+        "category": "管理体系",
+        "subcategory": "能源管理体系",
+        "name": "建立并保持GB/T 23331体系",
+        "indicator": "建立并保持GB/T 23331体系",
+        "type": "必选",
+        "required": true,
+        "score": 0.5,
+        "scoreText": "符合得0.5分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 26,
+        "category": "管理体系",
+        "subcategory": "能源管理体系",
+        "name": "通过GB/T 23331第三方认证",
+        "indicator": "通过GB/T 23331第三方认证",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 27,
+        "category": "管理体系",
+        "subcategory": "社会责任报告",
+        "name": "公开可查询年度社会责任报告",
+        "indicator": "公开可查询年度社会责任报告",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 28,
+        "category": "管理体系",
+        "subcategory": "企业绿色发展报告",
+        "name": "公开披露年度绿色发展实践",
+        "indicator": "公开披露年度绿色发展实践",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 29,
+        "category": "能源与资源投入",
+        "subcategory": "能源投入",
+        "name": "建有能源管理中心（组织架构、基础设施、管理平台）",
+        "indicator": "建有能源管理中心（组织架构、基础设施、管理平台）",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 30,
+        "category": "能源与资源投入",
+        "subcategory": "能源投入",
+        "name": "五年内开展能源审计或工业节能诊断",
+        "indicator": "五年内开展能源审计或工业节能诊断",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 31,
+        "category": "能源与资源投入",
+        "subcategory": "能源投入",
+        "name": "采用CIMS/MES/ERP/SCM并按GB/T 37393建设数字化车间",
+        "indicator": "采用CIMS/MES/ERP/SCM并按GB/T 37393建设数字化车间",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 32,
+        "category": "能源与资源投入",
+        "subcategory": "能源投入",
+        "name": "采取智能微电网等节能降耗措施",
+        "indicator": "采取智能微电网等节能降耗措施",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 33,
+        "category": "能源与资源投入",
+        "subcategory": "能源投入",
+        "name": "使用太阳能、风能等可再生能源替代不可再生能源",
+        "indicator": "使用太阳能、风能等可再生能源替代不可再生能源",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 34,
+        "category": "能源与资源投入",
+        "subcategory": "资源投入",
+        "name": "包装材料使用可回收材料替代不可回收材料",
+        "indicator": "包装材料使用可回收材料替代不可回收材料",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 35,
+        "category": "能源与资源投入",
+        "subcategory": "资源投入",
+        "name": "减少有害物质及化学品使用并建立实施方案",
+        "indicator": "减少有害物质及化学品使用并建立实施方案",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "已实施得1.5分；计划实施得1.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 36,
+        "category": "能源与资源投入",
+        "subcategory": "资源投入",
+        "name": "近三年内两年实际产能/设计产能高于70%",
+        "indicator": "近三年内两年实际产能/设计产能高于70%",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 37,
+        "category": "能源与资源投入",
+        "subcategory": "采购",
+        "name": "供应商准入信息溯源，新能源车电池企业单独管理并获取电池编码等",
+        "indicator": "供应商准入信息溯源，新能源车电池企业单独管理并获取电池编码等",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 38,
+        "category": "能源与资源投入",
+        "subcategory": "采购",
+        "name": "采购合同或采购文件提出环保要求",
+        "indicator": "采购合同或采购文件提出环保要求",
+        "type": "必选",
+        "required": true,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 39,
+        "category": "能源与资源投入",
+        "subcategory": "采购",
+        "name": "一级零部件供应商通过环境管理体系认证",
+        "indicator": "一级零部件供应商通过环境管理体系认证",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "≥60%得0.5分；≥80%得1.0分；100%得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 40,
+        "category": "能源与资源投入",
+        "subcategory": "采购",
+        "name": "一级零部件供应商通过能源管理体系认证",
+        "indicator": "一级零部件供应商通过能源管理体系认证",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "≥60%得0.5分；≥80%得1.0分；100%得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 41,
+        "category": "能源与资源投入",
+        "subcategory": "采购",
+        "name": "对供应商每年至少考核一次并分级管理",
+        "indicator": "对供应商每年至少考核一次并分级管理",
+        "type": "可选",
+        "required": false,
+        "score": 1.5,
+        "scoreText": "符合得1.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 42,
+        "category": "产品",
+        "subcategory": "绿色设计",
+        "name": "依据GB/T 30512控制禁用物质",
+        "indicator": "依据GB/T 30512控制禁用物质",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 43,
+        "category": "产品",
+        "subcategory": "绿色设计",
+        "name": "按GB/T 33460编制报废汽车拆解手册并公开",
+        "indicator": "按GB/T 33460编制报废汽车拆解手册并公开",
+        "type": "可选",
+        "required": false,
+        "score": 1,
+        "scoreText": "符合得1.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 44,
+        "category": "产品",
+        "subcategory": "绿色设计",
+        "name": "按GB/T 19515核算可再利用率和可回收利用率并提供报告",
+        "indicator": "按GB/T 19515核算可再利用率和可回收利用率并提供报告",
+        "type": "可选",
+        "required": false,
+        "score": 1,
+        "scoreText": "提供核算报告得2.0分（原表分值1.0，待人工复核）",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 45,
+        "category": "产品",
+        "subcategory": "绿色设计",
+        "name": "可再利用率达到85%、可回收利用率达到95%",
+        "indicator": "可再利用率达到85%、可回收利用率达到95%",
+        "type": "可选",
+        "required": false,
+        "score": 1,
+        "scoreText": "符合得2.0分（原表分值1.0，待人工复核）",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 46,
+        "category": "产品",
+        "subcategory": "绿色设计",
+        "name": "获评工信部汽车行业绿色设计产品",
+        "indicator": "获评工信部汽车行业绿色设计产品",
+        "type": "可选",
+        "required": false,
+        "score": 2,
+        "scoreText": "符合得2.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 47,
+        "category": "环境排放",
+        "subcategory": "大气污染物",
+        "name": "漆雾、有机废气、烟尘符合GB 16297、GB 14554及地方要求",
+        "indicator": "漆雾、有机废气、烟尘符合GB 16297、GB 14554及地方要求",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 48,
+        "category": "环境排放",
+        "subcategory": "水体污染物",
+        "name": "涂装、发动机、综合废水等符合GB 8978及地方要求",
+        "indicator": "涂装、发动机、综合废水等符合GB 8978及地方要求",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 49,
+        "category": "环境排放",
+        "subcategory": "固体污染物",
+        "name": "固废贮存处置符合GB 18599、GB 18597及地方要求",
+        "indicator": "固废贮存处置符合GB 18599、GB 18597及地方要求",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 50,
+        "category": "环境排放",
+        "subcategory": "厂界噪声",
+        "name": "厂界噪声符合GB 12348，冲压车间设置降噪设施",
+        "indicator": "厂界噪声符合GB 12348，冲压车间设置降噪设施",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 51,
+        "category": "环境排放",
+        "subcategory": "温室气体",
+        "name": "按GB/T 32150等核查并公开披露厂界温室气体排放",
+        "indicator": "按GB/T 32150等核查并公开披露厂界温室气体排放",
+        "type": "可选",
+        "required": false,
+        "score": 2,
+        "scoreText": "符合得2.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 52,
+        "category": "环境排放",
+        "subcategory": "温室气体",
+        "name": "利用核算结果建立温室气体改善方案和计划",
+        "indicator": "利用核算结果建立温室气体改善方案和计划",
+        "type": "可选",
+        "required": false,
+        "score": 2,
+        "scoreText": "符合得2.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 53,
+        "category": "绩效",
+        "subcategory": "用地集约化",
+        "name": "容积率R",
+        "indicator": "容积率R",
+        "type": "可选",
+        "required": false,
+        "score": 2,
+        "scoreText": "R<0.7得0分；0.7≤R<0.9得0.5分；0.9≤R<0.96得1.0分；0.96≤R<0.98得1.5分；R≥1得2.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 54,
+        "category": "绩效",
+        "subcategory": "用地集约化",
+        "name": "单位用地面积产能n",
+        "indicator": "单位用地面积产能n",
+        "type": "可选",
+        "required": false,
+        "score": 2.5,
+        "scoreText": "n<0.2得0分；0.2≤n<0.3得1.0分；0.3≤n<0.4得1.5分；0.4≤n<0.5得2.0分；n≥0.5得2.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 55,
+        "category": "绩效",
+        "subcategory": "原料无害化",
+        "name": "钢材、非金属材料符合GB/T 30512",
+        "indicator": "钢材、非金属材料符合GB/T 30512",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 56,
+        "category": "绩效",
+        "subcategory": "原料无害化",
+        "name": "车辆涂料有害物质符合GB 24409，绿色涂料使用率E",
+        "indicator": "车辆涂料有害物质符合GB 24409，绿色涂料使用率E",
+        "type": "可选",
+        "required": false,
+        "score": 2.5,
+        "scoreText": "0%≤E<25%得0分；25%≤E<50%得1.0分；50%≤E<75%得1.5分；75%≤E<100%得2.5分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 57,
+        "category": "绩效",
+        "subcategory": "生产洁净化",
+        "name": "乘用车涂装单位面积CODcr产生量≤10g/m²",
+        "indicator": "乘用车涂装单位面积CODcr产生量≤10g/m²",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 58,
+        "category": "绩效",
+        "subcategory": "生产洁净化",
+        "name": "涂装单位面积总磷产生量≤0.3g/m²",
+        "indicator": "涂装单位面积总磷产生量≤0.3g/m²",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 59,
+        "category": "绩效",
+        "subcategory": "生产洁净化",
+        "name": "涂装单位面积危险废物产生量≤140g/m²",
+        "indicator": "涂装单位面积危险废物产生量≤140g/m²",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 60,
+        "category": "绩效",
+        "subcategory": "生产洁净化",
+        "name": "单位涂装面积VOCs排放量满足车型分档限值",
+        "indicator": "单位涂装面积VOCs排放量满足车型分档限值",
+        "type": "必选",
+        "required": true,
+        "score": 2,
+        "scoreText": "符合得2.0分，不符合不得参评",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 61,
+        "category": "绩效",
+        "subcategory": "废物资源化",
+        "name": "工业固体废物综合利用率K",
+        "indicator": "工业固体废物综合利用率K",
+        "type": "可选",
+        "required": false,
+        "score": 3,
+        "scoreText": "K<70%得0分；70%~75%得1.0分；75%~80%得2.0分；80%~90%得2.5分；K≥90%得3.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 62,
+        "category": "绩效",
+        "subcategory": "废物资源化",
+        "name": "废水回用率K_w",
+        "indicator": "废水回用率K_w",
+        "type": "可选",
+        "required": false,
+        "score": 3,
+        "scoreText": "K_w<70%得0分；70%~80%得2.0分；80%~85%得2.5分；K_w≥85%得3.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 63,
+        "category": "绩效",
+        "subcategory": "能源低碳化",
+        "name": "单位汽车产品综合能耗E_ui",
+        "indicator": "单位汽车产品综合能耗E_ui",
+        "type": "可选",
+        "required": false,
+        "score": 3,
+        "scoreText": "相比上年下降得2.0分；下降10%及以上得3.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      },
+      {
+        "no": 64,
+        "category": "绩效",
+        "subcategory": "能源低碳化",
+        "name": "单位汽车产品碳排放量C",
+        "indicator": "单位汽车产品碳排放量C",
+        "type": "可选",
+        "required": false,
+        "score": 3,
+        "scoreText": "相比上年下降得2.0分；下降10%及以上得3.0分",
+        "clauseRef": "附录B 表B.1",
+        "sourceFile": "QCT+1160-2022.pdf"
+      }
+    ]
+  }
+}

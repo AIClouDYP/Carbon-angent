@@ -9,6 +9,7 @@ const fs = require('fs')
 const path = require('path')
 const { DB_FILE, DATA_DIR, openDb } = require('../db')
 const { seedAll, SEED_VERSION } = require('../seed')
+const { seedFormulaLibrary } = require('../formulaSeed')
 
 const force = process.argv.includes('--force')
 
@@ -36,7 +37,13 @@ function main() {
     const version = currentSeedVersion(db)
 
     if (existingAgents > 0 && version === SEED_VERSION && !force) {
-      console.log('[db] 数据库已存在且 seed 版本为 ' + SEED_VERSION + '，跳过。')
+      const formulaCount = db.prepare('SELECT COUNT(*) AS c FROM formula_lib_family').get().c
+      if (formulaCount === 0) {
+        const formulas = db.transaction(() => seedFormulaLibrary(db))()
+        console.log('[db] 数据库已存在，补种公式库: 公式族 ' + formulas.families + ' 条，版本 ' + formulas.versions + ' 条')
+      } else {
+        console.log('[db] 数据库已存在且 seed 版本为 ' + SEED_VERSION + '，跳过。')
+      }
       console.log('[db] 若想强制重建，执行: npm run db:reset')
       return
     }
@@ -59,7 +66,11 @@ function main() {
       console.log('[db] 已清空旧数据，准备重新灌入。')
     }
 
-    const result = db.transaction(() => seedAll(db))()
+    const result = db.transaction(() => {
+      const seeded = seedAll(db)
+      seeded.formulas = seedFormulaLibrary(db)
+      return seeded
+    })()
     console.log('[db] 初始化完成 -> ' + DB_FILE)
     console.log('     智能体: ' + result.agents + ' 条')
     console.log('     任务:   ' + result.tasks.tasks + ' 条（步骤 ' + result.tasks.steps + ' 条）')
@@ -68,6 +79,7 @@ function main() {
       '     聊天:   快捷问题 ' + result.chat.questions + ' 条，回复模板 ' + result.chat.replies + ' 条'
     )
     console.log('     演示企业: ' + result.enterprises + ' 条')
+    console.log('     公式族: ' + result.formulas.families + ' 条，公式版本: ' + result.formulas.versions + ' 条')
     console.log('[db] 数据目录: ' + DATA_DIR)
   } finally {
     db.close()
