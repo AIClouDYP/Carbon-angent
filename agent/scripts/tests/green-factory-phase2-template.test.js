@@ -1,0 +1,21 @@
+const assert = require('assert')
+const fs = require('fs')
+const path = require('path')
+
+const file = path.resolve(__dirname, '../../src/pages/zcip/green-factory/accounting/agent.vue')
+const source = fs.readFileSync(file, 'utf8')
+const stage2 = source.slice(source.indexOf('v-else-if="currentStepIndex === 1"'), source.indexOf('v-else-if="currentStepIndex === 2"'))
+const stage3 = source.slice(source.indexOf('v-else-if="currentStepIndex === 2"'), source.indexOf('v-else-if="currentStepIndex === 3"'))
+
+assert(!stage2.includes('ModelSetupPanel'), 'stage 2 must no longer use the simplified model panel')
+assert(stage2.includes('stage2-model-editor'), 'stage 2 must use its own model editor')
+assert(stage2.includes('stage2AddEmissionSource'), 'stage 2 must add emission sources')
+assert(stage2.includes('stage2RemoveEmissionSource'), 'stage 2 must remove emission sources')
+assert(!stage2.includes('pm-num-input'), 'stage 2 must not render activity data inputs')
+assert(!stage2.includes('itemConfirmStatus'), 'stage 2 must not render confirmation states')
+assert(!stage2.includes('currentStepIndex === 2'), 'stage 2 must not share the stage 3 branch')
+assert(stage3.includes('collect-toolbar'), 'stage 3 must retain the collection toolbar')
+assert(stage3.includes('productItems'), 'stage 3 must retain activity data rows')
+assert(!stage3.includes('stage2-model-editor'), 'stage 3 must not render the stage 2 model editor')
+console.log('green-factory phase2 template test passed')
+

@@ -4,7 +4,7 @@
  * 当前页面为五阶段：标准适配、模型搭建、数据收集、核算评价、材料归档。
  * 历史任务存在四阶段 phaseDetails 和六阶段算力设施案例，统一在读取时迁移。
  */
-const PHASE_SCHEMA_VERSION = 3
+const PHASE_SCHEMA_VERSION = 4
 
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value))
@@ -13,27 +13,60 @@ function clone(value) {
 function isObject(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
+function sourceFromRow(row) {
+  const item = row || {}
+  const data = item.data || {}
+  const factor = item.factor || {}
+  return {
+    name: item.item || item.name || '待补充参数',
+    unit: data.unit || item.unit || '',
+    source: data.source || item.source || '待确认',
+    value: data.value === undefined ? '' : data.value,
+    factor: factor.value === undefined ? '' : factor.value,
+    factorUnit: factor.unit || '',
+    factorSource: factor.source || ''
+  }
+}
+
+function buildModelsFromCollect(collectModel) {
+  const groups = Array.isArray(collectModel) ? collectModel : []
+  return clone(groups).map((group, groupIndex) => ({
+    key: 'MODEL-' + (group.no || groupIndex + 1),
+    name: group.indicator || group.name || '评价指标',
+    category: group.category || '',
+    formula: group.formula || '',
+    subModules: (group.subs || []).map((sub, subIndex) => {
+      const rows = Array.isArray(sub.rows) ? sub.rows : []
+      const sources = rows.map(sourceFromRow)
+      return {
+        symbol: sub.symbol || 'P' + (subIndex + 1),
+        name: sub.name || '参数',
+        itemLabel: sub.itemLabel || '参数',
+        sources,
+        sourceOptions: Array.from(new Set(sources.map(source => source.source).filter(Boolean)))
+      }
+    })
+  }))
+}
+
 
 function normalizePhaseDetails(source) {
   const raw = isObject(source) ? clone(source) : {}
   const canonical = Number(raw.__phaseSchemaVersion) >= PHASE_SCHEMA_VERSION
-
-  let standard
-  let model
+  const standard = raw[0] || {}
   let collection
   let evaluation
   let material
 
   if (canonical) {
-    standard = raw[0]
-    model = raw[1]
+    collection = raw[1]
+    evaluation = raw[2]
+    material = raw[3]
+  } else if (Number(raw.__phaseSchemaVersion) === 3) {
     collection = raw[2]
     evaluation = raw[3]
     material = raw[4]
   } else {
-    standard = raw[0]
-    const modelFromAlias = isObject(raw.model) && Array.isArray(raw.model.indicatorModels)
-    const modelAtOne = isObject(raw[1]) && Array.isArray(raw[1].indicatorModels)
     const collectAtOne = isObject(raw[1]) && Array.isArray(raw[1].collectModel)
     const collectAtTwo = isObject(raw[2]) && Array.isArray(raw[2].collectModel)
     const evalAtTwo = isObject(raw[2]) && Array.isArray(raw[2].indicators)
@@ -41,41 +74,36 @@ function normalizePhaseDetails(source) {
     const materialAtThree = isObject(raw[3]) && (raw[3].evidence || raw[3].evidenceChain)
     const materialAtFour = isObject(raw[4]) && (raw[4].evidence || raw[4].evidenceChain)
     const materialAtFive = isObject(raw[5]) && (raw[5].evidence || raw[5].evidenceChain)
-    const legacyFour = modelFromAlias || modelAtOne || collectAtOne || collectAtTwo || evalAtTwo || materialAtThree
-
-    if (!legacyFour && materialAtFive) {
-      model = raw[1]
-      collection = raw[2]
-      evaluation = raw[3]
-      material = raw[4]
-    } else {
-      model = modelFromAlias ? raw.model : modelAtOne ? raw[1] : { indicatorModels: [] }
-      collection = collectAtOne ? raw[1] : collectAtTwo ? raw[2] : { collectModel: [] }
-      evaluation = evalAtTwo ? raw[2] : evalAtThree ? raw[3] : { indicators: [] }
-      material = materialAtThree ? raw[3] : materialAtFour ? raw[4] : materialAtFive ? raw[5] : { evidence: { total: 0, autoCollected: 0, manualProvided: 0 }, evidenceChain: [] }
-    }
+    collection = collectAtOne ? raw[1] : collectAtTwo ? raw[2] : { collectModel: [] }
+    evaluation = evalAtTwo ? raw[2] : evalAtThree ? raw[3] : { indicators: [] }
+    material = materialAtThree ? raw[3] : materialAtFour ? raw[4] : materialAtFive ? raw[5] : { evidence: { total: 0, autoCollected: 0, manualProvided: 0 }, evidenceChain: [] }
   }
 
   const next = {
     ...raw,
-    0: standard || {},
-    1: model || { indicatorModels: [] },
-    2: collection || { collectModel: [] },
-    3: evaluation || { indicators: [] },
-    4: material || { evidence: { total: 0, autoCollected: 0, manualProvided: 0 }, evidenceChain: [] },
+    0: standard,
+    1: collection || { collectModel: [] },
+    2: evaluation || { indicators: [] },
+    3: material || { evidence: { total: 0, autoCollected: 0, manualProvided: 0 }, evidenceChain: [] },
     __phaseSchemaVersion: PHASE_SCHEMA_VERSION
   }
-  next.model = next[1]
+  delete next[4]
+  delete next.model
   return next
 }
 function migrateLegacyStepIndex(index) {
   const value = Number(index) || 0
-  return value >= 1 ? value + 1 : 0
+  if (value <= 0) return 0
+  if (value === 1) return 1
+  return Math.min(3, value - 1)
 }
 
 function resolveStepIndex(task) {
   const raw = Number(task && task.currentStepIndex) || 0
-  if (!task || Number(task.phaseSchemaVersion) >= 2) return Math.min(4, raw)
+  const version = Number(task && task.phaseSchemaVersion) || 0
+  if (version >= 4) return Math.min(3, raw)
+  if (version === 3) return raw <= 1 ? raw : Math.min(3, raw - 1)
+  if (version >= 2) return Math.min(3, raw)
   return migrateLegacyStepIndex(raw)
 }
 
@@ -135,6 +163,7 @@ function buildArchivePayload(input) {
 
 module.exports = {
   PHASE_SCHEMA_VERSION,
+  buildModelsFromCollect,
   normalizePhaseDetails,
   migrateLegacyStepIndex,
   resolveStepIndex,

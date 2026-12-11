@@ -135,19 +135,19 @@ export default {
         return pendIds.length ? ['下载材料清单', '上传自评材料'] : ['下载材料清单']
       }
       if (i === 1) {
-        return ['查看核算模型', '下一步：数据收集与校验']
+        // 阶段2 数据收集与校验（指标 → 参数 → 确认）
+        const pc = this.collectPendingCount || { missing: 0, pending: 0, total: 0 }
+        return pc.total
+          ? ['确认当前参数', '数据清单说明']
+          : ['数据清单说明', '下一步：指标核算与评价']
       }
       if (i === 2) {
-        // 阶段3 数据收集与校验（指标→参数→确认）
-        const pc = this.collectPendingCount || { missing: 0, pending: 0, total: 0 }
-        if (pc.total) {
-          return ['确认当前参数', '数据清单说明']
-        }
-        return ['数据清单说明', '下一步：指标核算与评价']
+        // 阶段3 指标核算与评价
+        return ['查看指标对标明细', '下一步：材料编制与数据溯源']
       }
       if (i === 3) {
-        // 阶段4 指标核算与评价
-        return ['查看核算明细', '下一步：数据溯源与材料归档']
+        // 阶段4 材料编制与数据溯源
+        return ['材料下载', '重新自评']
       }
       if (i < last) {
         return ['下一步：' + this.phases[i + 1].name]
@@ -219,21 +219,35 @@ export default {
       }
       // 材料上传识别（阶段2：上传 + 材料指令短名）
       // 阶段2：下一项待处理
-      if (this.currentStepIndex === 2 && input.includes('下一项')) {
+      if (this.currentStepIndex === 1 && input.includes('下一项')) {
         this.locateNextPending()
         return null // 引导由 locateNextPending 推送
       }
+      // 阶段3：查看指标对标明细（指标值 + 计算说明 + 评分规则）
+      if (this.currentStepIndex === 2 && (input.includes('指标对标明细') || input.includes('核算明细') || input.includes('查看核算'))) {
+        const inds = this.dynamicIndicators || []
+        if (!inds.length) return '当前没有可展示的指标核算结果。'
+        const met = inds.filter(i => i.status === 'target').length
+        const imp = inds.filter(i => i.status === 'improving').length
+        const fail = inds.filter(i => i.status === 'fail').length
+        const rows = inds.map(i => '· ' + i.name + '：' + (i.value || '—') + ' ' + (i.unit || '') + '，得分 ' + (i.score || 0) + '/' + (i.weight || 0)).join('<br/>')
+        return '<strong>指标对标明细</strong><br/><br/>' +
+          '共 ' + inds.length + ' 项，综合得分 <b>' + this.greenScore + '</b> 分（达标 ' + met + ' · 改进中 ' + imp + (fail ? ' · 未达标 ' + fail : '') + '）。<br/>' +
+          '<div style="padding:10px 12px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;margin:8px 0;line-height:1.9;">' +
+          rows + '</div>' +
+          '计算过程与评分规则见右侧「指标对标明细」各行的展开内容。'
+      }
       // 阶段2：确认当前参数
-      if (this.currentStepIndex === 2 && input.includes('确认当前参数')) {
+      if (this.currentStepIndex === 1 && input.includes('确认当前参数')) {
         if (!this.currentCollectParam) {
           return '请先在右侧单击某个参数行（或点「下一项待处理」），再执行确认。'
         }
         return '请在右侧点击该参数的状态标签（待确认 → 已确认）完成确认；也可点「下一项待处理」继续。'
       }
       // 阶段2：数据清单说明
-      if (this.currentStepIndex === 2 && (input.includes('数据清单') || input.includes('清单说明'))) {
+      if (this.currentStepIndex === 1 && (input.includes('数据清单') || input.includes('清单说明'))) {
         const pc = this.collectPendingCount || { missing: 0, pending: 0, total: 0 }
-        const groups = (this.phaseDetails[2] && this.phaseDetails[2].collectModel) || []
+        const groups = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
         const catCount = {}
         groups.forEach(g => { catCount[g.category] = (catCount[g.category] || 0) + 1 })
         const catText = Object.keys(catCount).map(c => c + ' ' + catCount[c]).join(' / ')
@@ -246,7 +260,7 @@ export default {
           '当前待处理：<b style="color:#E6A23C;">待补充 ' + pc.missing + ' · 待确认 ' + pc.pending + '</b><br/>' +
           '→ 点顶部「下一项待处理」逐项推进，或直接单击右侧参数行查看详情'
       }
-      if (input.includes('上传') && this.currentStepIndex === 2) {
+      if (input.includes('上传') && this.currentStepIndex === 1) {
         const mhs = this.phaseDetails[1].materialHints || []
         const idx = mhs.findIndex(m => m.cmd && input.includes(m.cmd))
         if (idx > -1) {
@@ -276,11 +290,11 @@ export default {
         return this.getLibraryInfo()
       }
       // 阶段3双页签切换指令
-      if (this.currentStepIndex === 2 && (input.includes('待处理') || input.includes('待补充'))) {
+      if (this.currentStepIndex === 1 && (input.includes('待处理') || input.includes('待补充'))) {
         this.phaseOps.dataTab = 'validation'
         return '<strong>已切换至「待补充 / 待确认」页签</strong><br/><br/>右侧展示待处理清单：明细可下载、支持上传佐证材料、逐项填报数值 / 确认口径，每项可关联佐证材料库已有材料或上传新材料。'
       }
-      if (this.currentStepIndex === 2 && (input.includes('活动数据') || input.includes('采集清单'))) {
+      if (this.currentStepIndex === 1 && (input.includes('活动数据') || input.includes('采集清单'))) {
         this.phaseOps.dataTab = 'activity'
         return '<strong>已切换至「活动数据与因子」页签</strong><br/><br/>按指标分组（指标 → 数据项）展示：每个输入项的活动数据与匹配因子成对呈现、数值可直接修正，每行数据 / 因子可独立关联或上传证明材料；填报指标直接填报结果值。'
       }
@@ -288,10 +302,10 @@ export default {
         return '<strong>企业信息与资格校验</strong><br/><br/>阶段一第②步：官方基本信息表由组织资源库自动带出（单位名称/地址/行业/主要产品/单位性质/信用代码等），用户确认补填；前置资质类资格条件（绿色工厂/能碳管理中心/能耗规模等）系统自动核验；负面清单承诺（近三年无安全环保事故、非失信被执行人等8项）由企业逐项填报，智能体自动校验并输出资格结论。'
       }
       if (input.includes('差距') || input.includes('改善') || input.includes('优化') || input.includes('建设目标')) {
-        return '<strong>数据溯源与材料归档</strong><br/><br/>指标核算与评价已完成，系统已生成评价报告初稿（评价报告 + 证明材料目录）。<br/>'
+        return '<strong>材料编制与数据溯源</strong><br/><br/>我已把核算结果汇总为《绿色工厂评价指标自评表》，并串起四级证据链与证明材料目录。请先点「打开自评表（整篇）」核对。'
       }
       if (input.includes('材料') || input.includes('下载')) {
-        return '<strong>数据溯源与材料归档</strong><br/><br/>从平台模板库加载绿色工厂评价报告模板，按六章结构填充内容（素材来自阶段1-5：概况→建设基础→目标分析→建设路径→预期成效→证明材料目录）。数据与指标类全自动填充，叙述类由大模型生成草稿待企业确认补充，规划决策类（重点项目/建设目标）由企业主导编写；每项数据标注来源/统计口径/计算过程/判定依据及证明材料名称与页码，定稿归档至报告与方案库（哈希防篡改），支持下载材料包。'
+        return '<strong>材料编制与数据溯源</strong><br/><br/>我已从平台模板库加载绿色工厂评价指标自评表模板，汇总指标结果、评分表、四级证据链和证明材料目录。指标与数据类章节自动生成，叙述及承诺类内容作为草稿待您补充；定稿后可归档至报告与方案库、导出文件并提交专家复核。'
       }
       // 阶段4：重新自评
       if (input.includes('重新自评') || input.includes('重新开始') || input.includes('重新核算')) {
@@ -353,7 +367,7 @@ export default {
       const isList = this.pageMode === 'task-list'
       const hint = isList
         ? '常用指令：<br/>• "开始自评" — 启动绿色工厂自评流程<br/>• "历史记录" — 查看历史项目<br/>• "指标分类" — 了解指标体系<br/>• "基础库" — 查看9个基础库<br/>• "溯源链" — 了解数据来源跟踪'
-        : '常用指令：<br/>• "下一步" — 推进流程<br/>• "上传XX" — 上传材料自动建模（阶段2：能源台账/购电合同/工艺说明等）<br/>• "查看进度" — 查询当前阶段<br/>• "指标分类" — 了解指标体系<br/>• "基础库" — 查看9个基础库<br/>• "资格诊断" — 企业基本信息与资格校验<br/>• "建设目标" — 建设目标设定与优化建议<br/>• "材料下载" — 自评材料编制与下载'
+        : '常用指令：<br/>• "下一步" — 推进流程<br/>• "上传XX" — 上传材料自动建模（阶段2：能源台账/购电合同/工艺说明等）<br/>• "查看进度" — 查询当前阶段<br/>• "指标分类" — 了解指标体系<br/>• "基础库" — 查看9个基础库<br/>• "资格诊断" — 企业基本信息与资格校验<br/>• "材料下载" — 自评材料编制与下载'
 
       if (isList) {
         this.tlMessages.push({ role: 'agent', text: hint, time: '官方建议' })

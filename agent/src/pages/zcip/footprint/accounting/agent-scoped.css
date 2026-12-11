@@ -4421,3 +4421,52 @@
   .model-attr-section-head small { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { .model-attr-close { transition: none; } }
+
+
+/* ===== 阶段6 参数详情抽屉 ===== */
+.param-detail-drawer .el-drawer__body { padding: 0; }
+.pdd-shell { display: flex; flex-direction: column; height: 100%; }
+.pdd-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px; border-bottom: 1px solid #eef2f7;
+}
+.pdd-kicker { display: block; font-size: 12px; color: #94a3b8; }
+.pdd-title { font-size: 16px; font-weight: 600; color: #1f2d3d; }
+.pdd-close {
+  border: none; background: transparent; cursor: pointer;
+  color: #94a3b8; font-size: 16px;
+}
+.pdd-close:hover { color: #0067FE; }
+.pdd-head {
+  display: flex; align-items: center; gap: 12px;
+  padding: 16px 20px;
+}
+.pdd-head-icon {
+  width: 36px; height: 36px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  background: #eef4fd; color: #0067FE; font-size: 18px;
+}
+.pdd-name { font-size: 15px; font-weight: 600; color: #1f2d3d; }
+.pdd-sub { margin-top: 2px; font-size: 12px; color: #94a3b8; }
+.pdd-card {
+  margin: 0 20px 12px; padding: 12px 14px;
+  border: 1px solid #eef2f7; border-radius: 8px;
+}
+.pdd-card-title {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 8px; font-size: 13px; font-weight: 600; color: #52637a;
+}
+.pdd-kv {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 4px 0; font-size: 13px; line-height: 1.6;
+}
+.pdd-k { flex: 0 0 84px; color: #94a3b8; }
+.pdd-v { flex: 1; min-width: 0; color: #1f2d3d; word-break: break-word; }
+.pdd-v-em { font-weight: 600; color: #0067FE; }
+.pdd-issue { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #b88230; }
+.pdd-ok { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #52c41a; }
+.pdd-footer {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; margin-top: auto; padding: 14px 20px;
+  border-top: 1px solid #eef2f7; background: #fff;
+}

@@ -1,0 +1,18 @@
+const assert = require('assert')
+const fs = require('fs')
+const path = require('path')
+const { normalizePhaseDetails, resolveStepIndex, PHASE_SCHEMA_VERSION } = require('../../src/pages/zcip/green-factory/accounting/greenFactoryTaskState')
+
+const root = path.resolve(__dirname, '../../src/pages/zcip/green-factory/accounting')
+const mixin = fs.readFileSync(path.join(root, 'agentCoreMixin.js'), 'utf8')
+
+assert.strictEqual(PHASE_SCHEMA_VERSION, 4)
+assert.strictEqual(resolveStepIndex({ phaseSchemaVersion: 3, currentStepIndex: 1 }), 1)
+assert.strictEqual(resolveStepIndex({ phaseSchemaVersion: 3, currentStepIndex: 2 }), 1)
+assert.strictEqual(resolveStepIndex({ phaseSchemaVersion: 3, currentStepIndex: 3 }), 2)
+assert.strictEqual(resolveStepIndex({ phaseSchemaVersion: 3, currentStepIndex: 4 }), 3)
+assert(!mixin.includes("key: 'MODEL_SETUP'"), 'model setup phase must be removed')
+const canonical = normalizePhaseDetails({ __phaseSchemaVersion: 3, 0: {}, 1: {}, 2: { collectModel: [] }, 3: { indicators: [] }, 4: { evidence: {} } })
+assert.deepStrictEqual(canonical[1].collectModel, [])
+assert.strictEqual(canonical[2].indicators.length, 0)
+console.log('green-factory four-stage test passed')

@@ -3022,6 +3022,16 @@ export default {
     buildModelStages() {
       return this.createInitialModelStages()
     },
+    applyDefaultTaskProfile() {
+      this.selectedStandard = this.defaultStandardCode()
+      this.boundaryConfig.lifecycleScope = 'operational'
+      this.$set(this.boundaryConfig, 'selectedClassificationKeys', ['scope1', 'scope2'])
+      if (this.periodRange && this.periodRange.length === 2) {
+        this.boundaryConfig.timeBoundary = this.periodRange[0] + ' - ' + this.periodRange[1]
+      }
+      this.modelStages = this.createInitialModelStages()
+      this.validationItems = this.createDefaultValidationItems()
+    },
     /**
      * 排放源清单骨架（阶段2 已选分类 → 范围1/2/3 大类 → 排放源 → 计算口径）
      *

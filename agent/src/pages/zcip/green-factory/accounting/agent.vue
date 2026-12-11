@@ -521,9 +521,6 @@
                   <span class="cmd-item" @click="useCmd('资格诊断')"
                     ><i class="el-icon-s-check"></i> 资格诊断</span
                   >
-                  <span class="cmd-item" @click="useCmd('建设目标')"
-                    ><i class="el-icon-aim"></i> 建设目标</span
-                  >
                   <span class="cmd-item" @click="useCmd('材料下载')"
                     ><i class="el-icon-download"></i> 材料下载</span
                   >
@@ -590,9 +587,9 @@
           </div>
         </div>
 
-        <!-- 右栏：5阶段水平进度条 + 阶段专属内容 -->
+        <!-- 右栏：4阶段水平进度条 + 阶段专属内容 -->
         <aside class="cd-sidebar">
-          <!-- 顶部：5阶段水平进度条 -->
+          <!-- 顶部：4阶段水平进度条 -->
           <div class="phase-progress-bar">
             <div
               v-if="currentStepIndex < maxStepIndex"
@@ -741,7 +738,22 @@
                             :value="false"
                           ></el-option>
                         </el-select>
-                        <el-button
+                      <el-select
+                        v-model="p.basis"
+                        size="mini"
+                        class="product-basis-select"
+                        style="width: 160px"
+                      >
+                        <el-option
+                          label="按产品产量口径核算"
+                          value="product"
+                        ></el-option>
+                        <el-option
+                          label="按产品产值口径核算"
+                          value="output"
+                        ></el-option>
+                      </el-select>
+                      <el-button
                           size="mini"
                           type="text"
                           icon="el-icon-delete"
@@ -1306,18 +1318,11 @@
               </div>
             </div>
 
-            <!-- 阶段2：核算模型搭建 -->
-            <div v-else-if="currentStepIndex === 1" class="phase-detail">
-              <ModelSetupPanel
-                :models.sync="phaseDetails.model.indicatorModels"
-              ></ModelSetupPanel>
-            </div>
-
             <div
-              v-else-if="currentStepIndex === 2"
+              v-else-if="currentStepIndex === 1"
               class="phase-detail pd-collect"
             >
-              <!-- 阶段3：数据收集（评价指标 → 计算参数 → 参数详情） -->
+              <!-- 阶段2：数据收集与校验 -->
               <div class="collect-toolbar">
                 <div class="ct-left">
                   <span class="ct-title">数据收集清单</span>
@@ -1343,16 +1348,6 @@
                     >✓ 全部完成</el-tag
                   >
                 </div>
-                <el-button
-                  v-if="collectPendingCount.pending"
-                  size="mini"
-                  type="success"
-                  plain
-                  icon="el-icon-check"
-                  @click="confirmAllParams"
-                >
-                  全部确认（{{ collectPendingCount.pending }}）
-                </el-button>
               </div>
               <div class="collect-body">
                 <div
@@ -1425,27 +1420,23 @@
                         >
                           <span class="ci-formula-icon"
                             ><i class="el-icon-info"></i> 公式</span
-                          >
-                        </el-tooltip>
-                        <el-radio-group
+                          ></el-tooltip>
+                        <el-tag
                           v-if="grp.productMode"
-                          v-model="grp.basis"
                           size="mini"
-                          class="ci-basis-switch"
-                          @click.native.stop
+                          type="success"
+                          effect="plain"
+                          class="ci-basis-readonly"
+                          >核算口径：{{ stageBasisLabel(grp) }}</el-tag
                         >
-                          <el-radio-button label="product"
-                            >产品</el-radio-button
-                          >
-                          <el-radio-button label="output">产值</el-radio-button>
-                        </el-radio-group>
+
                         <el-tag
                           size="mini"
+
                           type="info"
-                          effect="plain"
                           class="ci-unit"
                           >{{
-                            (grp.basis || intensityBasis) === "product" &&
+                            stageBasis(grp) === "product" &&
                             grp.productMode
                               ? grp.numUnit +
                                 "/" +
@@ -1471,7 +1462,6 @@
                             <span class="pm-c-name">核查项</span>
                             <span class="pm-c-use">核查方式</span>
                             <span class="pm-c-factor">判定结果</span>
-                            <span class="pm-c-energy">得分</span>
                             <span class="pm-c-source">数据源/佐证材料</span>
                             <span class="pm-c-status">状态</span>
                           </div>
@@ -1506,13 +1496,6 @@
                                   value="部分符合"
                                 ></el-option>
                               </el-select>
-                            </span>
-                            <span class="pm-c-energy">
-                              {{
-                                r.data.value === "符合"
-                                  ? grp.judgeScore || "满分"
-                                  : "—"
-                              }}
                             </span>
                             <span class="pm-c-source cp-src-cell">
                               <el-tag
@@ -1572,82 +1555,36 @@
                         <template
                           v-else-if="
                             grp.productMode &&
-                            (grp.basis || intensityBasis) === 'product'
+                            stageBasis(grp) === 'product'
                           "
                         >
-                          <div
-                            v-for="p in meteredProductList"
-                            :key="p.name"
-                            class="pm-sub"
-                          >
+                          <div class="pm-sub">
                             <div class="pm-sub-title">
-                              <i class="el-icon-monitor"></i> {{ p.name }}
-                              <el-tag size="mini" type="success" effect="plain"
-                                >独立计量</el-tag
-                              >
+                              <i class="el-icon-monitor"></i> 独立计量
                             </div>
                             <div class="cp-head">
-                              <span class="pm-c-name">明细项</span>
-                              <span class="pm-c-use">活动数据</span>
-                              <span class="pm-c-factor">因子</span>
-                              <span class="pm-c-energy">结果</span>
+                              <span class="pm-c-name">参数名称</span>
+                              <span class="pm-c-use">数值</span>
+                              <span class="pm-c-factor">单位</span>
                               <span class="pm-c-source">数据源/佐证材料</span>
                               <span class="pm-c-status">状态</span>
                             </div>
-                            <div
-                              v-for="(it, ii) in grp.productItems[p.name]"
-                              :key="ii"
-                              class="cp-row pm-clickable"
-                              @click="focusCollectParam(grp, it, p.name)"
-                            >
-                              <span class="pm-c-name">{{ it.item }}</span>
+                            <template v-for="p in meteredProductList">
+                            <div class="cp-row" :key="p.name + '-summary'">
+                              <span class="pm-c-name">{{ grp.numLabel }}（{{ p.name }}）</span>
                               <span class="pm-c-use pm-cell-inline">
                                 <el-input
                                   size="mini"
-                                  v-model="it.value"
-                                  class="pm-num-input"
-                                  placeholder="数值"
-                                  @click.native.stop
+                                  :value="stage2SummaryValue(grp, p.name)"
+                                  @input="setStage2SummaryValue(grp, p.name, $event)"
+                                  class="pm-num-input stage2-summary-value"
+                                  :placeholder="'填写' + grp.numLabel"
                                 ></el-input>
-                                <em class="pm-unit">{{ it.unit }}</em>
                               </span>
-                              <span class="pm-c-factor">
-                                <template v-if="it.factor"
-                                  >{{ it.factor }} {{ it.factorUnit }}</template
-                                >
-                                <template v-else>—</template>
-                              </span>
-                              <span class="pm-c-energy">
-                                {{
-                                  it.factor
-                                    ? (
-                                        parseFloat(it.value || 0) *
-                                        parseFloat(it.factor)
-                                      ).toFixed(1)
-                                    : it.value || "—"
-                                }}
-                                {{ grp.sumUnit }}
-                              </span>
+                              <span class="pm-c-factor">{{ grp.numUnit }}</span>
                               <span class="pm-c-source cp-src-cell">
-                                <el-tag
-                                  size="mini"
-                                  :type="
-                                    it.sourceType === 'platform'
-                                      ? ''
-                                      : 'warning'
-                                  "
-                                  effect="plain"
-                                  class="cp-src-type"
-                                >
-                                  {{
-                                    it.sourceType === "platform"
-                                      ? "底座"
-                                      : "材料"
-                                  }}
-                                </el-tag>
-                                <span class="cp-src-text" :title="it.source">{{
-                                  it.source || "—"
-                                }}</span>
+                                <el-tag size="mini" effect="plain" class="cp-src-type">材料</el-tag>
+                                <span class="cp-src-text">待关联</span>
                                 <el-button
                                   size="mini"
                                   type="text"
@@ -1655,7 +1592,7 @@
                                   title="从佐证材料库选择"
                                   @click.stop="
                                     linkCollectProof(
-                                      { item: it.item, data: it },
+                                      { item: grp.numLabel, data: { source: '', sourceType: 'material' } },
                                       '数据',
                                       'link'
                                     )
@@ -1668,7 +1605,7 @@
                                   title="上传材料（Excel 读取统计，其他文件人工审核）"
                                   @click.stop="
                                     linkCollectProof(
-                                      { item: it.item, data: it },
+                                      { item: grp.numLabel, data: { source: '', sourceType: 'material' } },
                                       '数据',
                                       'upload'
                                     )
@@ -1678,27 +1615,24 @@
                               <span class="pm-c-status">
                                 <el-tag
                                   size="mini"
-                                  :type="itemConfirmStatus(it).type"
+                                  :type="itemConfirmStatus({ value: stage2SummaryValue(grp, p.name), confirmed: (grp.summaryConfirmed || {})[p.name] }).type"
                                   effect="plain"
                                   class="pm-status-tag"
-                                  @click="toggleItemConfirm(it)"
-                                  >{{ itemConfirmStatus(it).text }}</el-tag
-                                >
+                                  @click="toggleSummaryConfirm(grp, p.name)"
+                                  >{{ itemConfirmStatus({ value: stage2SummaryValue(grp, p.name), confirmed: (grp.summaryConfirmed || {})[p.name] }).text }}</el-tag>
                               </span>
                             </div>
-                            <div class="cp-row pm-output-row">
-                              <span class="pm-c-name">{{ grp.denLabel }}</span>
+                            <div class="cp-row pm-output-row" :key="p.name + '-output'">
+                              <span class="pm-c-name">{{ grp.denLabel }}（{{ p.name }}）</span>
                               <span class="pm-c-use pm-cell-inline">
                                 <el-input
                                   size="mini"
                                   v-model="grp.productOutputs[p.name].value"
-                                  class="pm-num-input"
+                                  class="pm-num-input stage2-product-output"
                                   placeholder="产量"
                                 ></el-input>
-                                <em class="pm-unit">{{ p.unit }}</em>
                               </span>
-                              <span class="pm-c-factor">—</span>
-                              <span class="pm-c-energy">—</span>
+                              <span class="pm-c-factor">{{ p.unit }}</span>
                               <span class="pm-c-source cp-src-cell">
                                 <el-tag
                                   size="mini"
@@ -1779,400 +1713,289 @@
                                 >
                               </span>
                             </div>
-                            <div class="cp-row pm-result pm-result-flex">
-                              <span class="pm-result-item">
-                                <em class="pm-result-label"
-                                  >{{ grp.numLabel }}合计</em
-                                >
-                                <b class="pm-val"
-                                  >{{ itemSum(grp, p.name).toFixed(1) }}
-                                  {{ grp.sumUnit }}</b
-                                >
-                              </span>
-                              <span class="pm-result-item">
-                                <em class="pm-result-label">单位产品值</em>
-                                <b class="pm-val"
-                                  >{{ unitValueOf(grp, p.name) }}
-                                  {{ grp.numUnit }}/{{ p.unit }}</b
-                                >
-                              </span>
-                            </div>
+                            </template>
                           </div>
 
-                          <div v-if="sharedProductList.length" class="pm-sub">
+                          <div class="pm-sub">
                             <div class="pm-sub-title">
-                              <i class="el-icon-share"></i> 分摊产品
-                              <el-tag size="mini" type="warning" effect="plain"
-                                >共用计量器具 · 按产量比例分摊</el-tag
-                              >
+                              <i class="el-icon-s-data"></i> 分摊计量
                             </div>
-
-                            <!-- ① 共用计量项（只填一次） -->
-                            <div class="pm-shared-block">
-                              <div class="pm-block-label">
-                                <i class="el-icon-connection"></i> 共用计量项
-                                <em>（共用表读数，只填一次）</em>
-                              </div>
-                              <div class="cp-head">
-                                <span class="pm-c-name">明细项</span>
-                                <span class="pm-c-use">活动数据</span>
-                                <span class="pm-c-factor">因子</span>
-                                <span class="pm-c-energy">结果</span>
-                                <span class="pm-c-source">数据源/佐证材料</span>
-                                <span class="pm-c-status">状态</span>
-                              </div>
-                              <div
-                                v-for="(it, ii) in grp.sharedItems"
-                                :key="'sh-' + ii"
-                                class="cp-row pm-clickable"
-                                @click="focusCollectParam(grp, it, '共用计量')"
-                              >
-                                <span class="pm-c-name">{{ it.item }}</span>
-                                <span class="pm-c-use pm-cell-inline">
-                                  <el-input
-                                    size="mini"
-                                    v-model="it.value"
-                                    class="pm-num-input"
-                                    placeholder="数值"
-                                    @click.native.stop
-                                  ></el-input>
-                                  <em class="pm-unit">{{ it.unit }}</em>
-                                </span>
-                                <span class="pm-c-factor">
-                                  <template v-if="it.factor"
-                                    >{{ it.factor }}
-                                    {{ it.factorUnit }}</template
-                                  >
-                                  <template v-else>—</template>
-                                </span>
-                                <span class="pm-c-energy">
+                            <div class="cp-head">
+                              <span class="pm-c-name">参数名称</span>
+                              <span class="pm-c-use">数值</span>
+                              <span class="pm-c-factor">单位</span>
+                              <span class="pm-c-source">数据源/佐证材料</span>
+                              <span class="pm-c-status">状态</span>
+                            </div>
+                          <div class="cp-row pm-clickable stage2-summary-row"
+                              @click="focusCollectParam(grp, { item: grp.numLabel, data: { source: grp.sharedItems[0] ? grp.sharedItems[0].source : '', sourceType: grp.sharedItems[0] ? grp.sharedItems[0].sourceType : 'material' } }, '综合能耗')"
+                            >
+                              <span class="pm-c-name">{{ grp.numLabel }}</span>
+                              <span class="pm-c-use pm-cell-inline">
+                                <el-input
+                                  size="mini"
+                                  :value="stage2SharedSummaryValue(grp)"
+                                  class="pm-num-input stage2-summary-value"
+                                  placeholder="综合能耗"
+                                  @input="setStage2SharedSummaryValue(grp, $event)"
+                                  @click.native.stop
+                                ></el-input>
+                              </span>
+                              <span class="pm-c-factor">{{ grp.numUnit }}</span>
+                              <span class="pm-c-source cp-src-cell">
+                                <el-tag
+                                  size="mini"
+                                  :type="
+                                    grp.sharedItems[0] &&
+                                    grp.sharedItems[0].sourceType === 'platform'
+                                      ? ''
+                                      : 'warning'
+                                  "
+                                  effect="plain"
+                                  class="cp-src-type"
+                                >
                                   {{
-                                    it.factor
-                                      ? (
-                                          parseFloat(it.value || 0) *
-                                          parseFloat(it.factor)
-                                        ).toFixed(1)
-                                      : it.value || "—"
+                                    grp.sharedItems[0] &&
+                                    grp.sharedItems[0].sourceType === 'platform'
+                                      ? '底座'
+                                      : '材料'
                                   }}
-                                  {{ grp.sumUnit }}
-                                </span>
-                                <span class="pm-c-source cp-src-cell">
-                                  <el-tag
-                                    size="mini"
-                                    :type="
-                                      it.sourceType === 'platform'
-                                        ? ''
-                                        : 'warning'
-                                    "
-                                    effect="plain"
-                                    class="cp-src-type"
-                                  >
-                                    {{
-                                      it.sourceType === "platform"
-                                        ? "底座"
-                                        : "材料"
-                                    }}
-                                  </el-tag>
-                                  <span
-                                    class="cp-src-text"
-                                    :title="it.source"
-                                    >{{ it.source || "—" }}</span
-                                  >
-                                  <el-button
-                                    size="mini"
-                                    type="text"
-                                    icon="el-icon-folder-opened"
-                                    title="从佐证材料库选择"
-                                    @click.stop="
-                                      linkCollectProof(
-                                        { item: it.item, data: it },
-                                        '数据',
-                                        'link'
-                                      )
-                                    "
-                                  ></el-button>
-                                  <el-button
-                                    size="mini"
-                                    type="text"
-                                    icon="el-icon-upload2"
-                                    title="上传材料（Excel 读取统计，其他文件人工审核）"
-                                    @click.stop="
-                                      linkCollectProof(
-                                        { item: it.item, data: it },
-                                        '数据',
-                                        'upload'
-                                      )
-                                    "
-                                  ></el-button>
-                                </span>
-                                <span class="pm-c-status">
-                                  <el-tag
-                                    size="mini"
-                                    :type="itemConfirmStatus(it).type"
-                                    effect="plain"
-                                    class="pm-status-tag"
-                                    @click="toggleItemConfirm(it)"
-                                    >{{ itemConfirmStatus(it).text }}</el-tag
-                                  >
-                                </span>
-                              </div>
-                              <div class="cp-row pm-result pm-result-flex">
-                                <span class="pm-result-item">
-                                  <em class="pm-result-label">共用合计</em>
-                                  <b class="pm-val"
-                                    >{{ sharedTotal(grp).toFixed(1) }}
-                                    {{ grp.sumUnit }}</b
-                                  >
-                                </span>
-                                <span class="pm-result-item">
-                                  <em class="pm-result-label">待分摊产品</em>
-                                  <b class="pm-val"
-                                    >{{ sharedProductList.length }} 个</b
-                                  >
-                                </span>
-                              </div>
-                            </div>
-
-                            <!-- ② 按产品分摊 -->
-                            <div class="pm-alloc-block">
-                              <div class="pm-block-label">
-                                <i class="el-icon-pie-chart"></i> 按产品分摊
-                                <em>（按产量比例）</em>
-                              </div>
-                              <div class="cp-head pm-alloc-head">
-                                <span class="pm-c-name">产品</span>
-                                <span class="pm-c-use">产量</span>
-                                <span class="pm-c-source">数据源/佐证材料</span>
-                                <span class="pm-c-factor">分摊比例</span>
-                                <span class="pm-c-energy">分摊结果</span>
-                                <span class="pm-c-value">单位产品值</span>
-                                <span class="pm-c-status">状态</span>
-                              </div>
-                              <div
-                                v-for="p in sharedProductList"
-                                :key="'al-' + p.name"
-                                class="cp-row pm-alloc-row"
-                              >
-                                <span class="pm-c-name">{{ p.name }}</span>
-                                <span class="pm-c-use pm-cell-inline">
-                                  <el-input
-                                    size="mini"
-                                    v-model="grp.productOutputs[p.name].value"
-                                    class="pm-num-input"
-                                    placeholder="产量"
-                                  ></el-input>
-                                  <em class="pm-unit">{{ p.unit }}</em>
-                                </span>
-                                <span class="pm-c-source cp-src-cell">
-                                  <el-tag
-                                    size="mini"
-                                    :type="
-                                      grp.productOutputs[p.name].sourceType ===
-                                      'platform'
-                                        ? ''
-                                        : 'warning'
-                                    "
-                                    effect="plain"
-                                    class="cp-src-type"
-                                  >
-                                    {{
-                                      grp.productOutputs[p.name].sourceType ===
-                                      "platform"
-                                        ? "底座"
-                                        : "材料"
-                                    }}
-                                  </el-tag>
-                                  <span
-                                    class="cp-src-text"
-                                    :title="grp.productOutputs[p.name].source"
-                                    >{{
-                                      grp.productOutputs[p.name].source
-                                    }}</span
-                                  >
-                                  <el-button
-                                    size="mini"
-                                    type="text"
-                                    icon="el-icon-folder-opened"
-                                    title="从佐证材料库选择"
-                                    @click.stop="
-                                      linkCollectProof(
-                                        {
-                                          item: p.name + ' 产量',
-                                          data: grp.productOutputs[p.name],
-                                        },
-                                        '数据',
-                                        'link'
-                                      )
-                                    "
-                                  ></el-button>
-                                  <el-button
-                                    size="mini"
-                                    type="text"
-                                    icon="el-icon-upload2"
-                                    title="上传材料（Excel 读取统计，其他文件人工审核）"
-                                    @click.stop="
-                                      linkCollectProof(
-                                        {
-                                          item: p.name + ' 产量',
-                                          data: grp.productOutputs[p.name],
-                                        },
-                                        '数据',
-                                        'upload'
-                                      )
-                                    "
-                                  ></el-button>
-                                </span>
-                                <span class="pm-c-factor"
+                                </el-tag>
+                                <span
+                                  class="cp-src-text"
+                                  :title="
+                                    grp.sharedItems[0]
+                                      ? grp.sharedItems[0].source
+                                      : ''
+                                  "
                                   >{{
-                                    (allocRatio(grp, p.name) * 100).toFixed(1)
-                                  }}%</span
+                                    (grp.sharedItems[0] &&
+                                      grp.sharedItems[0].source) ||
+                                      '—'
+                                  }}</span
                                 >
-                                <span class="pm-c-energy"
-                                  >{{ allocValue(grp, p.name).toFixed(1) }}
-                                  {{ grp.sumUnit }}</span
+                                <el-button
+                                  size="mini"
+                                  type="text"
+                                  icon="el-icon-folder-opened"
+                                  title="从佐证材料库选择"
+                                  @click.stop="
+                                    linkCollectProof(
+                                      { item: grp.numLabel, data: { source: '', sourceType: 'material' } },
+                                      '数据',
+                                      'link'
+                                    )
+                                  "
+                                ></el-button>
+                                <el-button
+                                  size="mini"
+                                  type="text"
+                                  icon="el-icon-upload2"
+                                  title="上传材料（Excel 读取统计，其他文件人工审核）"
+                                  @click.stop="
+                                    linkCollectProof(
+                                      { item: grp.numLabel, data: { source: '', sourceType: 'material' } },
+                                      '数据',
+                                      'upload'
+                                    )
+                                  "
+                                ></el-button>
+                              </span>
+                              <span class="pm-c-status">
+                                <el-tag
+                                  size="mini"
+                                  :type="
+                                    itemConfirmStatus({
+                                      value: stage2SharedSummaryValue(grp),
+                                      unit: grp.numUnit,
+                                      confirmed: grp.sharedSummaryConfirmed,
+                                      sourceType:
+                                        grp.sharedItems[0] &&
+                                        grp.sharedItems[0].sourceType === 'platform'
+                                          ? 'platform'
+                                          : 'material'
+                                    }).type
+                                  "
+                                  effect="plain"
+                                  class="pm-status-tag"
+                                  @click="toggleSharedSummaryConfirm(grp)"
+                                  >{{
+                                    itemConfirmStatus({
+                                      value: stage2SharedSummaryValue(grp),
+                                      unit: grp.numUnit,
+                                      confirmed: grp.sharedSummaryConfirmed,
+                                      sourceType:
+                                        grp.sharedItems[0] &&
+                                        grp.sharedItems[0].sourceType === 'platform'
+                                          ? 'platform'
+                                          : 'material'
+                                    }).text
+                                  }}</el-tag
                                 >
-                                <span class="pm-c-value">
-                                  <b class="pm-val">{{
-                                    allocUnitValue(grp, p.name)
-                                  }}</b>
-                                  <em class="pm-unit"
-                                    >{{ grp.numUnit }}/{{ p.unit }}</em
-                                  >
-                                </span>
-                                <span class="pm-c-status">
-                                  <el-tag
-                                    size="mini"
-                                    :type="
-                                      itemConfirmStatus(
-                                        grp.productOutputs[p.name]
-                                      ).type
-                                    "
-                                    effect="plain"
-                                    class="pm-status-tag"
-                                    @click="
-                                      toggleItemConfirm(
-                                        grp.productOutputs[p.name]
-                                      )
-                                    "
-                                    >{{
-                                      itemConfirmStatus(
-                                        grp.productOutputs[p.name]
-                                      ).text
-                                    }}</el-tag
-                                  >
-                                </span>
-                              </div>
+                              </span>
                             </div>
-                          </div>
+                            <div
+                              v-for="p in sharedProductList"
+                              :key="'sho-' + p.name"
+                              class="cp-row pm-output-row"
+                            >
+                              <span class="pm-c-name">{{ p.name }} 产量</span>
+                              <span class="pm-c-use pm-cell-inline">
+                                <el-input
+                                  size="mini"
+                                  v-model="grp.productOutputs[p.name].value"
+                                  class="pm-num-input stage2-product-output"
+                                  placeholder="产量"
+                                ></el-input>
+                              </span>
+                              <span class="pm-c-factor">{{ p.unit }}</span>
+                              <span class="pm-c-source cp-src-cell">
+                                <el-tag
+                                  size="mini"
+                                  :type="
+                                    grp.productOutputs[p.name].sourceType ===
+                                      'platform'
+                                      ? ''
+                                      : 'warning'
+                                  "
+                                  effect="plain"
+                                  class="cp-src-type"
+                                >
+                                  {{
+                                    grp.productOutputs[p.name].sourceType ===
+                                      "platform"
+                                      ? "底座"
+                                      : "材料"
+                                  }}
+                                </el-tag>
+                                <span
+                                  class="cp-src-text"
+                                  :title="grp.productOutputs[p.name].source"
+                                  >{{
+                                    grp.productOutputs[p.name].source
+                                  }}</span
+                                >
+                                <el-button
+                                  size="mini"
+                                  type="text"
+                                  icon="el-icon-folder-opened"
+                                  title="从佐证材料库选择"
+                                  @click.stop="
+                                    linkCollectProof(
+                                      {
+                                        item: p.name + ' 产量',
+                                        data: grp.productOutputs[p.name],
+                                      },
+                                      '数据',
+                                      'link'
+                                    )
+                                  "
+                                ></el-button>
+                                <el-button
+                                  size="mini"
+                                  type="text"
+                                  icon="el-icon-upload2"
+                                  title="上传材料（Excel 读取统计，其他文件人工审核）"
+                                  @click.stop="
+                                    linkCollectProof(
+                                      {
+                                        item: p.name + ' 产量',
+                                        data: grp.productOutputs[p.name],
+                                      },
+                                      '数据',
+                                      'upload'
+                                    )
+                                  "
+                                ></el-button>
+                              </span>
+                              <span class="pm-c-status">
+                                <el-tag
+                                  size="mini"
+                                  :type="
+                                    itemConfirmStatus(
+                                      grp.productOutputs[p.name]
+                                    ).type
+                                  "
+                                  effect="plain"
+                                  class="pm-status-tag"
+                                  @click="
+                                    toggleItemConfirm(
+                                      grp.productOutputs[p.name]
+                                    )
+                                  "
+                                  >{{
+                                    itemConfirmStatus(
+                                      grp.productOutputs[p.name]
+                                    ).text
+                                  }}</el-tag
+                                >
+                              </span>
+                            </div>
+                            </div>
                         </template>
 
                         <!-- 普通参数表 -->
                         <template v-else>
                           <div class="cp-head">
                             <span class="cp-c-name">参数名称</span>
-                            <span class="cp-c-unit">单位</span>
                             <span class="cp-c-value">数值</span>
+                            <span class="cp-c-unit">单位</span>
                             <span class="cp-c-source">数据源 / 佐证材料</span>
                             <span class="cp-c-status">状态</span>
                           </div>
                           <div
-                            v-for="(r, ri) in flattenParams(grp)"
-                            :key="grp.indicator + '-' + ri"
-                            :class="[
-                              'cp-row',
-                              {
-                                'is-current':
-                                  currentCollectParam ===
-                                  grp.indicator + '-' + ri,
-                              },
-                            ]"
+                            v-for="v in variableRows(grp)"
+                            :key="v.key"
+                            class="cp-row cp-var-row"
                           >
-                            <span class="cp-c-name">{{ r.item }}</span>
-                            <span class="cp-c-unit">{{
-                              r.data.unit || "—"
-                            }}</span>
+                            <span class="cp-c-name">{{ v.name }}</span>
                             <span class="cp-c-value">
-                              <span v-if="r.judge" class="cp-judge">{{
-                                r.data.value
-                              }}</span>
-                              <template v-else>
-                                <el-input
-                                  size="mini"
-                                  v-model="r.data.rawValue"
-                                  placeholder="请输入"
-                                  @change="normalizeCollectUnits(2)"
-                                ></el-input>
-                                <div
-                                  v-if="r.data.convertError"
-                                  class="collect-unit-warn"
-                                  :title="r.data.convertError"
-                                >
-                                  <i class="el-icon-warning-outline"></i
-                                  >{{ r.data.convertError }}
-                                </div>
-                                <div
-                                  v-else-if="collectRowBrief(r)"
-                                  class="collect-unit-calc"
-                                >
-                                  {{ collectRowBrief(r) }}
-                                </div>
-                              </template>
+                              <el-input
+                                size="mini"
+                                :value="v.total"
+                                placeholder="请输入"
+                                @input="setVariableValue(grp, v.key, $event)"
+                              ></el-input>
                             </span>
-                            <span class="cp-c-source">
+                            <span class="cp-c-unit">{{ v.unit || '—' }}</span>
+                            <span class="cp-c-source cp-src-cell">
                               <el-tag
                                 size="mini"
-                                :type="
-                                  r.data.sourceType === 'platform'
-                                    ? ''
-                                    : 'warning'
-                                "
+                                :type="v.sourceType === 'platform' ? '' : 'warning'"
                                 effect="plain"
                                 class="cp-src-type"
+                                >{{ v.sourceType === 'platform' ? '底座' : '材料' }}</el-tag
                               >
-                                {{
-                                  r.data.sourceType === "platform"
-                                    ? "底座"
-                                    : "材料"
-                                }}
-                              </el-tag>
-                              <span
-                                class="cp-src-text"
-                                :title="r.data.source"
-                                >{{ r.data.source || "—" }}</span
+                              <span class="cp-src-text" :title="v.sourceSummary"
+                                >{{ v.sourceSummary || '—' }}</span
                               >
                               <el-button
                                 size="mini"
                                 type="text"
                                 icon="el-icon-folder-opened"
                                 :title="
-                                  r.data.sourceType === 'platform'
+                                  v.sourceType === 'platform'
                                     ? '用材料替换（覆盖底座数据）'
                                     : '从佐证材料库选择'
                                 "
-                                @click="linkCollectProof(r, '数据', 'link')"
+                                @click.stop="linkCollectProof(v.proxy, '数据', 'link')"
                               ></el-button>
                               <el-button
                                 size="mini"
                                 type="text"
                                 icon="el-icon-upload2"
                                 title="上传材料（Excel 读取统计，其他文件人工审核）"
-                                @click="linkCollectProof(r, '数据', 'upload')"
-                              ></el-button>
-                              <el-button
-                                v-if="r.data.overridden"
-                                size="mini"
-                                type="text"
-                                icon="el-icon-refresh-left"
-                                title="恢复底座数据"
-                                @click="restorePlatformData(r)"
+                                @click.stop="linkCollectProof(v.proxy, '数据', 'upload')"
                               ></el-button>
                             </span>
                             <span class="cp-c-status">
                               <el-tag
                                 size="mini"
-                                :type="paramStatus(r).type"
+                                :type="v.status.type"
                                 effect="plain"
-                                >{{ paramStatus(r).text }}</el-tag
+                                class="pm-status-tag"
+                                @click="toggleVariableConfirm(grp, v.key)"
+                                >{{ v.status.text }}</el-tag
                               >
                             </span>
                           </div>
@@ -2186,7 +2009,7 @@
 
             <!-- 阶段3：指标核算与评价 -->
             <div
-              v-else-if="currentStepIndex === 3"
+              v-else-if="currentStepIndex === 2"
               class="phase-detail pd-eval"
             >
               <!-- 评价结果 -->
@@ -2403,7 +2226,7 @@
             </div>
 
             <!-- 阶段4：材料编制与数据溯源 -->
-            <div v-else-if="currentStepIndex === 4" class="phase-detail">
+            <div v-else-if="currentStepIndex === 3" class="phase-detail">
               <div class="pd-section">
                 <div class="pd-title">
                   <i class="el-icon-document"></i>
@@ -2427,7 +2250,7 @@
                       icon="el-icon-reading"
                       style="margin-left: auto; padding: 0"
                       @click="openFullPreview"
-                      >打开评价报告（整篇）</el-button
+                      >打开自评表（整篇）</el-button
                     >
                   </div>
                 </div>
@@ -2453,11 +2276,11 @@
                       evidenceChainExpanded
                         ? ""
                         : "（" +
-                          phaseDetails[4].evidence.total +
+                          phaseDetails[3].evidence.total +
                           " 项参数：自动采集 " +
-                          phaseDetails[4].evidence.autoCollected +
+                          phaseDetails[3].evidence.autoCollected +
                           " · 手动提供 " +
-                          phaseDetails[4].evidence.manualProvided +
+                          phaseDetails[3].evidence.manualProvided +
                           " · 明细默认收起，点击展开）"
                     }}</span
                   >
@@ -2477,13 +2300,13 @@
                 >
                   <div class="pd-bd-row">
                     <span class="pd-bd-label">参数总数</span
-                    ><span>{{ phaseDetails[4].evidence.total }} 项</span>
+                    ><span>{{ phaseDetails[3].evidence.total }} 项</span>
                   </div>
                   <div class="pd-bd-row">
                     <span class="pd-bd-label">自动采集</span
                     ><span
                       >{{
-                        phaseDetails[4].evidence.autoCollected
+                        phaseDetails[3].evidence.autoCollected
                       }}
                       项（统一数据底座）</span
                     >
@@ -2492,7 +2315,7 @@
                     <span class="pd-bd-label">手动提供</span
                     ><span
                       >{{
-                        phaseDetails[4].evidence.manualProvided
+                        phaseDetails[3].evidence.manualProvided
                       }}
                       项（来源凭证已归档）</span
                     >
@@ -2579,7 +2402,7 @@
                 </div>
                 <template v-if="evidenceChainExpanded">
                   <div
-                    v-for="ec in phaseDetails[4].evidenceChain"
+                    v-for="ec in phaseDetails[3].evidenceChain"
                     :key="ec.indicator"
                     class="pd-card ec-card"
                   >
@@ -2664,21 +2487,21 @@
                 <div class="pd-card">
                   <div class="pd-bd-row">
                     <span class="pd-bd-label">归档位置</span
-                    ><span>{{ phaseDetails[4].archived }}</span>
+                    ><span>{{ phaseDetails[3].archived }}</span>
                   </div>
                   <div class="pd-bd-row">
                     <span class="pd-bd-label">归档内容</span
                     ><span
                       >评价指标自评表（1 章）+ 证明材料（已归集 18 份）+
                       数据溯源报告（{{
-                        phaseDetails[4].evidence.total
+                        phaseDetails[3].evidence.total
                       }}
                       项参数清单）</span
                     >
                   </div>
                   <div class="pd-bd-row">
                     <span class="pd-bd-label">证据链签名</span
-                    ><span>SHA-256 · {{ phaseDetails[4].hash }}（防篡改）</span>
+                    ><span>SHA-256 · {{ phaseDetails[3].hash }}（防篡改）</span>
                   </div>
                 </div>
                 <div class="report-actions-panel" style="margin-top: 8px">
@@ -2742,6 +2565,15 @@
               ><i class="el-icon-info"></i> {{ stageConfirmConfig.hint }}</span
             >
             <span class="stage-confirm-btns">
+              <el-button
+                v-for="(ex, ei) in stageConfirmConfig.extras || []"
+                :key="'stage-ex-' + ei"
+                size="small"
+                plain
+                :icon="ex.icon"
+                @click="ex.action"
+                >{{ ex.label }}</el-button
+              >
               <el-button
                 v-if="stageConfirmConfig.extraLabel"
                 size="small"
@@ -3005,6 +2837,7 @@ import OnboardingGuide from "../../agent-center/components/OnboardingGuide.vue";
 import ModelSetupPanel from "./components/ModelSetupPanel.vue";
 import agentCoreMixin from "./agentCoreMixin";
 import agentChatMixin from "./agentChatMixin";
+import { buildWelcomeGuide } from "./greenFactoryPhaseGuide";
 
 export default {
   name: "GreenFactoryAgent",
@@ -3016,19 +2849,10 @@ export default {
       this.tlMessages = [];
       this.currentConversationId = null;
       this.tlDialogStep = "welcome";
+      const welcome = buildWelcomeGuide();
       this.tlMessages.push({
         role: "agent",
-        text:
-          "<strong>您好，我是绿色工厂自评价智能体！</strong><br/><br/>" +
-          "基于绿色工厂评价标准，为您提供 <strong>5 阶段智能自评辅助</strong> 服务。<br/><br/>" +
-          '<div style="margin:8px 0;padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;">' +
-          '<strong style="color:#0067FE;">5 阶段流程</strong><br/>' +
-          "1. 标准规则适配 — 加载标准·信息带出·资格核验·材料匹配<br/>" +
-          "2. 数据收集与校验 — 活动数据收集·因子匹配·质量校验<br/>" +
-          "3. 指标核算与评价 — 核算·核心指标评价<br/>" +
-          "4. 材料编制与数据溯源 — 方案生成·数据溯源·归档下载" +
-          "</div>" +
-          '<div style="margin-top:8px;color:#909399;font-size: 13px;">点击下方按钮或输入「开始自评」启动流程。</div>',
+        text: this.renderWelcomeGuideHtml(welcome),
         suggestions: ["开始自评"],
         time: "刚刚",
       });
@@ -3044,19 +2868,10 @@ export default {
     // 采集数据单位统一（采集完成即折算到计算单位，公式库求值只读 baseValue）
     this.normalizeCollectUnits(2);
     if (this.tlMessages.length === 0) {
+      const welcome = buildWelcomeGuide();
       this.tlMessages.push({
         role: "agent",
-        text:
-          "<strong>您好，我是绿色工厂自评价智能体！</strong><br/><br/>" +
-          "基于绿色工厂评价标准，为您提供 <strong>5 阶段智能自评辅助</strong> 服务。<br/><br/>" +
-          '<div style="margin:8px 0;padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;">' +
-          '<strong style="color:#0067FE;">5 阶段流程</strong><br/>' +
-          "1. 标准规则适配 — 加载标准·信息带出·资格核验·材料匹配<br/>" +
-          "2. 数据收集与校验 — 活动数据收集·因子匹配·质量校验<br/>" +
-          "3. 指标核算与评价 — 核算·核心指标评价<br/>" +
-          "4. 材料编制与数据溯源 — 方案生成·数据溯源·归档下载" +
-          "</div>" +
-          '<div style="margin-top:8px;color:#909399;font-size: 13px;">点击下方按钮或输入「开始自评」启动流程，企业名称与主体类型由系统引导确认。</div>',
+        text: this.renderWelcomeGuideHtml(welcome),
         suggestions: ["开始自评"],
         time: "刚刚",
       });

@@ -1647,6 +1647,81 @@
         <el-button size="small" @click="tsDetailVisible = false">关闭</el-button>
       </div>
     </el-dialog>
+    <!-- 阶段6 参数详情抽屉 -->
+    <el-drawer :visible.sync="paramDrawerVisible" direction="rtl" size="520px" append-to-body custom-class="param-detail-drawer" :with-header="false">
+      <div v-if="paramDrawerRow" class="pdd-shell">
+        <header class="pdd-topbar">
+          <div>
+            <span class="pdd-kicker">阶段 6 · 数据校验</span>
+            <span class="pdd-title">参数详情</span>
+          </div>
+          <button type="button" class="pdd-close" aria-label="关闭参数详情" @click="closeParamDrawer"><i class="el-icon-close"></i></button>
+        </header>
+
+        <div class="pdd-head">
+          <div class="pdd-head-icon"><i :class="paramDrawerRow.dir === 'input' ? 'el-icon-bottom' : 'el-icon-top'"></i></div>
+          <div>
+            <div class="pdd-name">{{ paramDrawerRow.item.name }}</div>
+            <div class="pdd-sub">{{ paramDrawerRow.stageTitle }} · {{ paramDrawerRow.proc.name }} · {{ paramDrawerRow.dir === 'input' ? '输入流' : '输出流' }}</div>
+          </div>
+        </div>
+
+        <section class="pdd-card">
+          <div class="pdd-card-title"><i class="el-icon-data-line"></i> 参数信息</div>
+          <div class="pdd-kv">
+            <span class="pdd-k">活动数据</span>
+            <span class="pdd-v pdd-v-em">{{ paramDrawerRow.item.value || '未填写' }}<small v-if="paramDrawerRow.item.unit"> {{ paramDrawerRow.item.unit }}</small></span>
+          </div>
+          <div class="pdd-kv">
+            <span class="pdd-k">流向</span>
+            <span class="pdd-v">{{ paramDrawerRow.dir === 'input' ? '输入流' : '输出流' }}</span>
+          </div>
+        </section>
+
+        <section class="pdd-card">
+          <div class="pdd-card-title"><i class="el-icon-odometer"></i> 排放因子</div>
+          <template v-if="(selectedImpactCategories || []).length">
+            <div class="pdd-kv" v-for="cat in selectedImpactCategories" :key="cat.id">
+              <span class="pdd-k">{{ cat.abbr || cat.name }}</span>
+              <span class="pdd-v">{{ catFactor(paramDrawerRow.item, cat.id) }}<small> {{ paramDrawerRow.item.factorUnit || '' }}</small></span>
+            </div>
+          </template>
+          <div v-else class="pdd-kv">
+            <span class="pdd-k">主因子</span>
+            <span class="pdd-v">{{ paramDrawerRow.item.factor || '—' }}<small v-if="paramDrawerRow.item.factorUnit"> {{ paramDrawerRow.item.factorUnit }}</small></span>
+          </div>
+        </section>
+
+        <section class="pdd-card">
+          <div class="pdd-card-title"><i class="el-icon-link"></i> 数据来源</div>
+          <div class="pdd-kv">
+            <span class="pdd-k">来源类型</span>
+            <span class="pdd-v">
+              <el-tag size="mini" :type="paramDrawerRow.item.sourceType === 'platform' ? '' : 'warning'" effect="plain">{{ paramDrawerRow.item.sourceType === 'platform' ? '底座' : '材料' }}</el-tag>
+            </span>
+          </div>
+          <div class="pdd-kv">
+            <span class="pdd-k">来源</span>
+            <span class="pdd-v">{{ paramDrawerRow.item.source || '未关联' }}</span>
+          </div>
+        </section>
+
+        <section class="pdd-card">
+          <div class="pdd-card-title"><i class="el-icon-warning-outline"></i> 校验关联</div>
+          <div v-if="paramDrawerRow.issue" class="pdd-issue">
+            <el-tag size="mini" :type="statusTagType(paramDrawerRow.issue.status)" effect="plain">{{ paramDrawerRow.issue.statusLabel }}</el-tag>
+            <span>{{ paramDrawerRow.issue.label || '存在待处理项' }}</span>
+          </div>
+          <div v-else class="pdd-ok"><i class="el-icon-circle-check"></i> 校验通过，无待处理项</div>
+        </section>
+
+        <footer class="pdd-footer">
+          <el-tag size="mini" :type="paramDrawerRow.item.verified ? 'success' : 'info'" effect="plain">{{ paramDrawerRow.item.verified ? '已核对' : '待确认' }}</el-tag>
+          <el-button size="small" type="primary" :disabled="!!paramDrawerRow.item.verified" @click="confirmParamDrawer">确认无误</el-button>
+        </footer>
+      </div>
+    </el-drawer>
+
     <el-drawer title="单元过程属性" :visible.sync="modelProcessDrawerVisible" direction="rtl" size="min(92vw, 520px)" custom-class="model-attr-drawer" :with-header="false" append-to-body @opened="focusModelProcessDrawer" @closed="discardModelProcessDrawerDraft">
       <div v-if="modelProcessDrawerDraft" class="model-attr-shell">
         <header class="model-attr-topbar">
@@ -1752,6 +1827,8 @@ export default {
     return {
       // 任务列表/选品入口由工作台承载，本页只保留任务详情状态
       activeActivityRow: null,  // 数据清单当前选中行（对话联动）
+      paramDrawerVisible: false, // 参数详情抽屉
+      paramDrawerRow: null,      // 抽屉当前展示的参数行
       selectedFactorLibs: [],
       // 分时分区：市电活动数据详情弹窗
       tsDetailVisible: false,
@@ -2199,6 +2276,7 @@ export default {
     // 数据清单行点击：把该行数据读入对话，引导确认/修改
     onActivityRowClick(item, proc, dir) {
       this.activeActivityRow = { item, proc, dir }
+      this.openParamDrawer(item, proc, dir)
       const stage = (this.modelStages || []).find(st => (st.processes || []).includes(proc))
       const index = dir === 'input' ? (proc.inputs || []).indexOf(item) : (proc.outputs || []).indexOf(item)
       const flowId = stage ? this.stage6FlowId(stage, proc, item, dir, index) : ''
@@ -2227,6 +2305,29 @@ export default {
         suggestions: issue ? ['返回补数工作台', '确认无误', '查看因子来源'] : ['确认无误', '修改活动数据', '查看因子来源']
       })
       this.$nextTick(() => this.scrollToBottom && this.scrollToBottom())
+    },
+    // 参数详情抽屉：打开 / 关闭 / 确认
+    openParamDrawer(item, proc, dir) {
+      const stage = (this.modelStages || []).find(st => (st.processes || []).includes(proc))
+      const index = dir === 'input' ? (proc.inputs || []).indexOf(item) : (proc.outputs || []).indexOf(item)
+      const flowId = stage ? this.stage6FlowId(stage, proc, item, dir, index) : ''
+      this.paramDrawerRow = {
+        item,
+        proc,
+        dir,
+        flowId,
+        issue: this.issueForFlow(flowId),
+        stageTitle: stage ? stage.title : ''
+      }
+      this.paramDrawerVisible = true
+    },
+    closeParamDrawer() {
+      this.paramDrawerVisible = false
+    },
+    confirmParamDrawer() {
+      if (!this.paramDrawerRow) return
+      this.$set(this.paramDrawerRow.item, 'verified', true)
+      this.$message.success('已核对：' + this.paramDrawerRow.item.name)
     },
     // 标记该行已核对
     confirmActivityRow() {

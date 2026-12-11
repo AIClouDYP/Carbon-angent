@@ -2599,7 +2599,8 @@
 .ci-params { padding: 0 12px 10px; }
 .cp-head, .cp-row {
   display: grid;
-  grid-template-columns: 1.6fr 80px 140px 1.8fr 80px;
+  /* 列序：参数名称 / 数值 / 单位 / 数据源 / 状态；与独立计量、分摊计量分组保持同一套列宽 */
+  grid-template-columns: 120px 170px 110px minmax(220px, 1.8fr) 76px;
   align-items: center; gap: 8px;
 }
 .cp-head {
@@ -2682,7 +2683,7 @@
 .pm-sub .cp-row,
 .pm-shared-item .cp-head,
 .pm-shared-item .cp-row {
-  grid-template-columns: 84px 118px 128px 92px minmax(190px, 1.5fr) 58px;
+  grid-template-columns: 120px 170px 110px minmax(220px, 1.8fr) 76px;
   gap: 6px;
 }
 .cp-src-cell {
@@ -2707,7 +2708,7 @@
   align-items: center;
   gap: 5px;
 }
-.pm-num-input { width: 78px; flex: none; }
+.pm-num-input { width: 100%; min-width: 0; flex: 1 1 auto; }
 .pm-unit { font-size: 13px; color: #909399; font-style: normal; white-space: nowrap; }
 .pm-factor { white-space: nowrap; font-size: 13px; color: #64748b; }
 .pm-calc { white-space: nowrap; font-size: 13px; color: #0067FE; font-weight: 600; }
@@ -2783,7 +2784,7 @@
 .pm-shared-item .cp-head,
 .pm-shared-item .cp-row {
   display: grid;
-  grid-template-columns: 90px 120px 130px 100px minmax(200px, 1.6fr) 64px;
+  grid-template-columns: 120px 170px 110px minmax(220px, 1.8fr) 76px;
   align-items: center;
   gap: 8px;
 }
@@ -2970,7 +2971,8 @@
 .pm-judge-head,
 .pm-judge-row {
   display: grid !important;
-  grid-template-columns: minmax(160px, 1.5fr) 88px 104px 64px minmax(180px, 1.6fr) 66px;
+  /* 列序：核查项 / 核查方式 / 判定结果 / 数据源 / 状态（已去掉得分列） */
+  grid-template-columns: minmax(160px, 1.5fr) 88px 104px minmax(180px, 1.6fr) 66px;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
@@ -2998,7 +3000,6 @@
 }
 .pm-judge-row .pm-c-use,
 .pm-judge-row .pm-c-factor,
-.pm-judge-row .pm-c-energy,
 .pm-judge-row .pm-c-status {
   display: flex;
   align-items: center;
@@ -3733,4 +3734,12 @@ body .el-dialog__wrapper .el-dialog.full-preview-dialog {
 .fp-table-wrap .pd-td:nth-child(12) {
   align-items: flex-start;
   padding-top: 8px !important;
+}
+
+
+/* ===== 按公式变量聚合的参数行（阶段2 数据采集） ===== */
+.cp-var-row .cp-c-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

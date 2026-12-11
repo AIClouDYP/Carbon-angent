@@ -51,6 +51,39 @@ async function main() {
   const child = spawn(process.execPath, ['index.js'], { cwd: serverDir, env, stdio: 'ignore' })
   try {
     await waitForServer()
+    const taskPayload = {
+      id: 'gf-task-snapshot-test',
+      scenarioCode: 'GF',
+      name: '测试工厂',
+      productName: '测试工厂',
+      standard: '《绿色工厂评价通则》（GB/T 36132-2025）',
+      status: 'active',
+      currentStepIndex: 4,
+      phaseSchemaVersion: 3,
+      taskSnapshot: {
+        phaseSchemaVersion: 3,
+        phaseDetails: {
+          0: { standard: { code: 'GB/T 36132-2025' } },
+          1: { indicatorModels: [{ name: '模型' }] },
+          2: { collectModel: [{ indicator: '采集' }] },
+          3: { indicators: [{ no: '1', score: 8 }] },
+          4: { evidence: { total: 132 }, evidenceChain: [] }
+        },
+        phaseOps: { dataTab: 'validation', adoptedMeasures: [], goalConfirmed: true },
+        invalidatedStages: [4],
+        confirmRecords: [{ key: 'confirm3' }],
+        isReportArchived: false,
+        archiveId: '',
+        messages: []
+      }
+    }
+    await request('POST', '/api/accounting/tasks', taskPayload)
+    const savedTask = await request('GET', '/api/accounting/tasks/gf-task-snapshot-test')
+    assert(savedTask.taskSnapshot.phaseDetails[2].collectModel[0].indicator === '采集', 'task snapshot collect roundtrip')
+    assert(savedTask.taskSnapshot.phaseDetails[3].indicators[0].score === 8, 'task snapshot score roundtrip')
+    assert(savedTask.taskSnapshot.phaseOps.goalConfirmed === true, 'task snapshot phaseOps roundtrip')
+    assert(savedTask.taskSnapshot.phaseOps.adoptedMeasures.length === 0, 'empty measures preserved')
+    assert(savedTask.taskSnapshot.invalidatedStages[0] === 4, 'invalidated stage roundtrip')
     const payload = {
       id: 'gf-report-task-archive-test',
       reportNo: 'GF-task-archive-test',
