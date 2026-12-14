@@ -9,6 +9,9 @@
     "serve": "npm --prefix agent run serve",
     "server": "npm --prefix agent run server",
     "hooks:install": "node scripts/git-hooks/install.js",
-    "hooks:install:global": "node scripts/git-hooks/install.js --global"
+    "hooks:install:global": "node scripts/git-hooks/install.js --global",
+    "hooks:install:node": "node scripts/git-hooks/install-node.js",
+    "text:check": "node scripts/text-guard.js --all",
+    "text:fix": "node scripts/text-guard.js --fix"
   }
 }

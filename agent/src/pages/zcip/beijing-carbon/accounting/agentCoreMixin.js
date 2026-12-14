@@ -11,7 +11,7 @@ import { getBjClassificationScheme } from '@/pages/zcip/agent-center/data/modelS
 import { resolveFormula } from '@/pages/zcip/agent-center/data/formulaService'
 import { newBasisStat, tallyBasis, calcBasisEmission, basisFormula, isPlaceholderUnit } from '@/pages/zcip/agent-center/data/collectUnitBasis'
 import { prepareAdForUnify, unifyParamPair, findAdParam, basisSummaryLines } from '@/pages/zcip/agent-center/data/collectUnitRecalc'
-﻿export default {
+export default {
   data() {
     return {
       inputText: '',
@@ -652,10 +652,6 @@ import { prepareAdForUnify, unifyParamPair, findAdParam, basisSummaryLines } fro
     /** 待处理数量 */
     pendingValidationCount() {
       return this.pendingValidationItems.length
-    },
-    /** 台账匹配到的排放单元数（用于阶段3 来源栏） */
-    ledgerUnitCount() {
-      return this.getEmissionSourceList().length
     },
     boundarySubStepLabels() {
       return ['组织边界', '核算范围', '数据所属期', '排放因子库']
@@ -2844,90 +2840,7 @@ import { prepareAdForUnify, unifyParamPair, findAdParam, basisSummaryLines } fro
       if (proc.units) proc.units.splice(ui, 1)
     },
     /** 行业画像：按企业行业推荐重点排放源（引导用户识别清单） */
-    // ===== 资源台账读取 =====
-    /** 读取组织资源台账 */
-    _srcLib() { return [] },
-    seedResourceLibraryIfEmpty() { return false },
-    /** 台账 → 核算清单（modelStages）：按 范围 → 大类 → 排放源 → 排放单元 组装 */
-    syncModelStagesFromLedger() {
-      this.seedResourceLibraryIfEmpty()
-      const list = this.getEmissionSourceList() || []
-      if (!list.length) return false
-      // 台账按 scope1/2/3 记录，清单按北京分类键（直接/间接）归组
-      const SCOPE_MAP = { scope1: 'direct', scope2: 'indirect', scope3: 'indirect' }
-      const SCOPE_NAMES = { direct: '直接排放', indirect: '间接排放' }
-      const DOTS = ['sd-raw', 'sd-manu', 'sd-trans', 'sd-use', 'sd-recycle']
-      const result = []
-      ;['scope1', 'scope2', 'scope3'].forEach(scopeKey => {
-        const items = list.filter(x => x.scope === scopeKey)
-        if (!items.length) return
-        const classKey = SCOPE_MAP[scopeKey] || 'direct'
-        const catMap = {}
-        items.forEach(x => {
-          catMap[x.category] = catMap[x.category] || {}
-          catMap[x.category][x.type] = catMap[x.category][x.type] || []
-          catMap[x.category][x.type].push(x.unit)
-        })
-        Object.keys(catMap).forEach((catName, ci) => {
-          result.push({
-            key: 'cat-' + scopeKey + '-' + ci,
-            classificationKey: classKey,
-            scope: classKey,
-            scopeName: SCOPE_NAMES[classKey],
-            title: catName,
-            dotClass: DOTS[ci % DOTS.length],
-            processes: Object.keys(catMap[catName]).map(typeName => ({
-              name: typeName,
-              formula: this.getFormulaByName(typeName),
-              allocation: '设施直接归集',
-              activityData: '',
-              unit: '',
-              factor: '',
-              factorUnit: '',
-              emission: 0,
-              dataSource: '',
-              factorSource: '',
-              proof: '',
-              units: catMap[catName][typeName].map(u => {
-                const demo = this.getDemoParam(typeName)
-                const params = this.buildUnitParams(demo)
-                const adP = params.find(p => p.key === 'AD')
-                const efP = params.find(p => p.key === 'EF')
-                const oxP = params.find(p => p.key === 'OX')
-                const ad = adP ? adP.value : ''
-                const ef = efP ? efP.value : ''
-                const ox = oxP ? parseFloat(oxP.value) : 1
-                const emission = (parseFloat(ad) || 0) * (parseFloat(ef) || 0) * (isNaN(ox) ? 1 : ox)
-                return {
-                  name: u,
-                  params,
-                  // 兼容字段（从 params 派生）
-                  activityData: ad,
-                  unit: adP ? adP.unit : '',
-                  factor: ef,
-                  factorUnit: efP ? efP.unit : '',
-                  emission: Math.round(emission * 10) / 10,
-                  dataSource: adP ? adP.source : '',
-                  factorSource: efP ? efP.source : '',
-                  proof: adP ? adP.proof : '',
-                  verified: false,
-                  verifiedAD: false,
-                  verifiedEF: false,
-                  history: []
-                }
-              }),
-              inputs: [{ name: '消耗量', value: '', unit: '', factor: '', factorUnit: '', flowType: 'elementary', listType: 'activity' }],
-              outputs: []
-            }))
-          })
-        })
-      })
-      if (result.length) {
-        this.modelStages = result
-        return true
-      }
-      return false
-    },
+
     /** 跳过所有剩余待处理项（兜底入口） */
     skipAllIssues() {
       const pending = this.pendingValidationItems
@@ -3691,23 +3604,6 @@ import { prepareAdForUnify, unifyParamPair, findAdParam, basisSummaryLines } fro
     /** 排放单元是否有数据 */
     unitHasData(unit) {
       return !!(unit && unit.activityData)
-    },
-    /** 台账 → 排放源列表（排放单元级，方法形式避免 computed 缓存） */
-    getEmissionSourceList() {
-      const lib = this._srcLib()
-      return lib.filter(r => r.category === '设备设施' && r.enabled !== false &&
-        (r.sourceCategory || r.isEmissionSource || r.hasMeteringPoint || r.isScope3))
-        .map(r => ({
-          id: r.id || '',
-          unit: r.name || '未命名单元',
-          type: r.sourceType || r.desc || '—',
-          category: r.sourceCategory || '未分类',
-          building: r.building || '',
-          scope: r.isScope3 ? 'scope3' : ((r.hasMeteringPoint && !r.isEmissionSource) ? 'scope2' : 'scope1'),
-          combustionType: r.combustionType || '',
-          transportMode: r.transportMode || '',
-          disposalType: r.disposalType || ''
-        }))
     },
     /**
      * 按排放源名称查计算口径。

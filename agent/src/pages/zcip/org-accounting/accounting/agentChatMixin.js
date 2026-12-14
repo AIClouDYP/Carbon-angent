@@ -1285,8 +1285,8 @@ export default {
           const templates = (loadPlatformTemplates() || []).filter(item => item.type === '模型模板' && item.scope === '组织碳核算')
           if (!templates.length) {
             return {
-              content: '**【从企业模板复制】** 当前未找到可用的组织碳企业模板。大类骨架已保留，可继续使用「从企业资源识别」或「上传材料识别」补充具体排放源。',
-              suggestions: ['从企业资源识别', '上传材料识别', '确认清单，启动数据收集']
+              content: '**【从企业模板复制】** 当前未找到可用的组织碳企业模板。大类骨架已保留，可使用「上传材料识别」或手动补充排放源。',
+              suggestions: ['上传材料识别', '确认清单，启动数据收集']
             }
           }
           this.initOrgModelFromSkillAndResources()
@@ -1297,42 +1297,19 @@ export default {
 * **大类**：${(this.modelStages || []).length} 个
 * **排放源**：${(this.modelStages || []).reduce((a, s) => a + (s.processes || []).length, 0)} 个
 
-可继续通过企业资源或上传材料补充。`,
-              suggestions: ['从企业资源识别', '上传材料识别', '确认清单，启动数据收集']
-            }
-        }
-
-        // ===== 从企业资源识别：调用组织碳模型构建 Skill =====
-        if (lower.includes('企业资源') || lower.includes('资源识别') || lower.includes('从台账') || lower.includes('重新匹配') || lower.includes('台账同步')) {
-          try {
-            const result = await this.runOrgResourceRecognitionSkill()
-            const output = result.output || {}
-            const runMeta = output.runMeta || {}
-            const sourceCount = (this.modelStages || []).reduce((a, s) => a + (s.processes || []).length, 0)
-            return {
-              content: `**【从企业资源识别】Skill 执行完成**
-
-调用 Skill：**${runMeta.skillName || '模型构建'}**
-执行方式：**${runMeta.executionMode === 'rule-runtime' ? '规则运行时（由 Skill Prompt 约束）' : (runMeta.executionMode || '未标注')}**
-契约版本：**${output.contractVersion || '—'}**
-
-* **新增排放源**：${result.added} 个
-* **识别候选**：${result.sources.length} 个
-* **待确认项**：${(result.unresolved || []).length} 个
-* **当前排放源**：${sourceCount} 个
-* **当前大类**：${(this.modelStages || []).length} 个
-
-${result.sources.length ? '已按 Skill 给出的归类写入现有大类骨架。' : '资源台账没有可用于建模的记录。'}
-${(result.unresolved || []).length ? '未归类或超出边界的项目已进入待确认区。' : ''}`,
+可继续通过上传材料或手动编辑补充。`,
               suggestions: ['上传材料识别', '确认清单，启动数据收集']
             }
-          } catch (e) {
-            return {
-              content: '**【从企业资源识别】Skill 执行失败**\n\n' + (e.message || '请检查企业资源台账与后端服务'),
-              suggestions: ['从企业资源识别', '上传材料识别']
-            }
+        }
+
+        // ===== 从企业资源识别（组织资源库已删除，引导上传材料识别）=====
+        if (lower.includes('企业资源') || lower.includes('资源识别') || lower.includes('从台账') || lower.includes('重新匹配') || lower.includes('台账同步')) {
+          return {
+            content: '**【从企业资源识别】已调整**<br/><br/>组织信息统一由企业主数据接口提供，排放源识别不再读取独立资源台账。请通过以下方式补充排放源：<br/>* **上传材料识别** — 上传设备清单/能源台账 Excel，自动识别并归类<br/>* **手动编辑** — 在大类下直接新增排放源',
+            suggestions: ['上传材料识别', '确认清单，启动数据收集']
           }
         }
+
 
         // ===== 参数详情（基于当前选中参数）=====
         if (lower.includes('参数详情') || lower.includes('数据溯源') || lower.includes('查看溯源') || lower.includes('追溯')) {
@@ -1500,14 +1477,14 @@ ${(result.unresolved || []).length ? '未归类或超出边界的项目已进入
           this.boundarySubStep = 5
           this.isModelBuilt = true
           this.modelValidated = false
-          // 优先从资源台账匹配排放清单，失败回退标准模板
+          // 排放清单由标准大类骨架 + 模板/材料识别生成（组织资源库已删除）
           this.initOrgModelFromSkillAndResources()
           return {
             content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}
 * **纳入类别**：${this.classificationSummaryText}
 \n所有边界参数已保存。`,
             followUpContent: this.buildStage3Guide(),
-            followUpSuggestions: ['从企业资源识别', '上传材料识别', '确认清单，启动数据收集'],
+            followUpSuggestions: ['上传材料识别', '确认清单，启动数据收集'],
             nextStepIndex: 2
           }
         }
@@ -1535,12 +1512,12 @@ ${(result.unresolved || []).length ? '未归类或超出边界的项目已进入
           this.boundarySubStep = 2
           this.isModelBuilt = true
           this.modelValidated = false
-          // 优先从资源台账匹配排放清单，失败回退标准模板
+          // 排放清单由标准大类骨架 + 模板/材料识别生成（组织资源库已删除）
           this.initOrgModelFromSkillAndResources()
           return {
             content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **组织边界**：${this.lifecycleScopeLabel}\n* **纳入类别**：${this.classificationSummaryText}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n下一步进入核算模型（排放源 → 活动数据 → 排放因子）。`,
             followUpContent: this.buildStage3Guide(),
-            followUpSuggestions: ['从企业资源识别', '上传材料识别', '确认清单，启动数据收集'],
+            followUpSuggestions: ['上传材料识别', '确认清单，启动数据收集'],
             nextStepIndex: 2
           }
         }
@@ -1556,7 +1533,7 @@ ${(result.unresolved || []).length ? '未归类或超出边界的项目已进入
         const applicable = this.applicableCategoryCount()
         return {
           content: `**【空大类处理】已完成**\n\n已将 **${empty.length}** 个空大类标记为**不适用**，标准大类仍保留在清单中。\n\n* **适用大类**：${applicable} 个\n* **不适用大类**：${(this.modelStages || []).filter(stage => stage.notApplicable).length} 个\n\n${applicable ? '清单已有实际排放源，可重新确认模型。' : '当前仍没有任何排放源，请至少录入一个后再继续。'}`,
-          suggestions: applicable ? ['已修正，重新确认模型'] : ['从企业资源识别', '上传材料识别']
+          suggestions: applicable ? ['已修正，重新确认模型'] : ['上传材料识别']
         }
       }
 

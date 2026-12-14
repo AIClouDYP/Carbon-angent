@@ -115,4 +115,12 @@ test('同一任务归档载荷 ID 稳定，重复归档不新增记录', () => {
   assert.strictEqual(first.payload.score, '88.6')
 })
 
+test('全量校验通过记录随任务快照保存', () => {
+  const snapshot = buildTaskSnapshot({
+    phaseDetails: { 1: { collectModel: [], dataValidation: { checked: 132, passedAt: '2026-12-11 12:00:00' }, validatedSnapshot: [{ indicator: '已验证指标' }] } }
+  })
+  assert.strictEqual(snapshot.dataValidation.checked, 132)
+  assert.strictEqual(snapshot.validatedSnapshot[0].indicator, '已验证指标')
+})
+
 console.log('green-factory task state tests passed')

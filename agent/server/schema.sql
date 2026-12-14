@@ -113,32 +113,6 @@ CREATE TABLE IF NOT EXISTS meta (
   value  TEXT
 );
 
--- ---------- 资源台账：组织资源 ----------
-CREATE TABLE IF NOT EXISTS org_resource (
-  id                TEXT PRIMARY KEY,
-  org               TEXT,
-  category          TEXT NOT NULL,
-  sub_category      TEXT,
-  name              TEXT NOT NULL,
-  building          TEXT,
-  source_category   TEXT,
-  source_type       TEXT,
-  desc              TEXT,
-  combustion_type   TEXT,
-  transport_mode    TEXT,
-  disposal_type     TEXT,
-  data_method       TEXT,
-  is_public_facility INTEGER NOT NULL DEFAULT 0,
-  is_emission_source INTEGER NOT NULL DEFAULT 0,
-  has_metering_point INTEGER NOT NULL DEFAULT 0,
-  is_scope3         INTEGER NOT NULL DEFAULT 0,
-  enabled           INTEGER NOT NULL DEFAULT 1,
-  payload           TEXT,
-  created_at        TEXT,
-  updated_at        TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_org_resource_category ON org_resource(category);
-
 -- ---------- 企业信息：所有业务场景共用的演示企业资料 ----------
 CREATE TABLE IF NOT EXISTS enterprise_info (
   id              TEXT PRIMARY KEY,

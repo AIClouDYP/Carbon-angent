@@ -1,37 +1,11 @@
 /**
- * 资源台账接口：组织资源 / 企业产品 / 佐证材料
+ * 资源台账接口：企业产品 / 佐证材料（组织资源链路已删除，组织信息走 enterprise-entities）
  */
 const express = require('express')
 const { ok, fail, parseJson, toJson, uid, nowText } = require('../db')
 
 function boolInt(value) {
   return value ? 1 : 0
-}
-
-function toOrgResource(row) {
-  return {
-    id: row.id,
-    org: row.org,
-    category: row.category,
-    subCategory: row.sub_category,
-    name: row.name,
-    building: row.building,
-    sourceCategory: row.source_category,
-    sourceType: row.source_type,
-    desc: row.desc,
-    combustionType: row.combustion_type,
-    transportMode: row.transport_mode,
-    disposalType: row.disposal_type,
-    dataMethod: row.data_method,
-    isPublicFacility: !!row.is_public_facility,
-    isEmissionSource: !!row.is_emission_source,
-    hasMeteringPoint: !!row.has_metering_point,
-    isScope3: !!row.is_scope3,
-    enabled: !!row.enabled,
-    payload: parseJson(row.payload, {}),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at
-  }
 }
 
 function toProduct(row) {
@@ -72,63 +46,6 @@ function toMaterial(row) {
 
 module.exports = function createResourcesRouter(db) {
   const router = express.Router()
-
-  router.get('/org-resources', (req, res) => {
-    const where = []
-    const params = []
-    if (req.query.category) { where.push('category = ?'); params.push(req.query.category) }
-    if (req.query.keyword) { where.push('name LIKE ?'); params.push('%' + req.query.keyword + '%') }
-    const rows = db.prepare('SELECT * FROM org_resource' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC').all(params)
-    res.json(ok(rows.map(toOrgResource), { total: rows.length }))
-  })
-
-  router.post('/org-resources', (req, res) => {
-    const b = req.body || {}
-    if (!b.category || !b.name) return res.status(400).json(fail('category 和 name 必填', 400))
-    const now = nowText()
-    const row = {
-      id: b.id || uid('org'), org: b.org || '', category: b.category, sub_category: b.subCategory || '',
-      name: b.name, building: b.building || '', source_category: b.sourceCategory || '', source_type: b.sourceType || '',
-      desc: b.desc || '', combustion_type: b.combustionType || '', transport_mode: b.transportMode || '',
-      disposal_type: b.disposalType || '', data_method: b.dataMethod || '',
-      is_public_facility: boolInt(b.isPublicFacility), is_emission_source: boolInt(b.isEmissionSource),
-      has_metering_point: boolInt(b.hasMeteringPoint), is_scope3: boolInt(b.isScope3),
-      enabled: b.enabled === false ? 0 : 1, payload: toJson(b.payload || {}), created_at: now, updated_at: now
-    }
-    db.prepare('INSERT INTO org_resource (id,org,category,sub_category,name,building,source_category,source_type,desc,combustion_type,transport_mode,disposal_type,data_method,is_public_facility,is_emission_source,has_metering_point,is_scope3,enabled,payload,created_at,updated_at) VALUES (@id,@org,@category,@sub_category,@name,@building,@source_category,@source_type,@desc,@combustion_type,@transport_mode,@disposal_type,@data_method,@is_public_facility,@is_emission_source,@has_metering_point,@is_scope3,@enabled,@payload,@created_at,@updated_at)').run(row)
-    res.json(ok(toOrgResource(db.prepare('SELECT * FROM org_resource WHERE id = ?').get(row.id))))
-  })
-
-  router.put('/org-resources/:id', (req, res) => {
-    const existing = db.prepare('SELECT * FROM org_resource WHERE id = ?').get(req.params.id)
-    if (!existing) return res.status(404).json(fail('组织资源不存在', 404))
-    const b = req.body || {}
-    db.prepare('UPDATE org_resource SET org=@org, category=@category, sub_category=@sub_category, name=@name, building=@building, source_category=@source_category, source_type=@source_type, desc=@desc, combustion_type=@combustion_type, transport_mode=@transport_mode, disposal_type=@disposal_type, data_method=@data_method, is_public_facility=@is_public_facility, is_emission_source=@is_emission_source, has_metering_point=@has_metering_point, is_scope3=@is_scope3, enabled=@enabled, payload=@payload, updated_at=@updated_at WHERE id=@id').run({
-      id: req.params.id, org: b.org !== undefined ? b.org : existing.org,
-      category: b.category || existing.category, sub_category: b.subCategory !== undefined ? b.subCategory : existing.sub_category,
-      name: b.name || existing.name, building: b.building !== undefined ? b.building : existing.building,
-      source_category: b.sourceCategory !== undefined ? b.sourceCategory : existing.source_category,
-      source_type: b.sourceType !== undefined ? b.sourceType : existing.source_type,
-      desc: b.desc !== undefined ? b.desc : existing.desc,
-      combustion_type: b.combustionType !== undefined ? b.combustionType : existing.combustion_type,
-      transport_mode: b.transportMode !== undefined ? b.transportMode : existing.transport_mode,
-      disposal_type: b.disposalType !== undefined ? b.disposalType : existing.disposal_type,
-      data_method: b.dataMethod !== undefined ? b.dataMethod : existing.data_method,
-      is_public_facility: b.isPublicFacility !== undefined ? boolInt(b.isPublicFacility) : existing.is_public_facility,
-      is_emission_source: b.isEmissionSource !== undefined ? boolInt(b.isEmissionSource) : existing.is_emission_source,
-      has_metering_point: b.hasMeteringPoint !== undefined ? boolInt(b.hasMeteringPoint) : existing.has_metering_point,
-      is_scope3: b.isScope3 !== undefined ? boolInt(b.isScope3) : existing.is_scope3,
-      enabled: b.enabled !== undefined ? boolInt(b.enabled) : existing.enabled,
-      payload: b.payload !== undefined ? toJson(b.payload) : existing.payload, updated_at: nowText()
-    })
-    res.json(ok(toOrgResource(db.prepare('SELECT * FROM org_resource WHERE id = ?').get(req.params.id))))
-  })
-
-  router.delete('/org-resources/:id', (req, res) => {
-    const info = db.prepare('DELETE FROM org_resource WHERE id = ?').run(req.params.id)
-    if (!info.changes) return res.status(404).json(fail('组织资源不存在', 404))
-    res.json(ok({ id: req.params.id }))
-  })
 
   router.get('/enterprise-products', (req, res) => {
     const where = []

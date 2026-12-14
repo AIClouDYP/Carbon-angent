@@ -257,7 +257,7 @@ export default {
           '每项参数包含：数值、数据源（底座/材料）、状态（待补充/待确认/已确认）。<br/>' +
           '<b>单位产品类指标</b>（1.1 / 3.1 / 4.4）按产品分组：独立计量产品各自成组，分摊产品共用计量项后按产量比例分摊。' +
           '</div>' +
-          '当前待处理：<b style="color:#E6A23C;">待补充 ' + pc.missing + ' · 待确认 ' + pc.pending + '</b><br/>' +
+          '当前待处理：<b style="color:#E6A23C;">待补充 ' + pc.missing + ' · 待确认 ' + pc.pending + ' · 数值/单位错误 ' + ((pc.invalid || 0) + (pc.unit || 0)) + '</b><br/>' +
           '→ 点顶部「下一项待处理」逐项推进，或直接单击右侧参数行查看详情'
       }
       if (input.includes('上传') && this.currentStepIndex === 1) {

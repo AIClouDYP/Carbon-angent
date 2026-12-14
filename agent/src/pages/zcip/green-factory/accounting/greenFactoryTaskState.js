@@ -128,7 +128,9 @@ function buildTaskSnapshot(state) {
     baselineYear: source.baselineYear == null ? '' : String(source.baselineYear),
     currentPlanId: source.currentPlanId || '',
     currentPlanLabel: source.currentPlanLabel || '',
-    materialSkillConfig: clone(source.materialSkillConfig) || null
+    materialSkillConfig: clone(source.materialSkillConfig) || null,
+    dataValidation: clone(phaseDetails[1] && phaseDetails[1].dataValidation) || null,
+    validatedSnapshot: clone(phaseDetails[1] && phaseDetails[1].validatedSnapshot) || null
   }
 }
 

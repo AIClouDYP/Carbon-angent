@@ -6,8 +6,11 @@
  *   npm run hooks:install:global   本仓库 + git 全局 core.hooksPath（AI 会话在任意目录也生效）
  *
  * 做的事：
- *  本仓库：把 scripts/git-hooks/{prepare-commit-msg,commit-msg} 复制到 .git/hooks/
+ *  本仓库：把 scripts/git-hooks/{pre-commit,prepare-commit-msg,commit-msg} 复制到 .git/hooks/
  *  全局：在 ~/.git-hooks 放转发器，只对路径含「零碳园区_智能体」的仓库生效，其他仓库直接放行。
+ *
+ * pre-commit 做两件事：text-guard 校验暂存区编码/换行（UTF-8 no-BOM + LF，脚本例外），
+ * 以及 check-docs-pairing 校验文档配对。两者都是 node 实现，不依赖 PS/mlang。
  */
 const fs = require('fs')
 const os = require('os')
@@ -16,7 +19,7 @@ const { execFileSync } = require('child_process')
 
 const ROOT = path.resolve(__dirname, '..', '..')
 const FROM = path.join(ROOT, 'scripts', 'git-hooks')
-const HOOKS = ['prepare-commit-msg', 'commit-msg']
+const HOOKS = ['pre-commit', 'prepare-commit-msg', 'commit-msg']
 const REPO_MARKER = '零碳园区_智能体'
 const global = process.argv.includes('--global')
 

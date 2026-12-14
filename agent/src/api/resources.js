@@ -1,5 +1,5 @@
 /**
- * 资源台账接口：组织资源 / 企业产品 / 佐证材料
+ * 资源台账接口：企业产品 / 佐证材料（组织资源链路已删除，组织信息走 enterprise-entities）
  */
 import http from './request'
 
@@ -9,26 +9,6 @@ function query(params) {
     if (params[key] !== '' && params[key] !== null && params[key] !== undefined) out[key] = params[key]
   })
   return out
-}
-
-export async function listOrgResources(filters) {
-  const body = await http.get('/resources/org-resources', { params: query(filters) })
-  return { data: body.data || [], total: body.total || (body.data || []).length }
-}
-
-export async function createOrgResource(payload) {
-  const body = await http.post('/resources/org-resources', payload)
-  return body.data
-}
-
-export async function updateOrgResource(id, payload) {
-  const body = await http.put('/resources/org-resources/' + encodeURIComponent(id), payload)
-  return body.data
-}
-
-export async function deleteOrgResource(id) {
-  const body = await http.delete('/resources/org-resources/' + encodeURIComponent(id))
-  return body.data
 }
 
 /**

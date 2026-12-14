@@ -1,0 +1,118 @@
+#
+# 本项目 .gitattributes —— 文本编码 / 换行的仓库级兜底
+#
+# 规则来源：工作区文本编辑规则
+#   普通文本 → UTF-8 without BOM + LF
+#   ps1/bat/cmd → UTF-8 with BOM + CRLF
+#
+# 为什么需要它（本机实测）：
+#   系统级 gitconfig（C:/Program Files/Git/etc/gitconfig）设了 core.autocrlf=true，
+#   在 Windows 上会把 blob 里的 LF 检出成 CRLF、提交时再转回 LF，导致
+#   ① 工作区永远是"脏"的换行形态；② AI 每次编辑都被 git 警告
+#   "LF will be replaced by CRLF the next time Git touches it"。
+#   这里用 text=auto eol=lf 把检出/提交两层都钉死成 LF，
+#   与是否设置 core.autocrlf 无关；唯一例外是脚本类文件（见文末）。
+#
+# 校验脚本：node scripts/text-guard.js --staged
+#
+
+# ---- 默认：文本按 UTF-8 + LF 归一 ----
+* text=auto eol=lf
+
+# ---- 明确的文本类型（避免被误判成二进制） ----
+*.js      text eol=lf
+*.mjs     text eol=lf
+*.cjs     text eol=lf
+*.json    text eol=lf
+*.vue     text eol=lf
+*.css     text eol=lf
+*.scss    text eol=lf
+*.html    text eol=lf
+*.md      text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.sql     text eol=lf
+*.py      text eol=lf
+*.cs      text eol=lf
+*.txt     text eol=lf
+*.sh      text eol=lf
+*.gitignore        text eol=lf
+.gitignore         text eol=lf
+.gitattributes     text eol=lf
+
+# git 钩子是无扩展名的 sh 脚本：必须 LF，否则 sh 解析失败
+scripts/git-hooks/* text eol=lf
+
+# ---- 例外：Windows 脚本保留 CRLF ----
+# 注意：git 不能可靠地强制 BOM（BOM 只能在写入文件时加），
+# BOM 由 scripts/text-guard.js 负责校验，这里只固定换行。
+*.ps1     text eol=crlf
+*.psm1    text eol=crlf
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+
+# ---- 二进制：禁止任何换行/文本转换 ----
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.gif     binary
+*.webp    binary
+*.ico     binary
+*.woff    binary
+*.woff2   binary
+*.ttf     binary
+*.otf     binary
+*.pdf     binary
+*.xlsx    binary
+*.xls     binary
+*.docx    binary
+*.doc     binary
+*.pptx    binary
+*.ppt     binary
+*.zip     binary
+*.gz      binary
+*.db      binary
+*.sqlite  binary
+*.model3.json binary
+*.moc3    binary
+
+* text=auto eol=lf
+
+# 显式声明文本文件：即使 core.autocrlf=true，仓库里也存 LF
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.vue text eol=lf
+*.json text eol=lf
+*.jsonc text eol=lf
+*.css text eol=lf
+*.scss text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+
+# Windows 脚本：UTF-8 with BOM + CRLF（BOM 由 text-guard 校验）
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 二进制
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+*.zip binary
+*.db binary
+*.sqlite binary

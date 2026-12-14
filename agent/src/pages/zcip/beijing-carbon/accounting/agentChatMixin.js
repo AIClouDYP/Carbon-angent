@@ -1276,21 +1276,14 @@ export default {
     generateAIResponse(input) {
       const lower = input.toLowerCase()
 
-        // ===== 从台账重新匹配 =====
+        // ===== 从台账重新匹配（组织资源库已删除，引导上传材料识别）=====
         if (lower.includes('从台账') || lower.includes('重新匹配') || lower.includes('台账同步')) {
-          const ok = this.syncModelStagesFromLedger()
-          const unitCount = this.getEmissionSourceList().length
-          if (ok) {
-            return {
-              content: `**【台账重新匹配】已完成**\n\n已根据当前场景补充信息刷新清单：\n* **排放单元**：${unitCount} 个\n* **排放源**：${(this.modelStages || []).reduce((a, s) => a + (s.processes || []).length, 0)} 个\n* **大类**：${(this.modelStages || []).length} 个\n\n如有遗漏，可**上传材料识别**或**手动补充**；确认无误后启动数据收集。`,
-              suggestions: ['上传材料识别', '确认清单，启动数据收集']
-            }
-          }
           return {
-            content: '**【台账重新匹配】** 当前场景尚未补充排放源设备。\n\n请通过**上传材料识别**或在场景内补充排放源。',
-            suggestions: ['上传材料识别']
+            content: '**【台账重新匹配】已调整**<br/><br/>组织信息统一由企业主数据接口提供，排放清单不再从独立资源台账读取。请通过**上传材料识别**补充设备清单，或在清单中手动添加排放源。',
+            suggestions: ['上传材料识别', '确认清单，启动数据收集']
           }
         }
+
 
         // ===== 参数详情（基于当前选中参数）=====
         if (lower.includes('参数详情') || lower.includes('数据溯源') || lower.includes('查看溯源') || lower.includes('追溯')) {
@@ -1457,15 +1450,14 @@ export default {
             }
           this.boundarySubStep = 5
           this.isModelBuilt = true
-          // 优先从资源台账匹配排放清单，失败回退标准模板
-          const synced2 = this.syncModelStagesFromLedger()
-          if (!synced2) this.modelStages = this.createInitialModelStages()
+          // 排放清单由标准模板 + 材料识别生成（组织资源库已删除）
+          this.modelStages = this.createInitialModelStages()
           return {
             content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **核算主体边界**：${this.lifecycleScopeLabel}
 * **纳入类别**：${this.classificationSummaryText}
 \n所有边界参数已保存。`,
             followUpContent: this.buildStage3Guide(),
-            followUpSuggestions: ['从台账重新匹配', '上传材料识别', '确认清单，启动数据收集'],
+            followUpSuggestions: ['上传材料识别', '确认清单，启动数据收集'],
             nextStepIndex: 2
           }
         }
@@ -1490,13 +1482,12 @@ export default {
           if (keys.length) this.$set(this.boundaryConfig, 'selectedClassificationKeys', keys)
           this.boundarySubStep = 2
           this.isModelBuilt = true
-          // 优先从资源台账匹配排放清单，失败回退标准模板
-          const synced = this.syncModelStagesFromLedger()
-          if (!synced) this.modelStages = this.createInitialModelStages()
+          // 排放清单由标准模板 + 材料识别生成（组织资源库已删除）
+          this.modelStages = this.createInitialModelStages()
           return {
             content: `**【阶段二：核算边界 - 完成】**\n配置总览：\n* **核算主体边界**：${this.lifecycleScopeLabel}\n* **纳入类别**：${this.classificationSummaryText}\n* **数据归集方式**：${this.allocationRuleLabel}\n* **重要性标准**：${this.boundaryConfig.materialityRule}\n* **时间边界**：${this.boundaryConfig.timeBoundary}\n\n下一步进入排放源清单（设施 → 排放源 → 活动数据 → 排放因子）。`,
             followUpContent: this.buildStage3Guide(),
-            followUpSuggestions: ['从台账重新匹配', '上传材料识别', '确认清单，启动数据收集'],
+            followUpSuggestions: ['上传材料识别', '确认清单，启动数据收集'],
             nextStepIndex: 2
           }
         }

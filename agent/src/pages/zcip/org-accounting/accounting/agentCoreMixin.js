@@ -5,9 +5,9 @@ import { loadOrgStandardsForAgent, ensureSeed, getBoundaryDefaults } from '@/uti
 import { attachDependencySnapshot, recordDependencyAccess } from '@/utils/scenarioDependencyService'
 import { readExcelFile, isExcelFile } from '@/utils/excelSourceRecognizer'
 import { listStandards } from '@/api/standards'
-import { listEnterpriseEntities, listOrgResources } from '@/api/resources'
+import { listEnterpriseEntities } from '@/api/resources'
 import { normalizeTimespaceRegion, hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
-import { buildStageSkillRun, stageSkillStateMap, runStageSkill, runOrgResourceModelSkill, runOrgMaterialModelSkills, skillCandidatesToSources } from '@/pages/zcip/common/stageSkillOrchestration'
+import { buildStageSkillRun, stageSkillStateMap, runStageSkill, runOrgMaterialModelSkills, skillCandidatesToSources } from '@/pages/zcip/common/stageSkillOrchestration'
 import { getOrgCategoryUniverse, getOrgClassificationScheme, getOrgSourceCandidates, getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/modelSkillConfig'
 import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
 import { loadPlatformTemplates } from '@/pages/zcip/agent-center/data/platformTemplates'
@@ -224,7 +224,6 @@ export default {
       materialSkillResult: null,
       orgModelSkillResult: null,
       orgModelSkillUnresolved: [],
-      orgResourceCache: [],
       emptyCategoriesIgnoredAt: '',
       orgDataCollectionResult: null,
       orgFactorMatchingResult: null,
@@ -800,10 +799,6 @@ export default {
       return this.pendingValidationItems.filter(v => Boolean(v.paramKey)).length
     },
 
-    /** 台账匹配到的排放单元数（用于阶段3 来源栏） */
-    ledgerUnitCount() {
-      return this.getEmissionSourceList().length
-    },
     boundarySubStepLabels() {
       return ['组织边界', '核算范围', '基准年', '数据所属期', '排放因子库']
     },
@@ -1962,7 +1957,6 @@ export default {
         standardCode: this.selectedStandard,
         boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
         modelStages: JSON.parse(JSON.stringify(this.modelStages || [])),
-        resources: JSON.parse(JSON.stringify(this.orgResourceCache || [])),
         validationItems: JSON.parse(JSON.stringify(this.validationItems || []))
       }
     },
@@ -3294,20 +3288,6 @@ export default {
       if (proc.units) proc.units.splice(ui, 1)
     },
     /** 行业画像：按企业行业推荐重点排放源（引导用户识别清单） */
-    // ===== 资源台账读取 =====
-    /** 读取组织资源台账。页面缓存只用于本次交互，后端仍是唯一数据源。 */
-    _srcLib() { return this.orgResourceCache || [] },
-    seedResourceLibraryIfEmpty() { return false },
-    async loadOrgResourcesForSkill() {
-      try {
-        const res = await listOrgResources()
-        this.orgResourceCache = Array.isArray(res.data) ? res.data : []
-      } catch (e) {
-        this.orgResourceCache = []
-        throw new Error('企业资源台账加载失败：' + (e.message || '请检查后端服务'))
-      }
-      return this.orgResourceCache
-    },
     buildOrgModelSkillContext(extra) {
       const skillTemplate = getEditableModelSkillTemplate('model-construction', 'ORG')
       return {
@@ -3319,7 +3299,6 @@ export default {
         industry: this.currentIndustry || '',
         enterprise: this.currentEnterprise || '',
         promptTemplate: skillTemplate && skillTemplate.promptTemplate,
-        resources: this.orgResourceCache || [],
         ...(extra || {})
       }
     },
@@ -3433,21 +3412,6 @@ export default {
       this.orgModelSkillUnresolved = unresolved
       return { added, unresolved, categories: categories.length }
     },
-    async runOrgResourceRecognitionSkill() {
-      const resources = await this.loadOrgResourcesForSkill()
-      if (!this.modelStages || !this.modelStages.length) this.buildOrgCategorySkeleton()
-      const output = runOrgResourceModelSkill(this.buildOrgModelSkillContext({ resources }))
-      this.orgModelSkillResult = output
-      const sources = skillCandidatesToSources(output)
-      if (!sources.length) {
-        this.orgModelSkillUnresolved = output.unresolved || []
-        return { output, added: 0, unresolved: this.orgModelSkillUnresolved, sources }
-      }
-      const picked = output.candidates.filter(candidate => candidate.checked !== false)
-      const result = this.applyOrgSkillOutput(output, { picked, preserveExisting: true })
-      this.$message.success(result.added ? '模型构建 Skill 已补充 ' + result.added + ' 个排放源' : '模型构建 Skill 已执行，未产生新增排放源')
-      return { output, added: result.added, unresolved: result.unresolved, sources }
-    },
     /** 标准与阶段2边界 → 大类骨架（初始化阶段不调用模型构建 Skill） */
     buildOrgCategorySkeleton() {
       const skillTemplate = getEditableModelSkillTemplate('model-construction', 'ORG')
@@ -3530,10 +3494,6 @@ export default {
         })
       })
       this.orgTemplateSource = { id: template.id, name: template.name, version: template.version || '' }
-    },
-    /** 旧页面台账同步已停用；企业资源必须走模型构建 Skill。 */
-    syncModelStagesFromLedger() {
-      return false
     },
     /** 跳过所有剩余非参数类待处理项（兜底入口） */
     skipAllIssues() {
@@ -4009,23 +3969,6 @@ export default {
     /** 排放单元是否有数据 */
     unitHasData(unit) {
       return !!(unit && unit.activityData)
-    },
-    /** 台账 → 排放源列表（排放单元级，方法形式避免 computed 缓存） */
-    getEmissionSourceList() {
-      const lib = this._srcLib()
-      return lib.filter(r => r.category === '设备设施' && r.enabled !== false &&
-        (r.sourceCategory || r.isEmissionSource || r.hasMeteringPoint || r.isScope3))
-        .map(r => ({
-          id: r.id || '',
-          unit: r.name || '未命名单元',
-          type: r.sourceType || r.desc || '—',
-          category: r.sourceCategory || '未分类',
-          building: r.building || '',
-          scope: r.isScope3 ? 'scope3' : ((r.hasMeteringPoint && !r.isEmissionSource) ? 'scope2' : 'scope1'),
-          combustionType: r.combustionType || '',
-          transportMode: r.transportMode || '',
-          disposalType: r.disposalType || ''
-        }))
     },
     /** 按排放源名称查计算口径 */
     buildOrgStageSkillTrace(stageIndex) {

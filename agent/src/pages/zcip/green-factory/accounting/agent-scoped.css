@@ -2431,7 +2431,11 @@
 @media (max-width: 900px) {
   .tl-dialog-right { display: none; }
   .zcf-sidebar { display: none; }
+  .cd-body:not(.two-col) > .cd-sidebar-list { display: none; }
+  .cd-body:not(.two-col) > .cd-chat-container { flex-basis: 100%; }
+  .cd-chat-container { min-width: 0; }
 }
+
 @media (max-width: 1180px) {
   .cd-body:not(.two-col) {
     gap: 12px;
@@ -3166,6 +3170,26 @@
 .et-unit { text-align: center; color: #64748b; font-size: 13px; }
 .et-target { text-align: center; color: #475569; }
 .et-value { text-align: center; }
+/* 指标数值来源标记：公式库计算 / 演示数据（不做静默兜底，页面上必须能看出数从哪来） */
+.calc-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 16px;
+  border-radius: 2px;
+  color: #0067FE;
+  background: rgba(0, 103, 254, 0.08);
+  border: 1px solid rgba(0, 103, 254, 0.24);
+  vertical-align: 1px;
+  cursor: help;
+}
+.calc-badge-demo {
+  color: #909399;
+  background: #f4f4f5;
+  border-color: #e4e7ed;
+}
 .et-value b { font-size: 13px; color: #1f2d3d; }
 .et-rate { display: flex; align-items: center; gap: 6px; }
 .et-bar { flex: 1; height: 8px; border-radius: 4px; background: #eef2f7; overflow: hidden; }
@@ -3211,6 +3235,26 @@
 .eval-table .et-base { text-align: center; font-size: 13px; color: #475569; }
 .eval-table .et-w { text-align: center; color: #64748b; }
 .eval-table .et-value { text-align: center; }
+/* 指标数值来源标记：公式库计算 / 演示数据（不做静默兜底，页面上必须能看出数从哪来） */
+.calc-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 16px;
+  border-radius: 2px;
+  color: #0067FE;
+  background: rgba(0, 103, 254, 0.08);
+  border: 1px solid rgba(0, 103, 254, 0.24);
+  vertical-align: 1px;
+  cursor: help;
+}
+.calc-badge-demo {
+  color: #909399;
+  background: #f4f4f5;
+  border-color: #e4e7ed;
+}
 .eval-table .et-value b { font-size: 13px; color: #1f2d3d; }
 .eval-table .et-score { text-align: center; }
 .eval-table .et-score b { font-size: 13px; }

@@ -1,4 +1,5 @@
 const assert = require('assert')
+const fs = require('fs')
 const {
   PHASE_NAMES,
   buildWelcomeGuide,
@@ -58,6 +59,9 @@ test('阶段2按实时待办引导用户补值并说明数据确认动作', () =
   assert(pending.userDo.includes('数值、因子和数据来源'))
   assert(pending.willDeliver.includes('完整性校验'))
   assert(ready.willDeliver.includes('确认数据并进入指标核算'))
+  assert(ready.willDeliver.includes('全部数据执行校验'), 'ready guidance must explain full-data validation before calculation')
+  const chatSource = fs.readFileSync(require('path').resolve(__dirname, '../../src/pages/zcip/green-factory/accounting/agentChatMixin.js'), 'utf8')
+  assert(chatSource.includes('数值/单位错误'), 'data list explanation must include numeric and unit errors')
 })
 
 test('阶段3使用页面真实区块并说明确认后的材料产出', () => {

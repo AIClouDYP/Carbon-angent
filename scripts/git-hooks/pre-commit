@@ -1,0 +1,28 @@
+#!/bin/sh
+# text-guard pre-commit（sh 格式，供 git 直接执行）
+#
+# 安装：node scripts/git-hooks/install.js   （拷到 .git/hooks/pre-commit）
+# 本文件是 _tools/text-guard/git-hooks/pre-commit 的分发副本，受管块不要手改。
+#
+# >>> text-guard:managed v1.1
+set -u
+cd "$(git rev-parse --show-toplevel 2>/dev/null || echo .)" || exit 1
+
+fail=0
+
+# 1) 文本规范闸门：校验暂存区（--staged 读的是 git 存储的字节，不受 core.autocrlf 影响）
+if ! node scripts/text-guard.js --staged; then
+  echo "  ↑ 提交被拦截：先按提示修正，或 node scripts/text-guard.js --fix <文件> 后重新 git add"
+  fail=1
+fi
+# <<< text-guard:managed
+
+# >>> text-guard:user
+# 项目自有钩子段（分发时保留本段不动）。加检查时保持：不通过 → exit 1
+# 例：
+# node scripts/check-docs-pairing.js || fail=1
+# <<< text-guard:user
+
+# >>> text-guard:managed v1.1
+exit $fail
+# <<< text-guard:managed

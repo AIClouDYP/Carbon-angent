@@ -100,9 +100,11 @@ npm run serve          # 前端 → http://localhost:8080（/api 自动转发到
 | * | `/api/standards` | 政策标准库 |
 | * | `/api/knowledge` | 知识库（政策标准、排放因子、单元过程、平台模板等） |
 | * | `/api/smart-reports` | 智慧报告任务与工作区快照（GET/POST/PUT/DELETE）**已在用** |
+| * | `/api/factors` | 排放因子库（因子记录 CRUD、批量导入）**已在用** |
+| * | `/api/formulas` | 核算公式库 V2（catalog / families / model-contract / object-types / source-objects / param-groups / bindings 等治理接口）**已在用** |
 | * | `/api/ai` | 大模型网关（润色/扩写/精简/重写），密钥仅存服务端 |
 
-> 「已在用」= `src/api/` 对应模块已被 `src/pages` 下的页面真实 import。`agents / tasks / notifications / chat` 四组目前页面零引用，仅 `scripts/smoke.js` 自证，属预留层。
+> 「已在用」= `src/api/` 对应模块已被 `src/pages` 下的页面真实 import。`agents / tasks / notifications / chat` 四组目前页面零引用，仅 `scripts/smoke.js` 自证，属预留层。前端 `/api/formulas` 经 `src/api/formulas.js` 被公式库 V2 页面与 GWP 运行时真实引用；`/api/factors` 被排放因子库页面真实引用。
 
 ## 六、数据表
 
@@ -121,8 +123,13 @@ npm run serve          # 前端 → http://localhost:8080（/api 自动转发到
 | `enterprise_factor` | 企业因子库（企业实测/自定义因子，带检测凭证、有效期、适用边界） |
 | `policy_standard` / `knowledge_item` | 政策标准库、知识库条目（排放因子、单元过程等） |
 | `smart_report` | 智慧报告任务与工作区快照（`payload` 存 JSON） |
+| `electricity_factor_record` | 分时分区电碳因子记录（省级/市级 × 小时级电力碳强度） |
+| `formula_lib_family` / `formula_lib_version` | 公式家族与版本（公式库 V2 治理主表） |
+| `formula_lib_object_type` / `formula_lib_source_object` | 公式核算对象类型与来源对象 |
+| `formula_lib_param_group` / `formula_lib_binding` | 公式参数组与指标绑定 |
+| `formula_lib_snapshot` | 公式版本快照（任务冻结版本坐标的取数依据） |
 
-> 共 **22 张表**，以 `schema.sql` 为唯一真相。
+> 共 **29 张表**，以 `schema.sql` 为唯一真相（`org_resource` 已随组织资源库删除移除，组织信息走 `enterprise_info` 主数据）。
 
 > 字段命名：库里用 snake_case，接口返回时转成 camelCase（前端原有命名），转换写在 `routes/*.js` 的 `toXxx()` 里。
 
@@ -151,7 +158,7 @@ npm run serve          # 前端 → http://localhost:8080（/api 自动转发到
 
 ## 十、尚未接入的部分（下一阶段）
 
-当前只接了「智能体 / 任务 / 告警 / 聊天」四组接口。项目里还有大量**页面内硬编码数据**，它们不是 HTTP mock，需要单独评估：
+当前 14 组路由全部挂载，其中 10 组已被页面真实使用（agents / tasks / notifications / chat 四组为预留层）。项目里仍有大量**页面内硬编码数据**，它们不是 HTTP mock，需要单独评估：
 
 - `src/pages/zcip/report-submission/views/ReportSubmissionCenter.vue`（11098 行；主报告列表与在线填报快照走 `RS_REPORTS_KEY = 'rs_reports_v1'`，但工作区快照已接 `/api/smart-reports`、档案已接 `/api/accounting`）
 - `src/pages/zcip/*/accounting/mock/data.js`（5 个场景，各约 95KB，约 50 个 `mock*` 常量）

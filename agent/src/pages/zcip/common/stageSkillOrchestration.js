@@ -169,7 +169,6 @@ function orgRunMeta(skillId, input, traceability, warnings) {
     executedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
     inputSummary: {
       standardCode: orgText(input.standardCode),
-      resourceCount: orgList(input.resources).length,
       recordCount: orgList(input.records).length,
       documentCount: orgList(input.documents).length
     },
@@ -309,7 +308,7 @@ function orgSourceCandidates(input, categories, meta, records, sourceType) {
     const candidate = {
       candidateId,
       kind: 'source',
-      resourceId: sourceType === 'resource' ? orgText(record.id) : '',
+
       recordId: sourceType === 'material' ? orgText(record.recordId) : '',
       classificationKey,
       categoryKey: category ? category.categoryKey : '',
@@ -343,31 +342,14 @@ function orgSourceCandidates(input, categories, meta, records, sourceType) {
     candidates.push(candidate)
     traceability.push({
       candidateId,
-      sourceRef: sourceType === 'resource' ? 'org_resource:' + candidate.resourceId : candidate.evidence.fileName + ':' + candidate.evidence.rowNumber,
-      matchedBy: sourceType === 'resource' ? 'resource+standard-mapping' : 'material-field+standard-mapping',
+      sourceRef: candidate.evidence.fileName + ':' + candidate.evidence.rowNumber,
+      matchedBy: 'material-field+standard-mapping',
       standardCode: orgText(input.standardCode),
       classificationKey,
       categoryKey: candidate.categoryKey
     })
   })
   return { candidates, unresolved, traceability }
-}
-
-export function runOrgResourceModelSkill(input) {
-  const context = input || {}
-  const meta = orgClassificationMeta(context)
-  const categories = orgCategoryCandidates(context, meta)
-  const result = orgSourceCandidates(context, categories, meta, orgList(context.resources), 'resource')
-  const warnings = []
-  if (!orgList(context.resources).length) warnings.push('企业资源台账为空，未生成排放源候选')
-  if (result.unresolved.length) warnings.push('有 ' + result.unresolved.length + ' 项资源需要人工确认归类')
-  return {
-    scenarioKey: 'ORG', contractVersion: ORG_MODEL_SKILL_CONTRACT_VERSION,
-    model: { categories, sourceCandidates: result.candidates },
-    candidates: result.candidates, unresolved: result.unresolved,
-    traceability: result.traceability, warnings, errors: [],
-    runMeta: orgRunMeta('model-construction', context, result.traceability, warnings)
-  }
 }
 
 export function runOrgMaterialParseSkill(input) {

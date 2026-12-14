@@ -10,6 +10,7 @@ import { listStandards } from '@/api/standards'
 import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 import { computeIndicator } from '../../agent-center/data/formulaService'
 import { unifyCollectModel, rowBaseValue, rowBaseUnit, isUnified } from '../../agent-center/data/collectUnitTool'
+import { validateGreenFactoryData, validationIssueText, buildDataFingerprint } from './greenFactoryDataValidation'
 import {
   PHASE_SCHEMA_VERSION,
   normalizePhaseDetails,
@@ -1844,11 +1845,13 @@ export default {
        * 返回 newValue / newDetail / calcSource 三个字段，供模板区分「计算值」与「演示值」。
        */
       dynamicIndicators() {
+        const validatedModel = (this.phaseDetails[1] && this.phaseDetails[1].validatedSnapshot) ||
+          ((this.phaseDetails[1] && this.phaseDetails[1].collectModel) || [])
         const inds = (this.phaseDetails[2] && this.phaseDetails[2].indicators) || []
         return inds.map(i => {
           // 指标 1（能源消耗强度）在产品口径下分母换成总产量，需单独处理；其余指标统一走公式库
           if (i.no === '1' && this.intensityBasis === 'product') {
-            const g = ((this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []).find(x => x.no === '1')
+            const g = validatedModel.find(x => x.no === '1')
             if (g) {
               // 综合能耗 = 独立计量产品明细 + 共用计量项（与 subs.E 口径一致）
               let energy = parseFloat(String(this.stage2SharedSummaryValue(g)).replace(/,/g, '')) || 0
@@ -1868,41 +1871,25 @@ export default {
             }
           }
           const v = this.indicatorValue(i)
-          if (!v.fromFormula) return i
+          if (!v.fromFormula) return Object.assign({}, i, { fromDemo: true, demoReason: v.reason || '公式库无该指标取数配置' })
           return Object.assign({}, i, { value: v.value, detail: v.detail, calcSource: 'formula' })
         })
       },
-      // 阶段2 待处理统计（三态：待补充 / 待确认）
+      // 阶段2 待处理统计：与确认按钮共用全量校验规则，避免“明细已确认但汇总未校验”仍显示全部完成
       collectPendingCount() {
-        const groups = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
-        let missing = 0
-        let pending = 0
-        const check = obj => {
-          const v = obj && obj.value !== undefined ? obj.value : obj
-          if (!v || v === '—') missing++
-          else if (obj && obj.confirmed !== true) pending++
-        }
-        groups.forEach(g => {
-          if (g.productMode) {
-            // 独立计量产品明细
-            Object.keys(g.productItems || {}).forEach(k => {
-              const arr = g.productItems[k]
-              if (Array.isArray(arr)) arr.forEach(check)
-            })
-            // 共用计量项
-            if (Array.isArray(g.sharedItems)) g.sharedItems.forEach(check)
-            // 各产品产量
-            Object.keys(g.productOutputs || {}).forEach(k => check(g.productOutputs[k]))
-          } else {
-            // 普通指标参数
-            if (Array.isArray(g.subs)) {
-              g.subs.forEach(sb => {
-                if (Array.isArray(sb.rows)) sb.rows.forEach(r => check(r.data))
-              })
-            }
-          }
+        const report = validateGreenFactoryData({
+          collectModel: (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || [],
+          products: this.products || []
         })
-        return { missing, pending, total: missing + pending }
+        return {
+          missing: report.summary.missing,
+          pending: report.summary.unconfirmed,
+          invalid: report.summary.invalid,
+          unit: report.summary.unit,
+          total: report.total,
+          checked: report.checked,
+          issues: report.issues
+        }
       },
       // ===== 绿色工厂综合评分（百分制 + 星级 + 等级）=====
       greenScore() {
@@ -2155,7 +2142,7 @@ export default {
           return {
             label: '下一项待处理（' + this.collectPendingCount.total + '）',
             icon: 'el-icon-bottom',
-            hint: '待补充 ' + this.collectPendingCount.missing + ' 项 · 待确认 ' + this.collectPendingCount.pending + ' 项，逐项核对后推进',
+            hint: '待补充 ' + this.collectPendingCount.missing + ' 项 · 待确认 ' + this.collectPendingCount.pending + ' 项 · 数值/单位错误 ' + (this.collectPendingCount.invalid + this.collectPendingCount.unit) + ' 项，逐项核对后推进',
             type: 'primary',
             extras: this.collectPendingCount.pending
               ? [{ label: '全部确认（' + this.collectPendingCount.pending + '）', icon: 'el-icon-check', action: () => this.confirmAllParams() }]
@@ -2166,12 +2153,9 @@ export default {
         return {
           label: '确认数据并进入指标核算',
           icon: 'el-icon-right',
-          hint: '数据收集与校验完成，确认后进入指标核算与评价',
+          hint: '确认后将对全部数据执行校验，校验通过才进入指标核算与评价',
           type: 'primary',
-          action: () => {
-            this.recordConfirm('confirm2', '数据收集确认', '确认数据收集与校验结果')
-            this.nextPhase()
-          }
+          action: () => this.confirmAndValidateData()
         }
       }
       if (i === 2) {
@@ -2275,6 +2259,7 @@ export default {
     },
     setStage2SummaryValue(grp, name, value) {
       if (!grp) return
+      this.invalidateDataValidation()
       if (!grp.productSummary) this.$set(grp, 'productSummary', {})
       this.$set(grp.productSummary, name, value)
     },
@@ -2304,7 +2289,8 @@ export default {
       return { value: (ind && ind.value) || '', detail: (ind && ind.detail) || '', fromFormula: false, reason: r.reason }
     },
     formulaResult(ind) {
-      const cm = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
+      const cm = (this.phaseDetails[1] && this.phaseDetails[1].validatedSnapshot) ||
+        ((this.phaseDetails[1] && this.phaseDetails[1].collectModel) || [])
       const std = this.selectedStandard || 'GB/T 36132-2025'
       const autoUnify = Array.isArray(cm) && cm.some(g => ((g && g.subs) || []).some(s => ((s && s.rows) || []).some(r => r && r.data && !isUnified(r))))
       const r = computeIndicator({ name: ind && ind.name, scenario: 'GF', standardCode: std, collectModel: cm, autoUnify })
@@ -2399,6 +2385,43 @@ export default {
       if (it.confirmed) return { text: '已确认', type: 'success' }
       return { text: '待确认', type: 'info' }
     },
+    // 修改阶段2数据后使上次全量校验失效，防止后续指标核算误用旧快照
+    invalidateDataValidation() {
+      if (!this.phaseDetails[1]) return
+      this.$set(this.phaseDetails[1], 'dataValidation', null)
+      this.$set(this.phaseDetails[1], 'validatedSnapshot', null)
+    },
+    // 阶段2确认入口：先对整份采集模型执行一次全量校验，通过后才写入确认并推进
+    confirmAndValidateData() {
+      if (!this.phaseDetails[1]) return false
+      this.invalidateDataValidation()
+      const unitReport = this.normalizeCollectUnits(1)
+      if (unitReport && unitReport.errors && unitReport.errors.length) {
+        this.$message.warning('单位校验发现 ' + unitReport.errors.length + ' 项错误，请先在数据清单核对单位')
+        return false
+      }
+      const report = validateGreenFactoryData({
+        collectModel: (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || [],
+        products: this.products || []
+      })
+      if (!report.ok) {
+        this.$message.warning('全量校验发现 ' + report.total + ' 项问题：待补充 ' + report.summary.missing +
+          ' · 待确认 ' + report.summary.unconfirmed + ' · 数值错误 ' + report.summary.invalid + ' · 单位错误 ' + report.summary.unit)
+        const issueText = validationIssueText(report)
+        if (issueText) this.$message.info('首项问题：' + issueText)
+        return false
+      }
+      this.$set(this.phaseDetails[1], 'dataValidation', {
+        checked: report.checked,
+        passedAt: new Date().toLocaleString('zh-CN'),
+        fingerprint: buildDataFingerprint(this.phaseDetails[1].collectModel || [])
+      })
+      // 校验通过后同步生成阶段2快照，后续指标核算只消费这份已验证快照
+      this.$set(this.phaseDetails[1], 'validatedSnapshot', JSON.parse(JSON.stringify(this.phaseDetails[1].collectModel || [])))
+      this.recordConfirm('confirm2', '数据收集确认', '确认数据收集与校验结果（全量校验 ' + report.checked + ' 项通过）')
+      this.nextPhase({ validationChecked: report.checked })
+      return true
+    },
     // 切换确认
     toggleItemConfirm(it) {
       if (!it) return
@@ -2407,12 +2430,14 @@ export default {
         this.$message.warning('请先填写数值')
         return
       }
+      this.invalidateDataValidation()
       this.$set(it, 'confirmed', !it.confirmed)
       this.$message.success(it.confirmed ? '已确认：' + it.item : '已取消确认：' + it.item)
     },
     // 切换独立计量综合能耗汇总的确认状态
     toggleSummaryConfirm(grp, name) {
       if (!grp) return
+      this.invalidateDataValidation()
       const v = this.stage2SummaryValue(grp, name)
       if (!v) {
         this.$message.warning('请先填写数值')
@@ -2424,6 +2449,7 @@ export default {
     // 切换分摊计量综合能耗汇总的确认状态
     toggleSharedSummaryConfirm(grp) {
       if (!grp) return
+      this.invalidateDataValidation()
       const v = this.stage2SharedSummaryValue(grp)
       if (!v) {
         this.$message.warning('请先填写数值')
@@ -2431,58 +2457,70 @@ export default {
       }
       this.$set(grp, 'sharedSummaryConfirmed', !grp.sharedSummaryConfirmed)
     },
-    // 一键确认全部待确认参数（覆盖计算型/判定型/共用项/产量）
+    // 一键确认全部待确认参数（覆盖明细、产品汇总、共用汇总与判定项）
     confirmAllParams() {
+      this.invalidateDataValidation()
       const model = (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || []
       let n = 0
-      const mark = (obj) => {
+      const mark = obj => {
+        if (!obj || typeof obj !== 'object') return
         const v = obj.value
-        if (v !== undefined && v !== null && v !== '' && v !== '—' && !obj.confirmed) {
+        if (v !== undefined && v !== null && v !== '' && v !== '—' && obj.confirmed !== true) {
           this.$set(obj, 'confirmed', true)
           n++
         }
       }
-      const walk = (obj) => {
-        if (!obj || typeof obj !== 'object') return
-        if (Array.isArray(obj)) {
-          obj.forEach(walk)
-          return
+      model.forEach(group => {
+        if (!group) return
+        // 变量行的手工取消标记优先于明细，全部确认时一并置为已确认
+        if (group.varConfirmed) {
+          Object.keys(group.varConfirmed).forEach(k => {
+            if (group.varConfirmed[k] !== true) {
+              this.$set(group.varConfirmed, k, true)
+              n++
+            }
+          })
         }
-        // ① 含 data.value（计算型参数）
-        if (obj.data && typeof obj.data === 'object' && 'value' in obj.data) {
-          mark(obj.data)
-        } else if ('value' in obj && ('source' in obj || 'sourceType' in obj || 'confirmed' in obj)) {
-          // ② 直接含 value + source（共用项 / 产量）
-          mark(obj)
-        }
-        Object.keys(obj).forEach(k => {
-          if (k === 'data') return
-          walk(obj[k])
-        })
-      }
-      model.forEach(walk)
-      // 独立计量 / 分摊计量的综合能耗汇总是计算值，不在可遍历对象里，单独确认
-      model.forEach(g => {
-        if (!g || !g.productMode) return
-        if (!g.summaryConfirmed) this.$set(g, 'summaryConfirmed', {})
-        Object.keys(g.productItems || {}).forEach(k => {
-          const v = this.stage2SummaryValue(g, k)
-          if (v && g.summaryConfirmed[k] !== true) {
-            this.$set(g.summaryConfirmed, k, true)
+        if (group.productMode) {
+          Object.keys(group.productItems || {}).forEach(product => {
+            // 产品明细是 { item, data, factor }，确认标记要打在 data 上
+            ;(group.productItems[product] || []).forEach(row => mark(row.data))
+          })
+          ;(group.sharedItems || []).forEach(mark)
+          Object.keys(group.productOutputs || {}).forEach(product => mark(group.productOutputs[product]))
+          if (!group.summaryConfirmed) this.$set(group, 'summaryConfirmed', {})
+          Object.keys(group.productItems || {}).forEach(product => {
+            if (this.stage2SummaryValue(group, product) && group.summaryConfirmed[product] !== true) {
+              this.$set(group.summaryConfirmed, product, true)
+              n++
+            }
+          })
+          if (this.stage2SharedSummaryValue(group) && group.sharedSummaryConfirmed !== true) {
+            this.$set(group, 'sharedSummaryConfirmed', true)
             n++
           }
-        })
-        const sv = this.stage2SharedSummaryValue(g)
-        if (sv && g.sharedSummaryConfirmed !== true) {
-          this.$set(g, 'sharedSummaryConfirmed', true)
-          n++
+          return
         }
+        ;(group.subs || []).forEach(sub => {
+          ;(sub.rows || []).forEach(row => mark(row.data))
+        })
       })
       if (n) {
         this.$message.success('已确认 ' + n + ' 项参数')
-      } else {
+      }
+      const report = validateGreenFactoryData({
+        collectModel: model,
+        products: this.products || []
+      })
+      if (report.summary.missing) {
+        this.$message.warning('仍有 ' + report.summary.missing + ' 项待补充，请补齐数值')
+      } else if (report.summary.invalid || report.summary.unit) {
+        const first = report.issues.find(issue => issue.type === 'invalid' || issue.type === 'unit')
+        this.$message.warning('仍有 ' + (report.summary.invalid + report.summary.unit) + ' 项错误：' + (first ? first.label : '请检查数值与单位'))
+      } else if (!n) {
         this.$message.info('没有待确认的参数')
       }
+      this.updateTaskProgress(false)
     },
     // 达成率（相对引领值，100% 表示达标）
     achievementRate(ind) {
@@ -2577,6 +2615,7 @@ export default {
     },
     setStage2SharedSummaryValue(grp, value) {
       if (!grp) return
+      this.invalidateDataValidation()
       if (!grp.productSummary) this.$set(grp, 'productSummary', {})
       this.$set(grp.productSummary, grp.numLabel, value)
     },    // 共用计量项总量（明细求和）
@@ -2645,16 +2684,20 @@ export default {
     // 生成阶段引导消息（新建任务进入/重置共用）
     renderWelcomeGuideHtml(welcome) {
       const steps = welcome.steps.map((step, i) =>
-        '<div style="margin:8px 0 10px;padding:10px 12px;background:rgba(255,255,255,0.72);border:1px solid rgba(0,103,254,0.10);border-radius:8px;line-height:1.75;">' +
-        '<div><b style="color:#0067FE;">' + (i + 1) + '. ' + step.name + '</b></div>' +
-        '<div style="font-size:12px;color:#303133;">我来做：' + step.agent + '</div>' +
-        '<div style="font-size:12px;color:#64748b;">请您：' + step.user + '</div>' +
-        '<div style="font-size:12px;color:#52c41a;">交付：' + step.deliver + '</div></div>'
+        '<div class="gf-welcome-step">' +
+        '<div class="gf-welcome-step-title"><span>' + String(i + 1).padStart(2, '0') + '</span><b>' + step.name + '</b></div>' +
+        '<div class="gf-welcome-step-line"><em>我来做</em><span>' + step.agent + '</span></div>' +
+        '<div class="gf-welcome-step-line"><em>请您</em><span>' + step.user + '</span></div>' +
+        '<div class="gf-welcome-step-line is-deliver"><em>交付</em><span>' + step.deliver + '</span></div>' +
+        '</div>'
       ).join('')
-      return '<strong>' + welcome.title + '</strong><br/><br/>' + welcome.intro +
-        '<div style="margin:8px 0;padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;">' +
-        '<strong style="color:#0067FE;">4 阶段接力</strong>' + steps + '</div>' +
-        '<div style="margin-top:8px;color:#909399;font-size:13px;">' + welcome.cta + '</div>'
+      return '<div class="gf-welcome-guide">' +
+        '<div class="gf-welcome-heading">' + welcome.title + '</div>' +
+        '<div class="gf-welcome-intro">' + welcome.intro + '</div>' +
+        '<div class="gf-welcome-panel">' +
+        '<div class="gf-welcome-panel-title">4 阶段接力</div>' +
+        '<div class="gf-welcome-steps">' + steps + '</div></div>' +
+        '<div class="gf-welcome-cta">' + welcome.cta + '</div></div>'
     },
     makePhaseIntroMsg(prefix) {
       const title = prefix ? (prefix + this.currentFactoryName) : ('已进入自评项目：' + this.currentFactoryName)
@@ -2771,6 +2814,12 @@ export default {
       }
       if (snapshot && Array.isArray(snapshot.products) && snapshot.products.length) {
         this.products = JSON.parse(JSON.stringify(snapshot.products))
+      }
+      const snapshotModel = snapshot && Array.isArray(snapshot.validatedSnapshot) && snapshot.validatedSnapshot.length
+        ? snapshot.validatedSnapshot
+        : ((this.phaseDetails[1] && this.phaseDetails[1].validatedSnapshot) || null)
+      if (snapshotModel) {
+        this.$set(this.phaseDetails[1], 'validatedSnapshot', JSON.parse(JSON.stringify(snapshotModel)))
       }
       this.intensityBasis = (snapshot && snapshot.intensityBasis) || this.intensityBasis
       if (snapshot && snapshot.materialSkillConfig) {
@@ -2952,12 +3001,14 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     // 手工填写变量汇总值（覆盖明细汇总）
     setVariableValue(grp, key, value) {
       if (!grp) return
+      this.invalidateDataValidation()
       if (!grp.varSummary) this.$set(grp, 'varSummary', {})
       this.$set(grp.varSummary, key, value)
     },
     // 切换变量行确认状态（同时同步该变量下所有明细行）
     toggleVariableConfirm(grp, key) {
       if (!grp) return
+      this.invalidateDataValidation()
       if (!grp.varConfirmed) this.$set(grp, 'varConfirmed', {})
       const row = this.variableRows(grp).find(r => r.key === key)
       const next = !(row && row.confirmed)
@@ -2988,7 +3039,13 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 添加产品（默认空行）
     addProduct() {
+      this.invalidateDataValidation()
       this.products.push({ name: '', unit: '件', metered: false, basis: 'product', auto: false })
+    },
+    removeProduct(index) {
+      if (!Array.isArray(this.products) || index < 0 || index >= this.products.length) return
+      this.invalidateDataValidation()
+      this.products.splice(index, 1)
     },
     // 一级指标分组折叠
     toggleCategory(ci) {
@@ -3035,6 +3092,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
         this.$message.info('无底座原始数据可恢复')
         return
       }
+      this.invalidateDataValidation()
       r.data.value = r._platformBackup.value
       r.data.source = r._platformBackup.source
       r.data.sourceType = 'platform'
@@ -3079,48 +3137,57 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // ===== 阶段2核算模型：排放源增删与 E₁ 品种联动 =====
     addEmissionSource(mi, si) {
+      this.invalidateDataValidation()
       const sub = this.phaseDetails[1].indicatorModels[mi].subModules[si]
       sub.sources.push('')
       this.$message.info('已新增' + sub.itemLabel + '，请选择类型')
     },
     removeEmissionSource(mi, si, ri) {
+      this.invalidateDataValidation()
       this.phaseDetails[1].indicatorModels[mi].subModules[si].sources.splice(ri, 1)
       const changed = this.syncE1Sources()
       this.$message.success('已删除排放源' + (changed ? '，综合能源消费量（E₁）能源品种已同步' : ''))
     },
     // 排放源类型选择（含 E₁ 品种联动）
     onSourceTypeChange(mi, si, ri, val) {
+      this.invalidateDataValidation()
       this.phaseDetails[1].indicatorModels[mi].subModules[si].sources[ri] = val
       const changed = this.syncE1Sources()
       if (changed) this.$message.success(`排放源「${val}」已联动更新综合能源消费量（E₁）能源品种`)
     },
     // ===== 阶段2核算模型：生产过程管理（C过程专用，过程 → 多输入/多输出） =====
     addProcess(si) {
+      this.invalidateDataValidation()
       const sub = this.phaseDetails[1].indicatorModels[0].subModules[si]
       sub.processes.push({ name: '', inputs: [], outputs: [] })
       this.$message.info('已新增生产过程，请选择过程并添加输入/输出')
     },
     removeProcess(si, pi) {
+      this.invalidateDataValidation()
       const sub = this.phaseDetails[1].indicatorModels[0].subModules[si]
       sub.processes.splice(pi, 1)
       this.syncE1Sources()
       this.$message.success('已删除生产过程')
     },
     onProcessNameChange(mi, si, pi, val) {
+      this.invalidateDataValidation()
       this.phaseDetails[1].indicatorModels[mi].subModules[si].processes[pi].name = val
       this.syncE1Sources()
     },
     addProcessIO(mi, si, pi, type) {
+      this.invalidateDataValidation()
       const p = this.phaseDetails[1].indicatorModels[mi].subModules[si].processes[pi]
       p[type].push('')
     },
     removeProcessIO(mi, si, pi, type, idx) {
+      this.invalidateDataValidation()
       const p = this.phaseDetails[1].indicatorModels[mi].subModules[si].processes[pi]
       p[type].splice(idx, 1)
       if (type === 'inputs') this.syncE1Sources()
       this.$message.success('已删除' + (type === 'inputs' ? '输入' : '输出'))
     },
     onProcessIOChange(mi, si, pi, type, idx, val) {
+      this.invalidateDataValidation()
       const p = this.phaseDetails[1].indicatorModels[mi].subModules[si].processes[pi]
       p[type][idx] = val
       if (type === 'inputs') {
@@ -3130,6 +3197,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 能源品种排放源 ↔ E₁ 综合能耗品种联动（化石燃料/外购电力热力既是排放源也是能耗构成；生产过程输入的能源为原料用）
     syncE1Sources() {
+      this.invalidateDataValidation()
       const m0 = this.phaseDetails[1].indicatorModels[0]
       const e1 = m0.subModules.find(s => s.symbol === 'E₁')
       if (!e1) return false
@@ -3323,6 +3391,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
     },
     // 阶段3采集清单：关联/上传证明材料（关联=从佐证材料库带出，上传=新材料；演示交互）
     linkCollectProof(r, kind, type) {
+      this.invalidateDataValidation()
       const target = kind === '数据' ? r.data : r.factor
       if (!target) return
       if (type === 'link') {
@@ -3367,7 +3436,7 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
         (item.value !== '' ? '：' + item.value + ' ' + (item.unit || '') : ''))
     },
     pendingValCount() {
-      // 兼容旧调用：统一返回当前待处理总数（待补充 + 待确认）
+      // 兼容旧调用：统一返回全量校验问题总数（缺失 + 未确认 + 数值错误 + 单位错误）
       return (this.collectPendingCount && this.collectPendingCount.total) || 0
     },
     // 活动数据按 modelRef 指标维度分组（对齐核算模型三级结构：指标 → 排放源 → 数据值）
@@ -4121,7 +4190,8 @@ ${chainRows}
       this.invalidatedStages = this.invalidatedStages.filter(x => x !== idx)
     },
 
-    nextPhase() {
+    nextPhase(options) {
+      const opts = options || {}
       // 回看模式下的推进指令：恢复到当前（最高）阶段而非继续推进，防止进度回退
       if (this.currentStepIndex < this.maxStepIndex) {
         this.$message.info('正处于回看模式，已为您返回当前阶段「' + this.phases[this.maxStepIndex].name + '」')
@@ -4130,9 +4200,29 @@ ${chainRows}
         return
       }
       // 阶段3推进前置校验：待处理事项须清零（与底部确认栏一致，拦截 chat"数据确认/下一步"绕过）
-      if (this.currentStepIndex === 1 && this.pendingValCount() > 0) {
-        this.$message.warning('尚有 ' + this.pendingValCount() + ' 项待处理事项，请先在右侧「待补充 / 待确认」页签处理')
-        return
+      if (this.currentStepIndex === 1) {
+        // 阶段确认与聊天快捷推进共用同一份全量校验，任何入口都不得绕过
+        this.invalidateDataValidation()
+        const unitReport = this.normalizeCollectUnits(1)
+        if (unitReport && unitReport.errors && unitReport.errors.length) {
+          this.$message.warning('单位校验发现 ' + unitReport.errors.length + ' 项错误，请先在数据清单核对单位')
+          return
+        }
+        const report = validateGreenFactoryData({
+          collectModel: (this.phaseDetails[1] && this.phaseDetails[1].collectModel) || [],
+          products: this.products || []
+        })
+        if (!report.ok) {
+          this.$message.warning('全量校验未通过（' + report.total + ' 项问题），请处理后再进入指标核算')
+          return
+        }
+        this.$set(this.phaseDetails[1], 'dataValidation', {
+          checked: report.checked,
+          passedAt: new Date().toLocaleString('zh-CN'),
+          fingerprint: buildDataFingerprint(this.phaseDetails[1].collectModel || [])
+        })
+        this.$set(this.phaseDetails[1], 'validatedSnapshot', JSON.parse(JSON.stringify(this.phaseDetails[1].collectModel || [])))
+        opts.validationChecked = report.checked
       }
       if (this.currentStepIndex < this.phases.length - 1) {
         const prev = this.phases[this.currentStepIndex]
@@ -4150,7 +4240,8 @@ ${chainRows}
           id: Date.now(),
           role: 'assistant',
           content: '<strong>✅ ' + prev.name + ' — 已完成</strong><br/>' +
-            '<span style="color:#64748b;">' + sourceSummary + '</span><br/><br/>' +
+            '<span style="color:#64748b;">' + sourceSummary + '</span>' +
+            (opts.validationChecked ? '<br/><span style="color:#52c41a;">全量校验通过：' + opts.validationChecked + ' 项数据</span>' : '') + '<br/><br/>' +
             '<div style="padding:12px 14px;background:rgba(0,103,254,0.04);border-radius:8px;border-left:3px solid #0067FE;">' +
             '<strong style="color:#0067FE;">▶ 当前阶段 ' + (this.currentStepIndex + 1) + '/' + this.phases.length + ' · ' + phase.name + '</strong><br/>' +
             extra +
@@ -4358,6 +4449,7 @@ ${chainRows}
       this.messages.push({
         id: Date.now(),
         role: 'assistant',
+        variant: 'welcome',
         content: this.renderWelcomeGuideHtml(buildWelcomeGuide()),
         timestamp: '刚刚'
       })
@@ -4380,7 +4472,7 @@ ${chainRows}
   async mounted() {
     // 数据版本控制：结构/文案变更时清空旧缓存，避免显示旧数据
     try {
-      const VER = 'gf-2026-12-10-v5stage-snapshot'
+      const VER = 'gf-2026-12-11-full-data-validation'
       if (localStorage.getItem('gf_state_version') !== VER) {
         localStorage.removeItem(STORAGE_KEY)
         localStorage.setItem('gf_state_version', VER)

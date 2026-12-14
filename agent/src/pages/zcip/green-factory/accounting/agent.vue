@@ -89,6 +89,7 @@
             :class="[
               'message-row',
               msg.role === 'user' ? 'message--user' : 'message--assistant',
+              msg.variant === 'welcome' ? 'message--welcome' : '',
             ]"
           >
             <div v-if="msg.role !== 'user'" class="msg-avatar">
@@ -440,7 +441,11 @@
             <div
               v-for="msg in messages"
               :key="msg.id"
-              :class="['message-row', `message--${msg.role}`]"
+              :class="[
+                'message-row',
+                `message--${msg.role}`,
+                msg.variant === 'welcome' ? 'message--welcome' : '',
+              ]"
             >
               <div class="msg-avatar">
                 <AgentIcon
@@ -716,18 +721,21 @@
                       <div v-for="(p, pi) in products" :key="pi" class="pl-row">
                         <el-input
                           v-model="p.name"
+                          @change="invalidateDataValidation"
                           size="mini"
                           placeholder="产品名称"
                           style="flex: 1"
                         ></el-input>
                         <el-input
                           v-model="p.unit"
+                          @change="invalidateDataValidation"
                           size="mini"
                           placeholder="单位"
                           style="width: 70px"
                         ></el-input>
                         <el-select
                           v-model="p.metered"
+                          @change="invalidateDataValidation"
                           size="mini"
                           style="width: 110px"
                           title="该产品是否有独立的电表/水表/气表等计量器具"
@@ -740,6 +748,7 @@
                         </el-select>
                       <el-select
                         v-model="p.basis"
+                        @change="invalidateDataValidation"
                         size="mini"
                         class="product-basis-select"
                         style="width: 160px"
@@ -758,7 +767,7 @@
                           type="text"
                           icon="el-icon-delete"
                           title="删除"
-                          @click="products.splice(pi, 1)"
+                          @click="removeProduct(pi)"
                         ></el-button>
                       </div>
                       <el-button
@@ -1340,6 +1349,19 @@
                     v-if="collectPendingCount.pending"
                     >待确认 {{ collectPendingCount.pending }}</el-tag
                   >
+                  <el-tooltip
+                    effect="dark"
+                    placement="bottom"
+                    :content="collectPendingCount.issues.filter(issue => issue.type === 'invalid' || issue.type === 'unit').map(issue => issue.label).join('；') || '数值或单位错误'"
+                  >
+                    <el-tag
+                      size="mini"
+                      type="danger"
+                      effect="plain"
+                      v-if="collectPendingCount.invalid || collectPendingCount.unit"
+                      >错误 {{ collectPendingCount.invalid + collectPendingCount.unit }}</el-tag
+                    >
+                  </el-tooltip>
                   <el-tag
                     size="mini"
                     type="success"
@@ -1481,6 +1503,7 @@
                               <el-select
                                 size="mini"
                                 v-model="r.data.value"
+                                @change="invalidateDataValidation"
                                 style="width: 100%"
                               >
                                 <el-option
@@ -1628,6 +1651,7 @@
                                 <el-input
                                   size="mini"
                                   v-model="grp.productOutputs[p.name].value"
+                                  @change="invalidateDataValidation"
                                   class="pm-num-input stage2-product-output"
                                   placeholder="产量"
                                 ></el-input>
@@ -1844,6 +1868,7 @@
                                 <el-input
                                   size="mini"
                                   v-model="grp.productOutputs[p.name].value"
+                                  @change="invalidateDataValidation"
                                   class="pm-num-input stage2-product-output"
                                   placeholder="产量"
                                 ></el-input>
@@ -2170,7 +2195,18 @@
                       <span class="et-base">{{ ind.baseline }}</span>
                       <span class="et-w">{{ ind.weight }}</span>
                       <span class="et-value"
-                        ><b>{{ ind.value }}</b></span
+                        ><b>{{ ind.value }}</b
+                        ><em
+                          v-if="ind.calcSource === 'formula'"
+                          class="calc-badge"
+                          title="公式库计算值"
+                          >公式库</em
+                        ><em
+                          v-else-if="ind.fromDemo"
+                          class="calc-badge calc-badge-demo"
+                          title="公式库暂无该指标的取数配置，当前显示演示数据；接入后自动切换为计算值"
+                          >演示数据</em
+                        ></span
                       >
                       <span class="et-score">
                         <b
@@ -2852,6 +2888,7 @@ export default {
       const welcome = buildWelcomeGuide();
       this.tlMessages.push({
         role: "agent",
+        variant: "welcome",
         text: this.renderWelcomeGuideHtml(welcome),
         suggestions: ["开始自评"],
         time: "刚刚",
@@ -2871,6 +2908,7 @@ export default {
       const welcome = buildWelcomeGuide();
       this.tlMessages.push({
         role: "agent",
+        variant: "welcome",
         text: this.renderWelcomeGuideHtml(welcome),
         suggestions: ["开始自评"],
         time: "刚刚",
@@ -2887,6 +2925,118 @@ export default {
 .plan-select-popper {
   min-width: 480px !important;
   max-width: 560px;
+}
+/* 欢迎消息内容由 v-html 注入，必须放在非 scoped 样式中才能命中内部节点 */
+.zcf-agent-page .message--welcome {
+  flex: 1 0 auto;
+  min-height: 100%;
+  align-items: center;
+  margin-bottom: 0;
+}
+.zcf-agent-page .message--welcome > .msg-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.zcf-agent-page .message--welcome > .msg-body .msg-text {
+  width: 100%;
+  align-self: stretch;
+  padding: 16px 18px;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.zcf-agent-page .gf-welcome-guide {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+}
+.zcf-agent-page .gf-welcome-heading {
+  color: #1e293b;
+  font-size: 20px;
+  font-weight: 700;
+}
+.zcf-agent-page .gf-welcome-intro {
+  margin-top: 8px;
+  color: #475569;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.zcf-agent-page .gf-welcome-panel {
+  margin-top: 14px;
+  padding: 14px;
+  background: rgba(0,103,254,0.035);
+  border: 1px solid rgba(0,103,254,0.08);
+  border-radius: 10px;
+}
+.zcf-agent-page .gf-welcome-panel-title {
+  margin-bottom: 12px;
+  color: #0067FE;
+  font-size: 15px;
+  font-weight: 700;
+}
+.zcf-agent-page .gf-welcome-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.zcf-agent-page .gf-welcome-step {
+  min-width: 0;
+  padding: 15px 16px;
+  background: rgba(255,255,255,0.86);
+  border: 1px solid rgba(0,103,254,0.10);
+  border-radius: 8px;
+}
+.zcf-agent-page .gf-welcome-step-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: #1e293b;
+  font-size: 15px;
+}
+.zcf-agent-page .gf-welcome-step-title span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(0,103,254,0.10);
+  color: #0067FE;
+  font-size: 13px;
+  font-weight: 700;
+}
+.zcf-agent-page .gf-welcome-step-line {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.zcf-agent-page .gf-welcome-step-line em {
+  color: #94a3b8;
+  font-style: normal;
+}
+.zcf-agent-page .gf-welcome-step-line.is-deliver span { color: #2f9e44; }
+.zcf-agent-page .gf-welcome-cta {
+  margin-top: 14px;
+  color: #64748b;
+  font-size: 15px;
+}
+@media (min-width: 901px) {
+  .zcf-agent-page .gf-welcome-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .zcf-agent-page .message--welcome > .msg-avatar { display: none; }
+  .zcf-agent-page .message--welcome > .msg-body .msg-text { padding: 12px; }
+  .zcf-agent-page .gf-welcome-steps { grid-template-columns: minmax(0, 1fr); }
+  .zcf-agent-page .gf-welcome-step-line { grid-template-columns: 48px minmax(0, 1fr); }
 }
 .plan-select-popper .el-select-dropdown__item {
   height: auto;

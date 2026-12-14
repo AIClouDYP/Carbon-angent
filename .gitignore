@@ -8,6 +8,7 @@
 !/agent/
 !/package.json
 !/.gitignore
+!/.gitattributes
 !/README.md
 !/.github/
 !/scripts/
