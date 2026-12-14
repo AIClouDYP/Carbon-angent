@@ -1260,42 +1260,20 @@ export default {
       return map[step] || '数据校验'
     },
     handleValItemClick(item) {
-      if (item.status === 'resolved') return
-
-      let text = ''
-      if (item.id === 'val-1') {
-        const val = item.value || '30'
-        text = `补充铜(线束)实测数据: ${val} kg`
-      } else if (item.id === 'val-2') {
-        const val = item.value || '850'
-        text = `确认天然气核算口径: ${val} Nm³（仅计使用侧）`
-      } else if (item.id === 'val-3') {
-        const val = item.value || '8880'
-        text = `确认汽油L→kg折算: ${val} kg`
-      } else if (item.id === 'val-4') {
-        const val = item.value || '3.5'
-        text = `接受并确认废钢因子地理评分: ${val}`
-      } else if (item.id === 'wval-1') {
-        const val = item.value || '6000'
-        text = `补充钕铁硼实测数据: ${val} kg`
-      } else if (item.id === 'wval-2') {
-        const val = item.value || '1200'
-        text = `确认废玻纤核算口径: ${val} kg（仅计出厂转运）`
-      } else if (item.id === 'wval-3') {
-        const val = item.value || '4200'
-        text = `确认年发电小时数: ${val} h/年（SCADA实测）`
-      } else if (item.id === 'wval-4') {
-        const val = item.value || '3.0'
-        text = `接受并确认玻纤处置因子地理评分: ${val}`
-      }
-
-      // Update UI status immediately
+      if (!item || item.status === 'resolved' || item.status === 'skipped') return
+      if (item.recommended !== undefined && item.recommended !== '') item.value = item.recommended
       item.status = 'resolved'
       item.statusLabel = '已处理'
-
-      if (text) {
-        this.sendSuggestion(text)
+      if (item.sourceName) {
+        this.validationActiveTab = 'activity'
+        this.$nextTick(() => {
+          const target = Array.from(document.querySelectorAll('[data-park-source]'))
+            .find(el => el.getAttribute('data-park-source') === item.sourceName)
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        })
       }
+      this.$message.success('已确认：' + (item.ioName || item.label))
+      this.saveStageSnapshot()
     },
     downloadMissingChecklist() {
       var rows = [['序号', '阶段', '数据项', '状态', '问题描述', '处理建议']]
@@ -1375,14 +1353,41 @@ export default {
       if (item.recommended !== undefined) item.value = item.recommended
       this.handleValItemClick(item)
     },
+    /** 阶段6：定位到数据清单中的待处理参数 */
+    focusStage6Issue(item) {
+      this.validationActiveTab = 'activity'
+      this.$nextTick(() => {
+        const source = item && item.sourceName
+        if (!source) return
+        const target = Array.from(document.querySelectorAll('[data-park-source]'))
+          .find(el => el.getAttribute('data-park-source') === source)
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    },
+    /** 阶段6：切换园区数据组 */
+    toggleParkDataGroup(key) {
+      this.$set(this.calcTreeExpanded, key, !this.calcTreeExpanded[key])
+    },
+    /** 阶段6：数据组默认展开 */
+    isParkDataGroupOpen(key) {
+      const value = this.calcTreeExpanded[key]
+      return value === undefined ? true : value
+    },
+    /** 阶段6：切换园区数据清单参数确认状态 */
+    toggleParkDataParam(param) {
+      if (!param) return
+      param.verified = !param.verified
+    },
     valTypeName(type) {
       return { completeness: '完整性校验', consistency: '一致性校验', dqr: 'DQR校验' }[type] || '数据校验'
     },
     // 右侧校验面板：全部校验项处理完毕后，点击按钮直接进入阶段七
     finishValidation() {
-      const resolved = this.validationItems.filter(v => v.status === 'resolved')
-      const skipped = this.validationItems.filter(v => v.status === 'skipped')
-      const lines = this.validationItems.map(v => `* ${v.status === 'skipped' ? '⏭️' : '✅'} ${this.valTypeName(v.type)}：【${v.stage}·${v.process}】${v.ioName}${v.status === 'skipped' ? ' 暂未补充（已跳过）' : ` ${v.value}${v.unit ? ' ' + v.unit : ''} 已确认`}`).join('\n')
+      const pending = (this.validationItems || []).filter(v => v.status !== 'resolved' && v.status !== 'skipped')
+      if (pending.length) {
+        this.$message.warning('仍有 ' + pending.length + ' 项校验未处理')
+        return
+      }
       const now = () => new Date().toLocaleTimeString('zh-CN')
       this.messages.push({
         id: 'MSG-' + Date.now(),
@@ -1399,7 +1404,6 @@ export default {
       })
       this.currentStepIndex = 6
       this.validationStep = 5
-      // 阶段6：校验确认后按统一口径重算排放量，并给出汇总
       this.recalcEmissionsAfterSupplement()
       const unitSum = this.collectUnitSummary ? this.collectUnitSummary(6) : ''
       if (unitSum) this.messages.push({ id: 'MSG-' + (Date.now() + 2), role: 'assistant', content: unitSum, timestamp: now() })

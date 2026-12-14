@@ -7562,3 +7562,48 @@
   min-height: 0 !important;
   overflow-y: auto !important;
 }
+
+/* ===== 园区阶段6：两页签数据校验 ===== */
+.park-stage6 { gap: 0; }
+.park-stage6 > .val-tab-header { flex: 0 0 auto; margin: 0; padding: 8px 12px; border-radius: 0; border-bottom: 1px solid #eef2f7; background: #fff; }
+.park-stage6 > .src-block-scroll { padding: 12px !important; }
+.park-stage6 .val-checklist-body { max-height: none; }
+.park-data-summary { display: flex; align-items: center; gap: 14px; padding: 8px 12px; margin-bottom: 10px; border: 1px solid #e0edff; border-radius: 6px; background: #f5f9ff; color: #64748b; font-size: 13px; }
+.park-data-summary b { color: #0067fe; }
+.park-data-group { margin-bottom: 10px; border: 1px solid #eef2f7; border-radius: 8px; overflow: hidden; background: #fff; }
+.park-data-group-head { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 7px 12px; cursor: pointer; background: #f8fafc; border-bottom: 1px solid #eef2f7; color: #334155; font-size: 13px; }
+.park-data-group-head:hover { background: #f1f5f9; }
+.park-data-group-icon { font-size: 14px; }
+.park-data-group-name { font-weight: 600; }
+.park-data-group-count { margin-left: auto; color: #94a3b8; font-size: 13px; }
+.park-data-group-body { padding: 0 10px 8px; }
+.park-data-source { margin-top: 8px; border: 1px solid #f1f5f9; border-radius: 6px; overflow: hidden; }
+.park-data-source-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: #fbfdff; border-bottom: 1px solid #f1f5f9; color: #334155; font-size: 13px; font-weight: 600; }
+.park-data-material { padding: 0 8px 5px; }
+.park-data-material-name { padding: 6px 0 2px; color: #64748b; font-size: 13px; font-weight: 500; }
+.park-param-value { color: #1e293b; font-family: 'SF Mono', Consolas, monospace; font-size: 13px; font-weight: 500; }
+.park-stage6 .stage-confirm-hint i { margin-right: 4px; }
+
+/* 园区阶段6：数据清单参数表（不依赖 .act-source 作用域） */
+.park-data-list .param-table { padding: 0 10px 8px; }
+.park-data-list .param-tr { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 6px 0; border-bottom: 1px dashed #f1f5f9; color: #606266; font-size: 13px; }
+.park-data-list .param-tr:last-child { border-bottom: none; }
+.park-data-list .param-th { align-items: center; gap: 12px; min-height: 32px; padding: 7px 10px; background: #f8fafc; border-bottom: 1.5px solid #d7e0ea; border-radius: 4px 4px 0 0; color: #475569; font-weight: 600; }
+.park-data-list .param-row { cursor: pointer; transition: background-color 0.15s; }
+.park-data-list .param-row:hover { background: #f8fafc; }
+.park-data-list .col-name { flex: 0 0 210px; min-width: 0; display: flex; align-items: center; gap: 6px; line-height: 1.4; }
+.park-data-list .col-value { flex: 0 0 150px; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.park-data-list .col-src { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; overflow: hidden; }
+.park-data-list .col-status { flex: 0 0 80px; display: flex; align-items: center; justify-content: center; }
+.park-data-list .param-src { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #64748b; }
+.park-data-list .param-unit { color: #64748b; margin-left: 2px; }
+.park-data-list .param-tag-confirmed,
+.park-data-list .param-tag-pending { display: inline-flex; align-items: center; gap: 2px; padding: 2px 8px; border-radius: 3px; font-size: 13px; font-weight: 500; cursor: pointer; }
+.park-data-list .param-tag-confirmed { color: #4b7c66; background: #f0f7f3; }
+.park-data-list .param-tag-pending { color: #c08850; background: #fdf6ec; }
+.park-data-list .param-tag-confirmed:hover { background: #e5f2ea; }
+.park-data-list .param-tag-pending:hover { background: #fdf0d8; }
+.park-data-list .param-sym { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 16px; margin-right: 4px; border-radius: 3px; font-size: 12px; font-style: normal; font-weight: 600; flex-shrink: 0; }
+.park-data-list .param-sym.is-ad { color: #0067fe; background: #e8f1ff; border: 1px solid #d0e3ff; }
+.park-data-list .param-sym.is-ef { color: #722ed1; background: #f4eeff; border: 1px solid #e0d0ff; }
+.park-data-list .param-sym.is-cef { color: #0e7490; background: #ecfeff; border: 1px solid #a5f3fc; }

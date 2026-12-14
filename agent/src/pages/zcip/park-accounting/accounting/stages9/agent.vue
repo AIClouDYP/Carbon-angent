@@ -1467,6 +1467,108 @@
                 </div>
               </template>
 
+              <!-- 阶段6：数据校验（待补充/待确认 + 数据清单） -->
+              <template v-else-if="currentStepIndex === 5">
+                <div class="src-list-section src-four-blocks park-stage6">
+                  <div class="val-tab-header">
+                    <div :class="['val-tab-btn', { active: validationActiveTab === 'validation' }]" @click="validationActiveTab = 'validation'">
+                      <i class="el-icon-warning-outline"></i><span>待补充 / 待确认</span>
+                      <em v-if="pendingValidationCount" class="val-tab-badge">{{ pendingValidationCount }}</em>
+                    </div>
+                    <div :class="['val-tab-btn', { active: validationActiveTab === 'activity' }]" @click="validationActiveTab = 'activity'">
+                      <i class="el-icon-document-copy"></i><span>数据清单</span>
+                    </div>
+                  </div>
+
+                  <div v-if="validationActiveTab === 'validation'" class="src-block-scroll">
+                    <div class="val-section val-checklist-section">
+                      <div class="val-section-header">
+                        <div class="val-section-title"><i class="el-icon-warning-outline"></i><span>补充 / 确认清单</span></div>
+                        <el-button size="mini" type="text" icon="el-icon-download" @click="downloadMissingChecklist">下载清单</el-button>
+                      </div>
+                      <div class="val-checklist-body">
+                        <div v-for="item in pendingValidationItems" :key="item.id" class="checklist-item">
+                          <div class="checklist-item-info">
+                            <i :class="item.status === 'missing' ? 'el-icon-error' : 'el-icon-question'"></i>
+                            <span class="checklist-item-name">{{ item.ioName || item.name || item.label }}</span>
+                            <el-tag size="mini" :type="item.status === 'missing' ? 'danger' : 'warning'" effect="plain">{{ item.stage }}</el-tag>
+                            <el-tag size="mini" type="info" effect="plain">{{ item.statusLabel }}</el-tag>
+                          </div>
+                          <div class="checklist-item-desc">{{ item.label }}</div>
+                          <div class="checklist-item-suggest">
+                            <i class="el-icon-paperclip"></i><span>建议上传：{{ item.supplementHint || '相关数据台账/清单文件' }}</span>
+                            <el-button size="mini" type="text" icon="el-icon-position" @click="focusStage6Issue(item)">在数据清单中定位</el-button>
+                            <el-button size="mini" type="text" icon="el-icon-check" @click="adoptRecommended(item)">采纳建议值</el-button>
+                          </div>
+                        </div>
+                        <div v-if="!pendingValidationCount" class="checklist-resolved-tip"><i class="el-icon-circle-check"></i>全部校验项已处理，可进入排放计算</div>
+                      </div>
+                    </div>
+                    <div class="val-section val-upload-section">
+                      <div class="val-section-header"><div class="val-section-title"><i class="el-icon-upload2"></i><span>材料上传</span></div></div>
+                      <div class="val-upload-body">
+                        <el-upload action="#" :auto-upload="false" :show-file-list="false" :on-change="handleSupplementFile" multiple drag accept=".xlsx,.xls,.csv,.pdf,.jpg,.png">
+                          <i class="el-icon-upload"></i><div class="el-upload__text">将文件拖到此处，或<em>点击上传</em></div>
+                          <div slot="tip" class="el-upload__tip">支持 Excel / PDF / 图片格式</div>
+                        </el-upload>
+                        <div v-if="supplementFiles.length" class="supplement-file-list">
+                          <div v-for="(file, index) in supplementFiles" :key="index" class="supplement-file-item"><i :class="getFileIcon(file.name)"></i><span class="supplement-file-name">{{ file.name }}</span><span v-if="file.parsed" class="supplement-file-status"><i class="el-icon-circle-check"></i> 已解析</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div v-else class="src-block-scroll park-data-list">
+                    <div class="park-data-summary"><span><b>{{ parkDataListTree.length }}</b> 个数据组</span><span><b>{{ parkDataListParamCount }}</b> 项参数</span></div>
+                    <div v-for="group in parkDataListTree" :key="group.key" class="park-data-group">
+                      <div class="park-data-group-head" @click="toggleParkDataGroup(group.key)">
+                        <i :class="isParkDataGroupOpen(group.key) ? 'el-icon-arrow-down' : 'el-icon-arrow-right'"></i>
+                        <i :class="[group.icon, 'park-data-group-icon']" :style="{ color: group.color }"></i>
+                        <span class="park-data-group-name">{{ group.key }}</span>
+                        <span class="park-data-group-count">{{ group.sources.length }} 个排放源 · {{ group.paramCount }} 项参数</span>
+                      </div>
+                      <div v-show="isParkDataGroupOpen(group.key)" class="park-data-group-body">
+                        <div v-for="src in group.sources" :key="src.name" class="park-data-source" :data-park-source="src.name">
+                          <div class="park-data-source-head"><span>{{ src.name }}</span><el-tag size="mini" type="info" effect="plain">{{ src.channel }}</el-tag></div>
+                          <div v-for="mat in src.mats" :key="mat.name" class="park-data-material">
+                            <div class="park-data-material-name">{{ mat.name }}</div>
+                            <div class="param-table">
+                              <div class="param-tr param-th"><span class="col-name">参数名称</span><span class="col-value ta-r">参数值</span><span class="col-src">来源 · 佐证材料</span><span class="col-status">状态</span></div>
+                              <div v-for="p in mat.params" :key="p.key + p.label" class="param-tr param-row" @click="openDataListTrace(p, src, mat)">
+                                <span class="col-name"><i :class="['param-sym', p.key === 'EF' ? 'is-ef' : (p.key === 'CEF' ? 'is-cef' : 'is-ad')]">{{ p.key }}</i> {{ p.label }}</span>
+                                <span class="col-value ta-r"><span class="park-param-value">{{ p.value || '待补录' }}</span><small class="param-unit">{{ p.unit || '' }}</small></span>
+                                <span class="col-src"><span class="param-src">{{ p.source || '—' }}</span></span>
+                                <span class="col-status"><span v-if="p.verified" class="param-tag-confirmed is-clickable" @click.stop="toggleParkDataParam(p)"><i class="el-icon-check"></i> 已确认</span><span v-else class="param-tag-pending is-clickable" @click.stop="toggleParkDataParam(p)">待确认</span></span>
+                              </div>
+                              <div v-if="mat.factorObj && mat.factorObj.ef" class="param-tr param-row" @click="openDataListFactorTrace(mat, 'ef', src)">
+                                <span class="col-name"><i class="param-sym is-ef">EF</i> {{ mat.factorObj.ef.name }}</span>
+                                <span class="col-value ta-r"><span class="park-param-value">{{ mat.factorObj.ef.value }}</span><small class="param-unit">{{ mat.factorObj.ef.unit }}</small></span>
+                                <span class="col-src"><span class="param-src">{{ mat.factorObj.ef.source || '—' }}</span></span>
+                                <span class="col-status"><span v-if="mat.factorObj.ef.verified" class="param-tag-confirmed is-clickable" @click.stop="toggleParkDataParam(mat.factorObj.ef)"><i class="el-icon-check"></i> 已确认</span><span v-else class="param-tag-pending is-clickable" @click.stop="toggleParkDataParam(mat.factorObj.ef)">待确认</span></span>
+                              </div>
+                              <div v-if="mat.factorObj && mat.factorObj.cef" class="param-tr param-row" @click="openDataListFactorTrace(mat, 'cef', src)">
+                                <span class="col-name"><i class="param-sym is-cef">CEF</i> {{ mat.factorObj.cef.name }}</span>
+                                <span class="col-value ta-r"><span class="park-param-value">{{ mat.factorObj.cef.value }}</span><small class="param-unit">{{ mat.factorObj.cef.unit }}</small></span>
+                                <span class="col-src"><span class="param-src">{{ mat.factorObj.cef.source || '—' }}</span></span>
+                                <span class="col-status"><span v-if="mat.factorObj.cef.verified" class="param-tag-confirmed is-clickable" @click.stop="toggleParkDataParam(mat.factorObj.cef)"><i class="el-icon-check"></i> 已确认</span><span v-else class="param-tag-pending is-clickable" @click.stop="toggleParkDataParam(mat.factorObj.cef)">待确认</span></span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="stage-confirm-bar src-block-footer">
+                    <span class="stage-confirm-hint"><i :class="pendingValidationCount ? 'el-icon-warning-outline' : 'el-icon-circle-check'"></i>{{ pendingValidationCount ? '还有 ' + pendingValidationCount + ' 项待处理' : '数据校验已全部处理，可进入排放计算' }}</span>
+                    <span class="stage-confirm-btns">
+                      <el-button v-if="pendingValidationCount" size="small" @click="validationActiveTab = validationActiveTab === 'validation' ? 'activity' : 'validation'">{{ validationActiveTab === 'validation' ? '去数据清单处理' : '返回待确认清单' }}</el-button>
+                      <el-button v-else type="primary" size="small" icon="el-icon-check" @click="finishValidation">确认数据，进入排放计算</el-button>
+                    </span>
+                  </div>
+                </div>
+              </template>
+
               <!-- 其他阶段：只读展示模式 -->
               <template v-else>
                 <div v-for="group in modelStages" :key="group.key" class="model-group">

@@ -8,7 +8,7 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
 import { resolveFormula } from '@/pages/zcip/agent-center/data/formulaService'
 import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collectUnitBasis'
 import { forEachModelFlow, unifyFlow, recalcFlows, basisSummaryLines } from '@/pages/zcip/agent-center/data/collectUnitRecalc'
-﻿export default {
+export default {
   data() {
     return {
       inputText: '',
@@ -1077,6 +1077,21 @@ import { forEachModelFlow, unifyFlow, recalcFlows, basisSummaryLines } from '@/p
     },
 
 
+    /** 阶段6：待处理校验项 */
+    pendingValidationItems() {
+      return (this.validationItems || []).filter(v => v.status !== 'resolved' && v.status !== 'skipped')
+    },
+
+    /** 阶段6：待处理校验项数量 */
+    pendingValidationCount() {
+      return this.pendingValidationItems.length
+    },
+
+    /** 阶段6：数据清单参数总数 */
+    parkDataListParamCount() {
+      return (this.parkDataListTree || []).reduce((sum, group) => sum + (group.paramCount || 0), 0)
+    },
+
     /** 阶段9：园区核算报告数据 */
     parkReportProfile() {
       const calc = this.parkEmissionCalc
@@ -1312,33 +1327,6 @@ import { forEachModelFlow, unifyFlow, recalcFlows, basisSummaryLines } from '@/p
     /** 综合能耗明细（供展示） */
     parkEnergyDetail() {
       return this._parkEnergyDetail || []
-    },
-    /**
-     * 按指标 / 排放源名称取计算口径（表达式文本，供展示与溯源）。
-     * 降级链（契约 §6）：① 公式库（scope 含 PARK + standardRefs 命中当前标准）→ ② 通用工具
-     *   → ③ 标准库 structured.formulas → ④ 页面兜底
-     * 命中层级写入 this._formulaSource。
-     */
-    getFormulaByName(name, kind) {
-      const hit = resolveFormula({
-        name,
-        scenario: 'PARK',
-        standardCode: this.selectedStandard,
-        kind: kind || 'emission',
-        standardFormulas: (this.selectedStandardConfig && this.selectedStandardConfig.formulas) || [],
-        fallback: '活动数据 × 排放因子'
-      })
-      this._formulaSource = { source: hit.source, id: hit.entry && hit.entry.id ? hit.entry.id : '', clause: hit.clause || '' }
-      return hit.formula
-    },
-    /**
-     * 指标口径展示：公式库表达式模板 + 代入实际取值。
-     * pairs 形如 [{ text:'1.23 万吨CO₂' }, { text:'43,677 tce' }]，text 已是展示串（rows 里存的就是展示值）。
-     */
-    indicatorFormulaText(name, pairs) {
-      const expr = this.getFormulaByName(name, 'indicator')
-      const text = (pairs || []).map(p => (p && p.text) || '').filter(Boolean).join('、')
-      return text ? `${expr}（代入：${text}）` : expr
     },
     /**
      * 阶段8：单位能耗碳排放
@@ -2485,6 +2473,27 @@ import { forEachModelFlow, unifyFlow, recalcFlows, basisSummaryLines } from '@/p
     }
   },
   methods: {
+    getFormulaByName(name, kind) {
+      const hit = resolveFormula({
+        name,
+        scenario: 'PARK',
+        standardCode: this.selectedStandard,
+        kind: kind || 'emission',
+        standardFormulas: (this.selectedStandardConfig && this.selectedStandardConfig.formulas) || [],
+        fallback: '活动数据 × 排放因子'
+      })
+      this._formulaSource = { source: hit.source, id: hit.entry && hit.entry.id ? hit.entry.id : '', clause: hit.clause || '' }
+      return hit.formula
+    },
+    /**
+     * 指标口径展示：公式库表达式模板 + 代入实际取值。
+     * pairs 形如 [{ text:'1.23 万吨CO₂' }, { text:'43,677 tce' }]，text 已是展示串（rows 里存的就是展示值）。
+     */
+    indicatorFormulaText(name, pairs) {
+      const expr = this.getFormulaByName(name, 'indicator')
+      const text = (pairs || []).map(p => (p && p.text) || '').filter(Boolean).join('、')
+      return text ? `${expr}（代入：${text}）` : expr
+    },
     captureStageSkillRun(stageIndex) {
       const idx = Number(stageIndex)
       if (!idx || idx < 1 || idx > 8) return null
@@ -3249,10 +3258,10 @@ import { forEachModelFlow, unifyFlow, recalcFlows, basisSummaryLines } from '@/p
         return
       }
       this.currentStepIndex = 5
+      this.validationActiveTab = 'validation'
       if (!this.validationStep || this.validationStep < 1 || this.validationStep > 4) {
         this.validationStep = 1
       }
-      this.validationActiveTab = 'quality'
       this.$message.success('排放因子已全部确认，进入数据校验')
     },
 
@@ -4362,10 +4371,11 @@ import { forEachModelFlow, unifyFlow, recalcFlows, basisSummaryLines } from '@/p
     // 通用任务的默认校验项（汽车制造示例，与 data() 初始同构）
     createDefaultValidationItems() {
       return [
-        { id: 'val-1', type: 'completeness', stage: '原材料获取阶段', process: '原料获取', label: '铜(线束)活动数据为BOM理论估算值，缺少实测采购台账', ioType: 'input', ioName: '铜(线束)', value: '', unit: 'kg', status: 'missing', statusLabel: '待补充', supplementHint: '铜材采购台账 / 供应商出货清单', recommended: '30', recommendNote: 'BOM理论估算用量' },
-        { id: 'val-2', type: 'consistency', stage: '生产制造阶段', process: '涂装工序', label: '天然气同时记录"使用"(Nm³)与"生产"(m³)两笔，疑似重复计算', ioType: 'input', ioName: '非生物质天然气', value: '850', unit: 'Nm³', status: 'pending', statusLabel: '待确认', supplementHint: '涂装工序能源台账 / 天然气计量记录', recommended: '850', recommendNote: '仅计使用侧，剔除生产侧重复记录' },
-        { id: 'val-3', type: 'consistency', stage: '产品使用阶段', process: '使用环节', label: '活动数据原始单位为L(12,000L)，需折算为kg', ioType: 'input', ioName: '汽油使用', value: '8880', unit: 'kg', status: 'pending', statusLabel: '待确认', supplementHint: '油耗检测报告 / NEDC工况备案数据', recommended: '8880', recommendNote: '12,000 L × 0.74 kg/L 密度折算' },
-        { id: 'val-4', type: 'dqr', stage: '生产制造阶段', process: '冲压工序', label: '边角料（废钢）排放因子引用国外数据库，地理代表性评分偏高', ioType: 'output', ioName: '边角料（废钢）', value: '3.5', unit: '分', status: 'pending', statusLabel: '待确认', supplementHint: '国内废钢排放因子数据 / 行业LCA数据库', recommended: '3.0', recommendNote: '改用国内废钢因子后的地理代表性评分' }
+        { id: 'pval-1', type: 'completeness', stage: '化石燃料燃烧', process: '柴油', label: '柴油活动数据缺少计量或结算凭证，需补充采购与领用台账', ioType: 'input', ioName: '柴油', value: '16280', unit: 'L', status: 'missing', statusLabel: '待补充', supplementHint: '加油卡月度对账单 / 柴油领用台账', recommended: '16280', recommendNote: '按加油卡月度对账单确认消耗量', sourceName: '柴油' },
+        { id: 'pval-2', type: 'consistency', stage: '能源加工转换', process: '天然气制热与蒸汽供应', label: '天然气在直接燃烧与能源转换投入中重复出现，需确认仅按终端消费口径计入综合能耗', ioType: 'input', ioName: '天然气', value: '84620', unit: 'GJ', status: 'pending', statusLabel: '待确认', supplementHint: '燃气流量计记录 / 能源加工转换投入产出平衡表', recommended: '84620', recommendNote: '保留转换投入数据，综合能耗按终端口径汇总', sourceName: '天然气制热与蒸汽供应' },
+        { id: 'pval-3', type: 'dqr', stage: '工业过程', process: '12英寸集成电路芯片', label: '工业过程排放因子尚未确认，含氟温室气体因子需按标准核实', ioType: 'output', ioName: '12英寸集成电路芯片', value: '0.0284', unit: 'tCO₂/万片', status: 'pending', statusLabel: '待确认', supplementHint: '含氟温室气体使用台账 / 电子特气排污报告', recommended: '0.0284', recommendNote: '采用 IPCC 2006 含氟气体 GWP 折算因子', sourceName: '12英寸集成电路芯片' },
+        { id: 'pval-4', type: 'consistency', stage: '净购入电力热力', process: '屋顶光伏自发自用电力', label: '光伏自发自用与绿电核销需确认不重复计入减排量', ioType: 'output', ioName: '光伏电力', value: '1820000', unit: 'kWh', status: 'pending', statusLabel: '待确认', supplementHint: '光伏并网电表记录 / 绿证核销台账', recommended: '1820000', recommendNote: '按并网电表自发自用量确认', sourceName: '屋顶光伏自发自用电力' },
+        { id: 'pval-5', type: 'completeness', stage: '指标参数', process: '工业余能利用率', label: '余热、余冷、余压理论可回收量来自资源评估报告，需补充评估依据', ioType: 'input', ioName: '余能理论可回收量', value: '5830', unit: 'GJ', status: 'missing', statusLabel: '待补充', supplementHint: '余能资源评估报告 / 回收系统计量记录', recommended: '5830', recommendNote: '余热 4200 + 余冷 980 + 余压 650 GJ', sourceName: '工业余能利用率' }
       ]
     },
     // 校验项是否全部处理完毕（resolved/skipped），用于右侧"进入下一步"按钮显隐
