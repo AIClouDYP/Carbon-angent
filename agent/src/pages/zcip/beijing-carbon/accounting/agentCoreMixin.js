@@ -9,9 +9,10 @@ import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
 import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
 import { getBjClassificationScheme } from '@/pages/zcip/agent-center/data/modelSkillConfig'
 import { resolveFormula } from '@/pages/zcip/agent-center/data/formulaService'
+import { resolveFormulaByKey } from '@/api/formulas'
 import { newBasisStat, tallyBasis, calcBasisEmission, basisFormula, isPlaceholderUnit } from '@/pages/zcip/agent-center/data/collectUnitBasis'
 import { prepareAdForUnify, unifyParamPair, findAdParam, basisSummaryLines } from '@/pages/zcip/agent-center/data/collectUnitRecalc'
-﻿export default {
+export default {
   data() {
     return {
       inputText: '',
@@ -3715,6 +3716,36 @@ import { prepareAdForUnify, unifyParamPair, findAdParam, basisSummaryLines } fro
      *   → ③ 标准库 structured.formulas → ④ 页面兜底表（BJ 专属口径映射）
      * 命中层级写入 this._formulaSource，落 ④ 时由校验环节产生「口径待确认」项。
      */
+    /**
+     * P2：北京碳市场服务端优先取数。
+     * 按解析键（场景=BJ + 对象 + 指标 + 方法）命中已发布版本；未命中返回 null 走旧链路。
+     */
+    async resolveFormulaFromServer(name) {
+      const mapping = {
+        '净排放量': { object: 'O-FAC', indicatorCode: 'I-NET', method: 'M-DEFAULT' },
+        '配额': { object: 'O-FAC', indicatorCode: 'I-QUOTA', method: 'M-BENCHMARK' }
+      }
+      const key = mapping[name]
+      if (!key) return null
+      try {
+        const hit = await resolveFormulaByKey({
+          scenario: 'BJ',
+          object: key.object,
+          indicatorCode: key.indicatorCode,
+          method: key.method
+        })
+        if (!hit || hit.status !== 'resolved') return null
+        return {
+          formula: hit.expr || '',
+          versionCode: hit.versionCode,
+          digest: hit.digest,
+          parameters: hit.parameters || [],
+          standardRefs: hit.standardRefs || []
+        }
+      } catch (e) {
+        return null
+      }
+    },
     getFormulaByName(name) {
       const hit = resolveFormula({
         name,
@@ -4186,6 +4217,12 @@ import { prepareAdForUnify, unifyParamPair, findAdParam, basisSummaryLines } fro
     },
   },
   async mounted() {
+    // P2：预取 BJ 指标服务端解析键命中（失败静默走旧链路）
+    this._bjIndicatorVersions = {}
+    ;['净排放量', '配额'].forEach(async name => {
+      const hit = await this.resolveFormulaFromServer(name)
+      if (hit) this._bjIndicatorVersions[name] = { versionCode: hit.versionCode, digest: hit.digest }
+    })
     await Promise.all([this.loadEnterpriseInfo(), this.loadBjStandardsFromBackend()])
     this.$nextTick(() => this.initBjBoundary())
     // 从工作台「新建核算」进入：直接开启阶段1（政策标准）
