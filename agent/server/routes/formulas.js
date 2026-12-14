@@ -133,13 +133,362 @@ module.exports = function createFormulaRouter(db) {
     })()
     res.json(ok({ sourceObject: source, binding: binding }))
   })
+  router.put('/source-objects/:code', function(req, res) {
+    const row = db.prepare('SELECT * FROM formula_lib_source_object WHERE source_object_code = ?').get(req.params.code)
+    if (!row) return res.status(404).json(fail('具体排放源不存在', 404))
+    const current = sourceFromRow(row)
+    const b = req.body || {}
+    const next = Object.assign({}, current, {
+      name: b.name !== undefined ? b.name : current.name,
+      activityBasis: b.activityBasis !== undefined ? b.activityBasis : current.activityBasis,
+      factorMatch: b.factorMatch !== undefined ? b.factorMatch : current.factorMatch,
+      standardCodes: b.standardCodes !== undefined ? b.standardCodes : current.standardCodes,
+      status: b.status !== undefined ? b.status : current.status
+    })
+    next.sourceObjectCode = current.sourceObjectCode
+    next.objectTypeCode = current.objectTypeCode
+    db.prepare('UPDATE formula_lib_source_object SET name=?,status=?,payload=?,updated_at=? WHERE source_object_code=?')
+      .run(next.name, next.status, toJson(next), nowText(), current.sourceObjectCode)
+    appendAudit(db, { eventType: 'source.update', targetType: 'source', targetCode: current.sourceObjectCode, actor: b.actor || '', action: '修改具体排放源' })
+    res.json(ok(next))
+  })
+
+  router.delete('/source-objects/:code', function(req, res) {
+    const code = req.params.code
+    const row = db.prepare('SELECT * FROM formula_lib_source_object WHERE source_object_code = ?').get(code)
+    if (!row) return res.status(404).json(fail('具体排放源不存在', 404))
+    const bindingCount = db.prepare('SELECT COUNT(*) AS c FROM formula_lib_binding WHERE source_object_code = ?').get(code).c
+    if (bindingCount > 1) return res.status(409).json(fail('该排放源存在多条绑定，请先确认绑定用途', 409))
+    const del = db.transaction(function() {
+      db.prepare('DELETE FROM formula_lib_binding WHERE source_object_code = ?').run(code)
+      db.prepare('DELETE FROM formula_lib_source_object WHERE source_object_code = ?').run(code)
+    })()
+    appendAudit(db, { eventType: 'source.delete', targetType: 'source', targetCode: code, action: '删除具体排放源' })
+    res.json(ok({ sourceObjectCode: code }))
+  })
+
+  router.post('/param-groups', function(req, res) {
+    const b = req.body || {}
+    if (!b.paramGroupCode || !b.version || !b.name) return res.status(400).json(fail('paramGroupCode、version、name 必填', 400))
+    if (db.prepare('SELECT 1 FROM formula_lib_param_group WHERE param_group_code = ? AND version = ?').get(b.paramGroupCode, b.version)) {
+      return res.status(409).json(fail('参数组版本已存在', 409))
+    }
+    const now = nowText()
+    const item = {
+      paramGroupCode: b.paramGroupCode, version: b.version, name: b.name,
+      dimension: b.dimension || '', status: b.status || 'draft',
+      effectiveFrom: b.effectiveFrom || '', fields: b.fields || []
+    }
+    db.prepare('INSERT INTO formula_lib_param_group (param_group_code,version,name,status,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
+      .run(item.paramGroupCode, item.version, item.name, item.status, toJson(item), now, now)
+    appendAudit(db, { eventType: 'param_group.create', targetType: 'param_group', targetCode: item.paramGroupCode + '@' + item.version, actor: b.actor || '', action: '创建参数组版本' })
+    res.json(ok(item))
+  })
+
+  router.put('/param-groups/:code/:version', function(req, res) {
+    const row = db.prepare('SELECT * FROM formula_lib_param_group WHERE param_group_code = ? AND version = ?').get(req.params.code, req.params.version)
+    if (!row) return res.status(404).json(fail('参数组版本不存在', 404))
+    const current = groupFromRow(row)
+    if (current.status === 'published') return res.status(409).json(fail('已发布参数组不可原地修改，请创建新版本', 409))
+    const b = req.body || {}
+    const next = Object.assign({}, current, {
+      name: b.name !== undefined ? b.name : current.name,
+      dimension: b.dimension !== undefined ? b.dimension : current.dimension,
+      status: b.status !== undefined ? b.status : current.status,
+      effectiveFrom: b.effectiveFrom !== undefined ? b.effectiveFrom : current.effectiveFrom,
+      fields: b.fields !== undefined ? b.fields : current.fields
+    })
+    next.paramGroupCode = current.paramGroupCode
+    next.version = current.version
+    db.prepare('UPDATE formula_lib_param_group SET name=?,status=?,payload=?,updated_at=? WHERE param_group_code=? AND version=?')
+      .run(next.name, next.status, toJson(next), nowText(), current.paramGroupCode, current.version)
+    appendAudit(db, { eventType: 'param_group.update', targetType: 'param_group', targetCode: current.paramGroupCode + '@' + current.version, actor: b.actor || '', action: '修改参数组草稿' })
+    res.json(ok(next))
+  })
+
   router.get('/param-groups', function(req, res) {
     res.json(ok(db.prepare('SELECT * FROM formula_lib_param_group ORDER BY param_group_code, version').all().map(groupFromRow)))
   })
   router.get('/bindings', function(req, res) {
     res.json(ok(db.prepare('SELECT * FROM formula_lib_binding ORDER BY binding_code').all().map(bindingFromRow)))
   })
+  // ── 公式族 CRUD ──────────────────────────────────────────────
+  router.post('/families', function(req, res) {
+    const b = req.body || {}
+    if (!b.familyCode || !b.name || !b.scenario || !b.object || !b.indicator) return res.status(400).json(fail('familyCode、name、scenario、object、indicator 必填', 400))
+    if (db.prepare('SELECT 1 FROM formula_lib_family WHERE family_code = ?').get(b.familyCode)) return res.status(409).json(fail('公式族编码已存在', 409))
+    const now = nowText()
+    const item = {
+      familyCode: b.familyCode, indicatorCode: b.indicatorCode || '', name: b.name, scenario: b.scenario,
+      boundary: b.boundary || '', object: b.object, indicator: b.indicator, unit: b.unit || '',
+      metricType: b.metricType || 'simple', kind: b.kind || '', layer: b.layer || '', method: b.method || '',
+      meaning: b.meaning || '', owner: b.owner || '', reuseOf: b.reuseOf || '',
+      familyStatus: '草稿', versionCodes: []
+    }
+    db.prepare('INSERT INTO formula_lib_family (family_code,indicator_code,name,scenario,boundary_code,object_code,indicator,unit,kind,metric_type,method_code,layer,reuse_of,status,owner,meaning,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(item.familyCode, item.indicatorCode, item.name, item.scenario, item.boundary, item.object, item.indicator, item.unit, item.kind, item.metricType, item.method, item.layer, item.reuseOf, '草稿', item.owner, item.meaning, toJson(item), now, now)
+    appendAudit(db, { eventType: 'family.create', targetType: 'family', targetCode: item.familyCode, actor: b.actor || '', action: '创建公式族', detail: { scenario: item.scenario, indicator: item.indicator } })
+    res.json(ok(item))
+  })
+
+  router.put('/families/:code', function(req, res) {
+    const row = db.prepare('SELECT * FROM formula_lib_family WHERE family_code = ?').get(req.params.code)
+    if (!row) return res.status(404).json(fail('公式族不存在', 404))
+    const current = familyFromRow(row)
+    const b = req.body || {}
+    const next = Object.assign({}, current, {
+      name: b.name !== undefined ? b.name : current.name,
+      indicator: b.indicator !== undefined ? b.indicator : current.indicator,
+      unit: b.unit !== undefined ? b.unit : current.unit,
+      meaning: b.meaning !== undefined ? b.meaning : current.meaning,
+      owner: b.owner !== undefined ? b.owner : current.owner,
+      reuseOf: b.reuseOf !== undefined ? b.reuseOf : current.reuseOf
+    })
+    next.familyCode = current.familyCode
+    next.scenario = current.scenario
+    next.object = current.object
+    next.indicatorCode = current.indicatorCode
+    db.prepare('UPDATE formula_lib_family SET name=?,indicator=?,unit=?,owner=?,meaning=?,reuse_of=?,payload=?,updated_at=? WHERE family_code=?')
+      .run(next.name, next.indicator, next.unit, next.owner, next.meaning, next.reuseOf, toJson(next), nowText(), current.familyCode)
+    appendAudit(db, { eventType: 'family.update', targetType: 'family', targetCode: current.familyCode, actor: b.actor || '', action: '修改公式族元数据', detail: { fields: Object.keys(b) } })
+    res.json(ok(next))
+  })
+
+  router.delete('/families/:code', function(req, res) {
+    const code = req.params.code
+    const versionCount = db.prepare('SELECT COUNT(*) AS c FROM formula_lib_version WHERE family_code = ?').get(code).c
+    const bindingCount = db.prepare('SELECT COUNT(*) AS c FROM formula_lib_binding WHERE family_code = ?').get(code).c
+    if (versionCount || bindingCount) return res.status(409).json(fail('公式族仍有版本或绑定依赖，不能删除', 409))
+    const info = db.prepare('DELETE FROM formula_lib_family WHERE family_code = ?').run(code)
+    if (!info.changes) return res.status(404).json(fail('公式族不存在', 404))
+    appendAudit(db, { eventType: 'family.delete', targetType: 'family', targetCode: code, action: '删除空公式族' })
+    res.json(ok({ familyCode: code }))
+  })
+
+  // ── 公式版本 CRUD 与状态流转 ────────────────────────────────
+  router.post('/families/:code/versions', function(req, res) {
+    const famRow = db.prepare('SELECT * FROM formula_lib_family WHERE family_code = ?').get(req.params.code)
+    if (!famRow) return res.status(404).json(fail('公式族不存在', 404))
+    const fam = familyFromRow(famRow)
+    const existing = loadVersionRows(db).filter(v => v.familyCode === fam.familyCode)
+    const b = req.body || {}
+    const label = b.version || nextVersionLabel(existing, fam.familyCode)
+    if (!/^v\d+\.\d+\.\d+$/.test(label)) return res.status(400).json(fail('版本号须为 v1.0.0 形式', 400))
+    const versionCode = fam.familyCode + '@' + label
+    if (existing.some(v => v.versionCode === versionCode)) return res.status(409).json(fail('版本号 ' + label + ' 已存在', 409))
+    const today = new Date().toISOString().slice(0, 10)
+    const ver = tidyVersion(Object.assign({}, b, {
+      versionCode: versionCode, familyCode: fam.familyCode, version: label, status: 'draft',
+      publishedAt: null, retiredAt: '', effectiveFrom: b.effectiveFrom || today,
+      digest: ''
+    }))
+    ver.digest = buildDigest(ver)
+    if (b.baselineVersionCode) {
+      ver.changelog = (ver.changelog || []).concat([{ version: label, date: today, note: '基于 ' + b.baselineVersionCode + ' 创建草稿' }])
+    } else {
+      ver.changelog = (ver.changelog || []).concat([{ version: label, date: today, note: '新建草稿' }])
+    }
+    upsertVersionRow(db, ver)
+    const versionCodes = Array.from(new Set((fam.versionCodes || []).concat([versionCode])))
+    db.prepare('UPDATE formula_lib_family SET payload=?, updated_at=? WHERE family_code=?').run(toJson(Object.assign({}, fam, { versionCodes: versionCodes })), nowText(), fam.familyCode)
+    refreshFamilyStatus(db, fam.familyCode)
+    appendAudit(db, { eventType: 'version.create_draft', targetType: 'version', targetCode: versionCode, actor: b.actor || '', action: '创建版本草稿', detail: { version: label } })
+    res.json(ok(ver))
+  })
+
+  router.put('/versions/:code', function(req, res) {
+    const row = db.prepare('SELECT * FROM formula_lib_version WHERE version_code = ?').get(req.params.code)
+    if (!row) return res.status(404).json(fail('版本不存在', 404))
+    const current = versionFromRow(row)
+    if (current.status !== 'draft') return res.status(409).json(fail('只有草稿可以修改计算域；已发布版本请创建新草稿', 409))
+    const b = req.body || {}
+    const next = tidyVersion(Object.assign({}, current, b, {
+      versionCode: current.versionCode, familyCode: current.familyCode, version: current.version, status: 'draft'
+    }))
+    next.digest = buildDigest(next)
+    upsertVersionRow(db, next)
+    appendAudit(db, { eventType: 'version.update_draft', targetType: 'version', targetCode: current.versionCode, actor: b.actor || '', action: '修改草稿计算域' })
+    res.json(ok(next))
+  })
+
+  router.post('/versions/:code/publish', function(req, res) {
+    const row = db.prepare('SELECT * FROM formula_lib_version WHERE version_code = ?').get(req.params.code)
+    if (!row) return res.status(404).json(fail('版本不存在', 404))
+    const current = versionFromRow(row)
+    const families = loadFamilyRows(db)
+    const versions = loadVersionRows(db)
+    const gate = runGate(current, families, versions)
+    if (gate.blockers.length) return res.status(409).json(fail('发布被阻断：' + gate.blockers.join('；'), 409, { blockers: gate.blockers, warns: gate.warns }))
+    const today = new Date().toISOString().slice(0, 10)
+    const next = Object.assign({}, current, {
+      status: 'published', publishedAt: today, effectiveFrom: current.effectiveFrom || today,
+      changelog: (current.changelog || []).concat(gate.warns.length
+        ? [{ version: current.version, date: today, note: '发布时确认提示项：' + gate.warns.join('；') }]
+        : [])
+    })
+    upsertVersionRow(db, next)
+    refreshFamilyStatus(db, next.familyCode)
+    appendAudit(db, { eventType: 'version.publish', targetType: 'version', targetCode: next.versionCode, actor: (req.body || {}).actor || '', action: '发布版本', detail: { digest: next.digest, warns: gate.warns } })
+    res.json(ok(next))
+  })
+
+  router.post('/versions/:code/retire', function(req, res) {
+    const row = db.prepare('SELECT * FROM formula_lib_version WHERE version_code = ?').get(req.params.code)
+    if (!row) return res.status(404).json(fail('版本不存在', 404))
+    const current = versionFromRow(row)
+    if (current.status !== 'published') return res.status(409).json(fail('只有已发布版本可以停用', 409))
+    const today = new Date().toISOString().slice(0, 10)
+    const next = Object.assign({}, current, { status: 'retired', retiredAt: today })
+    upsertVersionRow(db, next)
+    refreshFamilyStatus(db, next.familyCode)
+    appendAudit(db, { eventType: 'version.retire', targetType: 'version', targetCode: next.versionCode, actor: (req.body || {}).actor || '', action: '停用版本', reason: (req.body || {}).reason || '' })
+    res.json(ok(next))
+  })
+
+  router.post('/versions/:code/restore', function(req, res) {
+    const row = db.prepare('SELECT * FROM formula_lib_version WHERE version_code = ?').get(req.params.code)
+    if (!row) return res.status(404).json(fail('版本不存在', 404))
+    const current = versionFromRow(row)
+    if (current.status !== 'retired') return res.status(409).json(fail('只有已停用版本可以恢复发布', 409))
+    const next = Object.assign({}, current, { status: 'published', retiredAt: '' })
+    upsertVersionRow(db, next)
+    refreshFamilyStatus(db, next.familyCode)
+    appendAudit(db, { eventType: 'version.restore', targetType: 'version', targetCode: next.versionCode, actor: (req.body || {}).actor || '', action: '恢复发布' })
+    res.json(ok(next))
+  })
+
+  // ── P0-2：解析服务（稳定解析键唯一命中）─────────────────────
+  router.get('/resolve', function(req, res) {
+    const q = req.query || {}
+    const required = ['scenario', 'object', 'indicatorCode', 'method']
+    const missing = required.filter(k => !q[k])
+    if (missing.length) return res.status(400).json(fail('解析键缺少字段：' + missing.join('、'), 400))
+    const families = loadFamilyRows(db)
+    const versions = loadVersionRows(db)
+    const hits = families.filter(f =>
+      f.scenario === q.scenario &&
+      f.object === q.object &&
+      (f.indicatorCode || '') === (q.indicatorCode || '') &&
+      (f.method || '') === (q.method || '') &&
+      (!q.layer || (f.layer || '') === q.layer) &&
+      (!q.boundary || (f.boundary || '') === q.boundary)
+    )
+    if (!hits.length) return res.json(ok({ status: 'not_found', reason: '解析键无命中公式族', key: { scenario: q.scenario, object: q.object, indicatorCode: q.indicatorCode, method: q.method, boundary: q.boundary || '', layer: q.layer || '' } }))
+    if (hits.length > 1) return res.json(ok({ status: 'conflict', reason: '解析键命中 ' + hits.length + ' 个公式族：' + hits.map(h => h.familyCode).join('、'), families: hits.map(h => h.familyCode) }))
+    const fam = hits[0]
+    const famVersions = versions.filter(v => v.familyCode === fam.familyCode)
+    const published = famVersions.filter(v => v.status === 'published')
+    if (!published.length) {
+      const hasDraft = famVersions.some(v => v.status === 'draft')
+      return res.json(ok({ status: 'candidate', reason: hasDraft ? '公式族存在但无已发布版本（有草稿）' : '公式族存在但无已发布版本', familyCode: fam.familyCode }))
+    }
+    if (published.length > 1) return res.json(ok({ status: 'conflict', reason: '同一公式族存在 ' + published.length + ' 个已发布版本', versions: published.map(p => p.versionCode) }))
+    const ver = published[0]
+    res.json(ok(Object.assign(modelContract(fam, ver), { resolutionKey: { scenario: q.scenario, boundary: q.boundary || '', object: q.object, indicatorCode: q.indicatorCode, method: q.method, layer: q.layer || '' } })))
+  })
+
+  // ── 审计事件查询 ────────────────────────────────────────────
+  router.get('/audit', function(req, res) {
+    const limit = Math.min(Number(req.query.limit) || 100, 500)
+    const rows = db.prepare('SELECT * FROM formula_lib_audit ORDER BY created_at DESC, id DESC LIMIT ?').all(limit)
+    res.json(ok(rows.map(r => ({
+      id: r.id, eventType: r.event_type, targetType: r.target_type, targetCode: r.target_code,
+      actor: r.actor, action: r.action, reason: r.reason, detail: parseJson(r.payload, {}) || {}, createdAt: r.created_at
+    }))))
+  })
+
   return router
 }
 
 module.exports.modelContract = modelContract
+
+// ─────────────────────────────────────────────────────────────────────
+// P0-1：公式族 / 版本 CRUD 与状态流转（服务端权威）
+// ─────────────────────────────────────────────────────────────────────
+
+const { buildDigest, runGate } = require('../formulaGovernance')
+
+function tidyVersion(ver) {
+  const out = Object.assign({}, ver)
+  out.standardRefs = (ver.standardRefs || []).filter(r => r && r.code)
+  out.factors = (ver.factors || []).filter(f => f && f.factorCode)
+  out.inputs = (ver.inputs || []).filter(i => i && i.symbol)
+  out.inputMetrics = (ver.inputMetrics || []).filter(m => m && m.ref)
+  return out
+}
+
+function nextVersionLabel(versions, familyCode) {
+  const nums = versions
+    .filter(v => v.familyCode === familyCode)
+    .map(v => /v(\d+)\.(\d+)\.(\d+)/.exec(v.name || v.version || v.versionCode || ''))
+    .filter(Boolean)
+    .map(m => [Number(m[1]), Number(m[2]), Number(m[3])])
+  if (!nums.length) return 'v1.0.0'
+  const max = nums.reduce((a, b) => {
+    if (a[0] !== b[0]) return a[0] > b[0] ? a : b
+    if (a[1] !== b[1]) return a[1] > b[1] ? a : b
+    return a[2] >= b[2] ? a : b
+  })
+  return 'v' + max[0] + '.' + max[1] + '.' + (max[2] + 1)
+}
+
+function familyPayload(f) {
+  return {
+    familyCode: f.familyCode,
+    indicatorCode: f.indicatorCode || '',
+    name: f.name,
+    scenario: f.scenario,
+    boundary: f.boundary || '',
+    object: f.object || '',
+    indicator: f.indicator || '',
+    unit: f.unit || '',
+    metricType: f.metricType || 'simple',
+    kind: f.kind || '',
+    layer: f.layer || '',
+    method: f.method || '',
+    meaning: f.meaning || '',
+    owner: f.owner || '',
+    reuseOf: f.reuseOf || '',
+    familyStatus: f.familyStatus || '草稿',
+    versionCodes: f.versionCodes || []
+  }
+}
+
+function loadFamilyRows(db) {
+  return db.prepare('SELECT * FROM formula_lib_family ORDER BY family_code').all().map(familyFromRow)
+}
+
+function loadVersionRows(db) {
+  return db.prepare('SELECT * FROM formula_lib_version ORDER BY family_code, effective_from').all().map(versionFromRow)
+}
+
+function upsertVersionRow(db, ver) {
+  const existing = db.prepare('SELECT version_code FROM formula_lib_version WHERE version_code = ?').get(ver.versionCode)
+  const now = nowText()
+  const payload = toJson(ver)
+  if (existing) {
+    db.prepare('UPDATE formula_lib_version SET version=?,status=?,digest=?,effective_from=?,effective_to=?,published_at=?,retired_at=?,payload=?,updated_at=? WHERE version_code=?')
+      .run(ver.version, ver.status, ver.digest || '', ver.effectiveFrom || '', ver.effectiveTo || '', ver.publishedAt || '', ver.retiredAt || '', payload, now, ver.versionCode)
+  } else {
+    db.prepare('INSERT INTO formula_lib_version (version_code,family_code,version,status,digest,effective_from,effective_to,published_at,retired_at,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(ver.versionCode, ver.familyCode, ver.version, ver.status, ver.digest || '', ver.effectiveFrom || '', ver.effectiveTo || '', ver.publishedAt || '', ver.retiredAt || '', payload, now, now)
+  }
+}
+
+function refreshFamilyStatus(db, familyCode) {
+  const versions = db.prepare('SELECT status FROM formula_lib_version WHERE family_code = ?').all(familyCode)
+  let status = '已停用'
+  if (versions.some(v => v.status === 'published')) status = '已发布'
+  else if (versions.some(v => v.status === 'draft')) status = '草稿'
+  const row = db.prepare('SELECT * FROM formula_lib_family WHERE family_code = ?').get(familyCode)
+  if (!row) return
+  const current = familyFromRow(row)
+  const payload = Object.assign({}, parseJson(row.payload, {}) || {}, current, { familyStatus: status })
+  db.prepare('UPDATE formula_lib_family SET status=?, payload=?, updated_at=? WHERE family_code=?').run(status, toJson(payload), nowText(), familyCode)
+}
+
+function appendAudit(db, event) {
+  const now = nowText()
+  db.prepare('INSERT INTO formula_lib_audit (id,event_type,target_type,target_code,actor,action,reason,payload,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(event.id || ('AUD-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)), event.eventType, event.targetType || '', event.targetCode || '', event.actor || 'system', event.action || '', event.reason || '', toJson(event.detail || {}), now)
+}

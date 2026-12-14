@@ -57,3 +57,53 @@ export async function getFormulaBindings() {
   const body = await http.get('/formulas/bindings')
   return body.data
 }
+
+export async function createFormulaFamily(payload) {
+  const body = await http.post('/formulas/families', payload)
+  return body.data
+}
+
+export async function updateFormulaFamily(code, payload) {
+  const body = await http.put('/formulas/families/' + encodeURIComponent(code), payload)
+  return body.data
+}
+
+export async function deleteFormulaFamily(code) {
+  const body = await http.delete('/formulas/families/' + encodeURIComponent(code))
+  return body.data
+}
+
+export async function createFormulaVersion(familyCode, payload) {
+  const body = await http.post('/formulas/families/' + encodeURIComponent(familyCode) + '/versions', payload)
+  return body.data
+}
+
+export async function updateFormulaVersion(versionCode, payload) {
+  const body = await http.put('/formulas/versions/' + encodeURIComponent(versionCode), payload)
+  return body.data
+}
+
+export async function publishFormulaVersion(versionCode) {
+  const body = await http.post('/formulas/versions/' + encodeURIComponent(versionCode) + '/publish', {})
+  return body.data
+}
+
+export async function retireFormulaVersion(versionCode, reason) {
+  const body = await http.post('/formulas/versions/' + encodeURIComponent(versionCode) + '/retire', { reason: reason || '' })
+  return body.data
+}
+
+export async function restoreFormulaVersion(versionCode) {
+  const body = await http.post('/formulas/versions/' + encodeURIComponent(versionCode) + '/restore', {})
+  return body.data
+}
+
+export async function resolveFormulaByKey(query) {
+  const body = await http.get('/formulas/resolve', { params: query })
+  return body.data
+}
+
+export async function getFormulaAudit(limit) {
+  const body = await http.get('/formulas/audit', { params: limit ? { limit } : {} })
+  return body.data
+}

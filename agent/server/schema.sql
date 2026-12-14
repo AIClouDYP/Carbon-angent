@@ -451,3 +451,17 @@ CREATE TABLE IF NOT EXISTS formula_lib_snapshot (
   payload    TEXT,
   created_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS formula_lib_audit (
+  id          TEXT PRIMARY KEY,
+  event_type  TEXT NOT NULL,
+  target_type TEXT,
+  target_code TEXT,
+  actor       TEXT,
+  action      TEXT,
+  reason      TEXT,
+  payload     TEXT,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_formula_audit_target ON formula_lib_audit(target_type, target_code);
+CREATE INDEX IF NOT EXISTS idx_formula_audit_time ON formula_lib_audit(created_at);

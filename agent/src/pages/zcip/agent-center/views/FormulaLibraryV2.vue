@@ -982,7 +982,7 @@ import {
   objectName, scenarioName, boundaryName, methodName, metricTypeName, metricTypeColor
 } from '../data/formulaLibraryV2'
 import { evaluateExpression } from '../data/formulaEvaluate'
-import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject } from '@/api/formulas'
+import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion } from '@/api/formulas'
 
 
 function clone(o) {
@@ -1896,27 +1896,27 @@ export default {
       }
       this.familyEditorVisible = true
     },
-    saveFamily() {
+    async saveFamily() {
       const f = this.familyForm
       if (!f.familyCode || !f.name || !f.scenario || !f.object || !f.indicator) {
         this.$message.warning('编码、名称、场景、对象、指标为必填')
         return
       }
-      if (this.familyEditorMode) {
-        const idx = this.families.findIndex(x => x.familyCode === f.familyCode)
-        if (idx > -1) {
-          this.$set(this.families, idx, { ...this.families[idx], ...f })
-          this.persist()
+      try {
+        if (this.familyEditorMode) {
+          const next = await updateFormulaFamily(f.familyCode, { name: f.name, indicator: f.indicator, unit: f.unit, meaning: f.meaning, owner: f.owner })
+          const idx = this.families.findIndex(x => x.familyCode === f.familyCode)
+          if (idx > -1) this.$set(this.families, idx, { ...this.families[idx], ...next })
           this.$message.success('公式族已更新（元数据）')
+        } else {
+          const created = await createFormulaFamily(f)
+          this.families.unshift({ ...created, metricType: created.metricType || 'simple', familyStatus: '草稿', versionCodes: [] })
+          this.$message.success('公式族已创建（草稿，尚无版本）')
         }
-      } else {
-        if (this.families.some(x => x.familyCode === f.familyCode)) {
-          this.$message.error('公式族编码已存在')
-          return
-        }
-        this.families.unshift({ ...f, metricType: 'simple', familyStatus: '草稿', versionCodes: [] })
-        this.persist()
-        this.$message.success('公式族已创建（草稿，尚无版本）')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '保存失败'
+        this.$message.error(msg)
+        return
       }
       this.familyEditorVisible = false
     },
@@ -2020,7 +2020,7 @@ export default {
     addStdRef() {
       this.verForm.standardRefs.push({ code: '', clause: '', formulaCode: '', verified: false })
     },
-    saveVersion() {
+    async saveVersion() {
       const f = tidyVersion(this.verForm)
       const fam = this.verFamily || {}
       if (!fam.familyCode) return
@@ -2028,7 +2028,6 @@ export default {
         this.$message.warning('版本号建议用 v1.0.0 形式，便于比较新旧')
         return
       }
-      // 版本号在同一公式族内不得重复（identity 域，任何情况都不能撞）
       const clash = this.versions.find(v => v.familyCode === fam.familyCode &&
         v.version === f.version && v.versionCode !== f.versionCode)
       if (clash) {
@@ -2036,37 +2035,40 @@ export default {
         return
       }
       f.effectiveFrom = f.effectiveFrom || new Date().toISOString().slice(0, 10)
-      f.digest = buildDigest(f)
       f.unitOut = f.unitOut || fam.unit || ''
-      if (this.verEditorMode === 'edit') {
-        const idx = this.versions.findIndex(v => v.versionCode === f.versionCode)
-        if (idx > -1) {
-          this.$set(this.versions, idx, { ...this.versions[idx], ...f, status: 'draft' })
-          this.afterVerSaved(f, '草稿已保存')
-          return
+      try {
+        let saved
+        if (this.verEditorMode === 'edit') {
+          saved = await updateFormulaVersion(f.versionCode, {
+            expr: f.expr, display: f.display, unitOut: f.unitOut, unitIn: f.unitIn,
+            inputs: f.inputs, inputMetrics: f.inputMetrics, factors: f.factors,
+            standardRefs: f.standardRefs, metricType: f.metricType, execMode: f.execMode,
+            engineOp: f.engineOp, agg: f.agg, grain: f.grain, round: f.round,
+            effectiveFrom: f.effectiveFrom, note: f.note
+          })
+          const idx = this.versions.findIndex(v => v.versionCode === f.versionCode)
+          if (idx > -1) this.$set(this.versions, idx, { ...this.versions[idx], ...saved, status: 'draft' })
+          this.afterVerSaved(saved, '草稿已保存')
+        } else {
+          saved = await createFormulaVersion(fam.familyCode, {
+            version: f.version, expr: f.expr, display: f.display, unitOut: f.unitOut, unitIn: f.unitIn,
+            inputs: f.inputs, inputMetrics: f.inputMetrics, factors: f.factors,
+            standardRefs: f.standardRefs, metricType: f.metricType, execMode: f.execMode,
+            engineOp: f.engineOp, agg: f.agg, grain: f.grain, round: f.round,
+            effectiveFrom: f.effectiveFrom, note: f.note,
+            baselineVersionCode: this.verBaseline ? this.verBaseline.versionCode : ''
+          })
+          const famIdx = this.families.findIndex(x => x.familyCode === fam.familyCode)
+          if (famIdx > -1 && !this.families[famIdx].versionCodes.includes(saved.versionCode)) {
+            this.families[famIdx].versionCodes.push(saved.versionCode)
+          }
+          this.versions.push(saved)
+          this.afterVerSaved(saved, '草稿已创建，校验通过后即可发布')
         }
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '保存失败'
+        this.$message.error(msg)
       }
-      const versionCode = `${fam.familyCode}@${f.version}`
-      const ver = {
-        ...this.cloneLike(f),
-        versionCode,
-        familyCode: fam.familyCode,
-        status: 'draft',
-        publishedAt: null,
-        changelog: (f.changelog || []).concat([{
-          version: f.version,
-          date: new Date().toISOString().slice(0, 10),
-          note: this.verBaseline ? `基于 ${this.verBaseline.version} 创建草稿` : '新建草稿'
-        }])
-      }
-      const res = attachVersion(this.families, this.versions, fam.familyCode, ver)
-      if (!res.ok) {
-        this.$message.error(res.reason)
-        return
-      }
-      this.families = res.families
-      this.versions = res.versions
-      this.afterVerSaved(ver, '草稿已创建，校验通过后即可发布')
     },
     cloneLike(o) {
       const out = {}
@@ -2148,31 +2150,38 @@ export default {
       this.impactTargetVersion = v.version
       this.impactDialogVisible = true
     },
-    confirmRetire() {
+    async confirmRetire() {
       const code = this.impactTargetCode
       const idx = this.versions.findIndex(x => x.versionCode === code)
       if (idx < 0) return
-      const next = { ...this.versions[idx], status: 'retired', retiredAt: new Date().toISOString().slice(0, 10) }
-      this.$set(this.versions, idx, next)
-      this.syncFamilyStatus(next.familyCode)
-      this.persist()
-      if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) this.currentVersion = { ...next }
-      this.impactDialogVisible = false
-      this.$message.success(code + ' 已停用')
+      try {
+        const next = await retireFormulaVersion(code, this.impactReason || '')
+        this.$set(this.versions, idx, next)
+        this.syncFamilyStatus(next.familyCode)
+        if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) this.currentVersion = { ...next }
+        this.impactDialogVisible = false
+        this.$message.success(code + ' 已停用')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '停用失败'
+        this.$message.error(msg)
+      }
     },
 
     async restoreVersion(v) {
       try {
         await this.$confirm(`恢复后该版本重新参与新任务解析，历史快照不变。确认恢复？`, `恢复发布 · ${v.versionCode}`, { type: 'warning', confirmButtonText: '确认恢复' })
       } catch (e) { return }
-      const idx = this.versions.findIndex(x => x.versionCode === v.versionCode)
-      if (idx < 0) return
-      const next = { ...this.versions[idx], status: 'published', retiredAt: '', publishedAt: this.versions[idx].publishedAt || new Date().toISOString().slice(0, 10) }
-      this.$set(this.versions, idx, next)
-      this.syncFamilyStatus(next.familyCode)
-      this.persist()
-      if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) this.currentVersion = { ...next }
-      this.$message.success(v.versionCode + ` 已恢复发布`)
+      try {
+        const next = await restoreFormulaVersion(v.versionCode)
+        const idx = this.versions.findIndex(x => x.versionCode === v.versionCode)
+        if (idx > -1) this.$set(this.versions, idx, next)
+        this.syncFamilyStatus(next.familyCode)
+        if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) this.currentVersion = { ...next }
+        this.$message.success(v.versionCode + ' 已恢复发布')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '恢复失败'
+        this.$message.error(msg)
+      }
     },
 
     syncFamilyStatus(familyCode) {
@@ -2191,7 +2200,6 @@ export default {
         this.$message.error('发布被阻断：' + gate.blockers[0])
         return
       }
-      // 没有审批人代言，所以提示项必须由发布人当场复述确认
       const tip = gate.warns.length
         ? `<div style="line-height:1.9">以下提示项将随发布写入变更记录，确认继续？<ul style="margin:8px 0 0 18px; color:#b88230">${gate.warns.map(w => '<li>' + w + '</li>').join('')}</ul></div>`
         : '确认发布？发布后版本不可变，要改须新建草稿。'
@@ -2205,28 +2213,22 @@ export default {
       } catch (e) {
         return
       }
-      const idx = this.versions.findIndex(v => v.versionCode === row.versionCode)
-      if (idx < 0) return
-      const today = new Date().toISOString().slice(0, 10)
-      const next = {
-        ...this.versions[idx],
-        status: 'published',
-        publishedAt: today,
-        effectiveFrom: today,
-        changelog: (this.versions[idx].changelog || []).concat(gate.warns.length
-          ? [{ version: this.versions[idx].version, date: today, note: '发布时确认提示项：' + gate.warns.join('；') }]
-          : [])
+      try {
+        const next = await publishFormulaVersion(row.versionCode)
+        const idx = this.versions.findIndex(v => v.versionCode === row.versionCode)
+        if (idx > -1) this.$set(this.versions, idx, next)
+        this.syncFamilyStatus(next.familyCode)
+        if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) {
+          this.currentVersion = { ...next }
+        }
+        if (this.verFamily && this.verFamily.familyCode === next.familyCode && this.verEditorVisible) {
+          this.verEditorVisible = false
+        }
+        this.$message.success(row.versionCode + ' 已发布（发布后不可编辑）')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '发布失败'
+        this.$message.error(msg)
       }
-      this.$set(this.versions, idx, next)
-      this.syncFamilyStatus(next.familyCode)
-      this.persist()
-      if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) {
-        this.currentVersion = { ...next }
-      }
-      if (this.verFamily && this.verFamily.familyCode === next.familyCode && this.verEditorVisible) {
-        this.verEditorVisible = false
-      }
-      this.$message.success(row.versionCode + ' 已发布（发布后不可编辑）')
     }
   }
 }
