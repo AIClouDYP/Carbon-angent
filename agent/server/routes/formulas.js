@@ -388,6 +388,49 @@ module.exports = function createFormulaRouter(db) {
   })
 
   // ── 审计事件查询 ────────────────────────────────────────────
+  // ── P1：标准库公式缺口对比（structured.formulas ↔ 公式库 standardRefs.formulaCode）──
+  router.get('/coverage-gap', function(req, res) {
+    const stdRows = db.prepare('SELECT code, version, name, parse_status, payload FROM policy_standard').all()
+    const standardFormulas = []
+    for (const r of stdRows) {
+      const p = parseJson(r.payload, {}) || {}
+      const formulas = (p.structured && p.structured.formulas) ? p.structured.formulas : (p.formulas || [])
+      formulas.forEach(f => {
+        if (f && f.code) {
+          standardFormulas.push({
+            formulaCode: f.code, name: f.name || '', expression: f.expression || '',
+            standardCode: r.code, standardVersion: r.version, standardName: r.name,
+            parseStatus: r.parse_status, clause: f.clause || f.clauseRef || '',
+            resultIndicator: f.resultIndicator || '', resultUnit: f.resultUnit || ''
+          })
+        }
+      })
+    }
+    const coveredCodes = new Set()
+    const verRows = db.prepare('SELECT payload FROM formula_lib_version').all()
+    for (const v of verRows) {
+      const p = parseJson(v.payload, {}) || {}
+      ;(p.standardRefs || []).forEach(r => { if (r && r.formulaCode) coveredCodes.add(r.formulaCode) })
+    }
+    const gaps = []
+    const covered = []
+    standardFormulas.forEach(sf => {
+      if (coveredCodes.has(sf.formulaCode)) covered.push(sf)
+      else gaps.push(Object.assign(sf, { gapReason: '公式库无引用该标准公式编号的版本' }))
+    })
+    const byStandard = {}
+    gaps.forEach(g => {
+      if (!byStandard[g.standardCode]) byStandard[g.standardCode] = { standardCode: g.standardCode, standardVersion: g.standardVersion, standardName: g.standardName, parseStatus: g.parseStatus, total: 0, gaps: [] }
+      byStandard[g.standardCode].total++
+      byStandard[g.standardCode].gaps.push({ formulaCode: g.formulaCode, name: g.name, expression: g.expression, clause: g.clause, resultIndicator: g.resultIndicator, resultUnit: g.resultUnit })
+    })
+    res.json(ok({
+      summary: { totalStandardFormulas: standardFormulas.length, covered: covered.length, gap: gaps.length },
+      gaps: gaps,
+      byStandard: Object.values(byStandard)
+    }))
+  })
+
   router.get('/audit', function(req, res) {
     const limit = Math.min(Number(req.query.limit) || 100, 500)
     const rows = db.prepare('SELECT * FROM formula_lib_audit ORDER BY created_at DESC, id DESC LIMIT ?').all(limit)
