@@ -982,7 +982,7 @@ import {
   objectName, scenarioName, boundaryName, methodName, metricTypeName, metricTypeColor
 } from '../data/formulaLibraryV2'
 import { evaluateExpression } from '../data/formulaEvaluate'
-import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion } from '@/api/formulas'
+import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap } from '@/api/formulas'
 
 
 function clone(o) {
@@ -1002,7 +1002,7 @@ function hasUnverifiedRef(version) {
   return (version.standardRefs || []).some(ref => !ref.verified)
 }
 
-function buildProcessingTree(families, versions, demands, filter, layer, objectTypes, sourceObjects) {
+function buildProcessingTree(families, versions, demands, filter, layer, objectTypes, sourceObjects, serverGaps) {
   const mode = filter || 'all'
   const tree = []
   const orderedScenarios = V2_SCENARIOS
@@ -1102,13 +1102,25 @@ function buildProcessingTree(families, versions, demands, filter, layer, objectT
   })
 
   const gaps = buildCoverage(demands, families, versions).rows.filter(r => r.state === 'gap')
+  const serverGapNodes = (serverGaps || []).map(g => ({
+    key: 'SV:' + g.formulaCode,
+    indicatorName: g.name || g.formulaCode,
+    indicatorUnit: g.resultUnit || '',
+    scenario: '',
+    _serverGap: true,
+    standardCode: g.standardCode,
+    standardName: g.standardName,
+    expression: g.expression,
+    clause: g.clause,
+    formulaCode: g.formulaCode
+  }))
   if (gaps.length && (mode === 'all' || mode === 'gap')) {
     tree.push({
       id: 'scn-GAP',
       label: '需求缺口（有需求无公式）',
       level: 'scenario',
       icon: 'el-icon-warning-outline',
-      children: gaps.map(d => ({
+      children: gaps.concat(serverGapNodes).map(d => ({
         id: 'gap-' + d.key,
         label: d.indicatorName,
         level: 'indicator',
@@ -1132,6 +1144,8 @@ export default {
       loadError: '',
       families: [],
       versions: [],
+      serverGaps: [],
+      serverGapSummary: null,
       snapshots: [],
       objectTypes: [],
       sourceObjects: [],
@@ -1262,7 +1276,7 @@ export default {
       return buildCoverage(V2_DEMANDS, this.families, this.versions)
     },
     processingCatalogTree() {
-      return buildProcessingTree(this.families, this.versions, V2_DEMANDS, this.processingFilter, 'all', this.objectTypes, this.sourceObjects)
+      return buildProcessingTree(this.families, this.versions, V2_DEMANDS, this.processingFilter, 'all', this.objectTypes, this.sourceObjects, this.serverGaps)
     },
     catalogTree() {
       return this.processingCatalogTree
@@ -1367,6 +1381,14 @@ export default {
         this.paramGroups = server.paramGroups || []
         this.objectBindings = server.bindings || []
         this.snapshots = []
+        try {
+          const gapResp = await getCoverageGap()
+          this.serverGaps = (gapResp && gapResp.gaps) || []
+          this.serverGapSummary = (gapResp && gapResp.summary) || null
+        } catch (gapErr) {
+          this.serverGaps = []
+          this.serverGapSummary = null
+        }
         this.normalizeDigests()
         this.selectedFamily = null
         this.selectedObjectType = null

@@ -107,3 +107,8 @@ export async function getFormulaAudit(limit) {
   const body = await http.get('/formulas/audit', { params: limit ? { limit } : {} })
   return body.data
 }
+
+export async function getCoverageGap() {
+  const body = await http.get('/formulas/coverage-gap')
+  return body.data
+}
