@@ -436,6 +436,24 @@ module.exports = function createFormulaRouter(db) {
     }))
   })
 
+  // ── P3：阶段7 确定性计算 ──
+  router.post('/compute', function(req, res) {
+    const b = req.body || {}
+    if (!b.versionCode) return res.status(400).json(fail('versionCode 必填', 400))
+    const row = db.prepare('SELECT * FROM formula_lib_version WHERE version_code = ?').get(b.versionCode)
+    if (!row) return res.status(404).json(fail('版本不存在：' + b.versionCode, 404))
+    const ver = versionFromRow(row)
+    const result = computeVersion(ver, b.variables || {})
+    if (!result.ok) {
+      return res.status(422).json(fail(result.error, 422, { missing: result.missing || [], expr: result.expr || '' }))
+    }
+    res.json(ok(Object.assign(result, {
+      computedAt: nowText(),
+      unit: (ver.inputs && ver.inputs.__unitOut) || '',
+      status: 'computed'
+    })))
+  })
+
   router.get('/audit', function(req, res) {
     const limit = Math.min(Number(req.query.limit) || 100, 500)
     const rows = db.prepare('SELECT * FROM formula_lib_audit ORDER BY created_at DESC, id DESC LIMIT ?').all(limit)
@@ -455,6 +473,7 @@ module.exports.modelContract = modelContract
 // ─────────────────────────────────────────────────────────────────────
 
 const { buildDigest, runGate } = require('../formulaGovernance')
+const { computeVersion } = require('../formulaCompute')
 
 function tidyVersion(ver) {
   const out = Object.assign({}, ver)
@@ -540,3 +559,4 @@ function appendAudit(db, event) {
   db.prepare('INSERT INTO formula_lib_audit (id,event_type,target_type,target_code,actor,action,reason,payload,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(event.id || ('AUD-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)), event.eventType, event.targetType || '', event.targetCode || '', event.actor || 'system', event.action || '', event.reason || '', toJson(event.detail || {}), now)
 }
+

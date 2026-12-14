@@ -12,7 +12,7 @@ import { getOrgCategoryUniverse, getOrgClassificationScheme, getOrgSourceCandida
 import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
 import { loadPlatformTemplates } from '@/pages/zcip/agent-center/data/platformTemplates'
 import { resolveFormula } from '@/pages/zcip/agent-center/data/formulaService'
-import { resolveFormulaByKey } from '@/api/formulas'
+import { resolveFormulaByKey, computeFormulaVersion } from '@/api/formulas'
 import { unifyOrgModel, calcOrgEmissions } from './orgUnitBasis'
 
 // 单位换算表：键统一用「标准写法」（m³ 用真实上标；万m³ 用「万」前缀），
@@ -2059,12 +2059,61 @@ export default {
               this.$set(unit, 'emissionUnit', 'tCO₂e')
             }
           })
+          // P3：绑定了服务端版本坐标的单元用公式表达式重算（异步覆盖，不阻塞本轮）
+          const serverPromises = []
+          ;(proc.units || []).forEach(unit => {
+            serverPromises.push(this.recalcUnitByFormulaServer(unit))
+          })
+          Promise.all(serverPromises).then(results => {
+            const hit = results.filter(Boolean).length
+            if (hit) {
+              this.$message.info('阶段7：' + hit + ' 个排放单元已按公式库版本坐标服务端重算')
+            }
+          })
           if (proc.emission !== undefined && typeof proc.emission === 'number') {
             this.$set(proc, 'emission', Math.round(proc.emission * 1e6) / 1e6)
           }
         })
       })
       return { unitStat, calc }
+    },
+    /**
+     * P3：阶段7 服务端优先计算。
+     * 对绑定了 formulaVersion（阶段3 服务端命中）的单元，把统一后的 AD/EF/氧化率提交服务端公式求值；
+     * 服务端返回 ok=true 时用服务端结果覆盖本地 AD×EF 结果并记录版本坐标与 digest。
+     * 服务不可用或未绑定时保持本地计算结果不变（不阻断阶段7）。
+     */
+    async recalcUnitByFormulaServer(unit) {
+      if (!unit || !unit.formulaVersion) return null
+      const params = (unit.params || [])
+      const vars = {}
+      params.forEach(pp => {
+        if (pp && pp.key) {
+          const v = pp.baseValue !== undefined && pp.baseValue !== null && pp.baseValue !== '' ? pp.baseValue : pp.value
+          if (v !== undefined && v !== null && v !== '') vars[pp.key] = v
+        }
+      })
+      // 氧化率类可选参数：从 unit 或 proc 上下文补取（当前采集模型里常缺省，交给服务端默认值）
+      try {
+        const res = await computeFormulaVersion(unit.formulaVersion, vars)
+        if (res && res.ok) {
+          unit.emission = res.value
+          unit.emissionDetail = Object.assign({}, unit.emissionDetail || {}, {
+            value: res.value,
+            unit: 'tCO₂e',
+            formula: res.expr,
+            formulaSource: 'library-server',
+            formulaVersion: res.versionCode,
+            formulaDigest: res.digest,
+            vars: res.vars,
+            clause: (unit.formulaClause || '')
+          })
+          return res
+        }
+        return null
+      } catch (e) {
+        return null
+      }
     },
     recalcAllUnitEmissions() {
       ;(this.modelStages || []).forEach(stage => {

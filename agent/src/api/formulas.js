@@ -112,3 +112,8 @@ export async function getCoverageGap() {
   const body = await http.get('/formulas/coverage-gap')
   return body.data
 }
+
+export async function computeFormulaVersion(versionCode, variables) {
+  const body = await http.post('/formulas/compute', { versionCode, variables: variables || {} })
+  return body.data
+}
