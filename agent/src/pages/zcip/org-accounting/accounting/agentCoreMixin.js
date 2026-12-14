@@ -2093,7 +2093,8 @@ export default {
           if (v !== undefined && v !== null && v !== '') vars[pp.key] = v
         }
       })
-      // 氧化率类可选参数：从 unit 或 proc 上下文补取（当前采集模型里常缺省，交给服务端默认值）
+      // 氧化率类可选参数：采集模型里 key=OX（碳氧化率），映射到公式契约符号「氧化率」
+      if (vars.OX !== undefined) { vars['氧化率'] = vars.OX; delete vars.OX }
       try {
         const res = await computeFormulaVersion(unit.formulaVersion, vars)
         if (res && res.ok) {

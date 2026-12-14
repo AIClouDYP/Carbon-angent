@@ -6,6 +6,7 @@ import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importS
 import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
 import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
 import { resolveFormula } from '@/pages/zcip/agent-center/data/formulaService'
+import { resolveFormulaByKey, computeFormulaVersion } from '@/api/formulas'
 import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collectUnitBasis'
 import { forEachModelFlow, unifyFlow, recalcFlows, basisSummaryLines } from '@/pages/zcip/agent-center/data/collectUnitRecalc'
 export default {
@@ -802,7 +803,10 @@ export default {
               { text: `${this.formatNum(totalEnergy)} tce` }
             ]),
             value: carbonPerTce.toFixed(3),
-            unit: 'tCO₂/tce'
+            unit: 'tCO₂/tce',
+            // P2：服务端解析键命中记录（异步获取，此处先置空由 mounted 后补）
+            formulaVersion: this._parkIndicatorVersions && this._parkIndicatorVersions['单位能耗碳排放'] ? this._parkIndicatorVersions['单位能耗碳排放'].versionCode : '',
+            formulaDigest: this._parkIndicatorVersions && this._parkIndicatorVersions['单位能耗碳排放'] ? this._parkIndicatorVersions['单位能耗碳排放'].digest : ''
           }
         },
         {
@@ -2473,6 +2477,40 @@ export default {
     }
   },
   methods: {
+    /**
+     * P2：园区碳服务端优先取数（指标类）。
+     * 按解析键（场景=PARK + 对象 + 指标 + 方法）命中已发布版本，用于阶段7 指标计算；
+     * 未命中返回 null，由 getFormulaByName 走旧链路。
+     */
+    async resolveFormulaFromServer(name) {
+      const mapping = {
+        '单位能耗碳排放': { object: 'O-PARK', indicatorCode: 'I-INT-TCE', method: 'M-FRACTION' },
+        '园区碳排放总量': { object: 'O-PARK', indicatorCode: 'I-E-TOTAL', method: 'M-EF' },
+        '园区综合能源消费量': { object: 'O-ENERGY', indicatorCode: 'I-EC-TCE', method: 'M-DEFAULT' },
+        '清洁能源消费比重': { object: 'O-PARK', indicatorCode: 'I-SHARE-CLEAN', method: 'M-FRACTION' }
+      }
+      const key = mapping[name]
+      if (!key) return null
+      try {
+        const hit = await resolveFormulaByKey({
+          scenario: 'PARK',
+          object: key.object,
+          indicatorCode: key.indicatorCode,
+          method: key.method
+        })
+        if (!hit || hit.status !== 'resolved') return null
+        return {
+          formula: hit.expr || '',
+          versionCode: hit.versionCode,
+          digest: hit.digest,
+          parameters: hit.parameters || [],
+          standardRefs: hit.standardRefs || [],
+          clause: (hit.standardRefs && hit.standardRefs[0] && (hit.standardRefs[0].clause || hit.standardRefs[0].standardFormulaCode)) || ''
+        }
+      } catch (e) {
+        return null
+      }
+    },
     getFormulaByName(name, kind) {
       const hit = resolveFormula({
         name,
@@ -2493,6 +2531,24 @@ export default {
       const expr = this.getFormulaByName(name, 'indicator')
       const text = (pairs || []).map(p => (p && p.text) || '').filter(Boolean).join('、')
       return text ? `${expr}（代入：${text}）` : expr
+    },
+    /**
+     * P3：园区碳阶段7 指标服务端计算。
+     * 服务端解析键命中已发布版本后，将指标分子/分母提交服务端公式求值；
+     * 服务端结果与本地计算一致性由返回的 vars 与 value 留痕核对。
+     */
+    async computeIndicatorByServer(name, variables) {
+      const hit = await this.resolveFormulaFromServer(name)
+      if (!hit) return null
+      try {
+        const res = await computeFormulaVersion(hit.versionCode, variables || {})
+        if (res && res.ok) {
+          return Object.assign({}, res, { clause: hit.clause, standardRefs: hit.standardRefs })
+        }
+        return null
+      } catch (e) {
+        return null
+      }
     },
     captureStageSkillRun(stageIndex) {
       const idx = Number(stageIndex)
@@ -4972,6 +5028,12 @@ export default {
     },
   },
   async mounted() {
+    // P2：预取园区指标的服务端解析键命中（版本坐标留痕用；失败静默走旧链路）
+    this._parkIndicatorVersions = {}
+    ;['单位能耗碳排放', '园区碳排放总量', '园区综合能源消费量', '清洁能源消费比重'].forEach(async name => {
+      const hit = await this.resolveFormulaFromServer(name)
+      if (hit) this._parkIndicatorVersions[name] = { versionCode: hit.versionCode, digest: hit.digest }
+    })
     // 加载用户偏好
     this.loadUserPreferences()
     this.$nextTick(() => this.initParkBoundary())
