@@ -384,7 +384,12 @@ module.exports = function createFormulaRouter(db) {
     }
     if (published.length > 1) return res.json(ok({ status: 'conflict', reason: '同一公式族存在 ' + published.length + ' 个已发布版本', versions: published.map(p => p.versionCode) }))
     const ver = published[0]
-    res.json(ok(Object.assign(modelContract(fam, ver), { resolutionKey: { scenario: q.scenario, boundary: q.boundary || '', object: q.object, indicatorCode: q.indicatorCode, method: q.method, layer: q.layer || '' } })))
+    res.json(ok(Object.assign(modelContract(fam, ver), {
+      expr: ver.expr || '',
+      display: ver.display || '',
+      paramGroupVersion: ver.paramGroupVersion || (ver.inputs && ver.inputs.paramGroupVersion) || '',
+      resolutionKey: { scenario: q.scenario, boundary: q.boundary || '', object: q.object, indicatorCode: q.indicatorCode, method: q.method, layer: q.layer || '' }
+    })))
   })
 
   // ── 审计事件查询 ────────────────────────────────────────────

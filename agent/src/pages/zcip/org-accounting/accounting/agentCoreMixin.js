@@ -12,6 +12,7 @@ import { getOrgCategoryUniverse, getOrgClassificationScheme, getOrgSourceCandida
 import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
 import { loadPlatformTemplates } from '@/pages/zcip/agent-center/data/platformTemplates'
 import { resolveFormula } from '@/pages/zcip/agent-center/data/formulaService'
+import { resolveFormulaByKey } from '@/api/formulas'
 import { unifyOrgModel, calcOrgEmissions } from './orgUnitBasis'
 
 // 单位换算表：键统一用「标准写法」（m³ 用真实上标；万m³ 用「万」前缀），
@@ -3191,7 +3192,7 @@ export default {
       return all.filter(o => exist.indexOf(o.name) === -1)
     },
     /** 从 Skill 候选或自定义输入添加排放源 */
-    addProcessFromSelect(cat, name) {
+    async addProcessFromSelect(cat, name) {
       if (!name) return
       const trimmed = String(name).trim()
       if (!trimmed) return
@@ -3200,13 +3201,18 @@ export default {
         this.$set(this.newProc, cat.key, '')
         return
       }
+      // P2：服务端优先——解析键命中已发布版本时记录版本坐标与参数需求，未命中走旧链路
+      const serverHit = await this.resolveFormulaFromServer(trimmed)
       cat.processes.push({
         name: trimmed,
-        formula: this.getFormulaByName(trimmed),
+        formula: serverHit ? serverHit.formula : this.getFormulaByName(trimmed),
         allocation: '设施直接归集',
         units: [],
         inputs: [{ name: '消耗量', value: '', unit: '', factor: '', factorUnit: '', flowType: 'elementary', listType: 'activity' }],
-        outputs: []
+        outputs: [],
+        formulaVersion: serverHit ? serverHit.versionCode : '',
+        formulaDigest: serverHit ? serverHit.digest : '',
+        paramContract: serverHit ? serverHit.parameters : null
       })
       if (cat.notApplicable) {
         this.$set(cat, 'notApplicable', false)
@@ -4043,6 +4049,46 @@ export default {
      *   → ③ 标准库 structured.formulas → ④ 页面兜底表
      * 返回值保持字符串以兼容既有调用点；命中层级记入 this._formulaSource 供溯源使用。
      */
+    /**
+     * P2：阶段3 服务端优先取数。
+     * 按稳定解析键（场景+对象+指标+方法）命中服务端已发布版本；
+     * resolved 时返回版本坐标 + 表达式 + 参数需求，未命中返回 null（由 getFormulaByName 走旧链路）。
+     */
+    async resolveFormulaFromServer(name) {
+      const mapping = {
+        '燃煤': { object: 'O-SRC-FUEL', indicatorCode: 'I-E', method: 'M-EF' },
+        '天然气': { object: 'O-SRC-FUEL', indicatorCode: 'I-E', method: 'M-EF' },
+        '柴油': { object: 'O-SRC-FUEL', indicatorCode: 'I-E', method: 'M-EF' },
+        '汽油': { object: 'O-SRC-FUEL', indicatorCode: 'I-E', method: 'M-EF' },
+        '燃料油': { object: 'O-SRC-FUEL', indicatorCode: 'I-E', method: 'M-EF' },
+        '焦炭': { object: 'O-SRC-FUEL', indicatorCode: 'I-E', method: 'M-EF' },
+        '净购入电力': { object: 'O-SRC-ELEC', indicatorCode: 'I-E', method: 'M-EF' },
+        '净购入热力（蒸汽）': { object: 'O-SRC-HEAT', indicatorCode: 'I-E', method: 'M-EF' },
+        '净购入热力（热水）': { object: 'O-SRC-HEAT', indicatorCode: 'I-E', method: 'M-EF' },
+        '外购冷力': { object: 'O-SRC-HEAT', indicatorCode: 'I-E', method: 'M-EF' }
+      }
+      const key = mapping[name]
+      if (!key) return null
+      try {
+        const hit = await resolveFormulaByKey({
+          scenario: 'ORG',
+          object: key.object,
+          indicatorCode: key.indicatorCode,
+          method: key.method
+        })
+        if (!hit || hit.status !== 'resolved') return null
+        return {
+          formula: hit.expr || '活动数据 × 排放因子',
+          versionCode: hit.versionCode,
+          digest: hit.digest,
+          parameters: hit.parameters || [],
+          standardRefs: hit.standardRefs || [],
+          clause: (hit.standardRefs && hit.standardRefs[0] && (hit.standardRefs[0].clause || hit.standardRefs[0].standardFormulaCode)) || ''
+        }
+      } catch (e) {
+        return null
+      }
+    },
     getFormulaByName(name) {
       const hit = resolveFormula({
         name,
