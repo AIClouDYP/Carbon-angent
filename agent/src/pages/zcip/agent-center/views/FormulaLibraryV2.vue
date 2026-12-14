@@ -200,6 +200,12 @@
               <el-table-column label="因子匹配" min-width="180"><template slot-scope="{ row }"><code>{{ row.factorMatch || '—' }}</code></template></el-table-column>
               <el-table-column label="绑定计算指标" min-width="210"><template slot-scope="{ row }"><code>{{ bindingOfSource(row.sourceObjectCode).familyCode || '未绑定' }}</code></template></el-table-column>
               <el-table-column label="参数组版本" width="150"><template slot-scope="{ row }"><span>{{ bindingOfSource(row.sourceObjectCode).paramGroupVersion || '—' }}</span></template></el-table-column>
+              <el-table-column label="操作" width="120">
+                <template slot-scope="{ row }">
+                  <el-button type="text" size="mini" @click.stop="editSourceObject(row)">编辑</el-button>
+                  <el-button type="text" size="mini" class="is-danger" @click.stop="removeSourceObject(row)">删除</el-button>
+                </template>
+              </el-table-column>
             </el-table>
           </div>
 
@@ -207,12 +213,19 @@
             <div class="panel-section-title">
               <i class="el-icon-set-up"></i> 计算参数
               <span class="panel-section-hint">参数组版本供多个计算指标复用</span>
+              <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openParamGroupEditor()">新增参数组</el-button>
             </div>
             <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算参数组">
               <el-table-column label="参数组" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
               <el-table-column label="量纲" width="120" prop="dimension"></el-table-column>
               <el-table-column label="字段契约" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
-              <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" type="success" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
+              <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="row.status === 'published' ? 'success' : 'info'" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
+              <el-table-column label="操作" width="130">
+                <template slot-scope="{ row }">
+                  <el-button v-if="row.status !== 'published'" type="text" size="mini" @click.stop="editParamGroup(row)">编辑</el-button>
+                  <el-button v-if="row.status === 'draft'" type="text" size="mini" @click.stop="publishParamGroup(row)">发布</el-button>
+                </template>
+              </el-table-column>
             </el-table>
           </div>
 
@@ -667,7 +680,7 @@
     </el-dialog>
 
     <!-- 新增具体排放源对象：默认只填名称和编码，绑定继承当前对象类型 -->
-    <el-dialog :visible.sync="objectFormVisible" title="新增具体排放源对象" width="560px" append-to-body>
+    <el-dialog :visible.sync="objectFormVisible" :title="sourceEditorMode ? '编辑具体排放源' : '新增具体排放源对象'" width="560px" append-to-body>
       <div class="object-inherit-tip">
         <i class="el-icon-connection"></i>
         <span>继承自「{{ objectTypeDisplayName }}」；计算指标、参数组和因子策略沿用该对象类型，不复制公式。</span>
@@ -677,7 +690,7 @@
           <el-input v-model="objectForm.name" placeholder="如：天然气" maxlength="40" show-word-limit></el-input>
         </el-form-item>
         <el-form-item label="对象编码" required>
-          <el-input v-model="objectForm.sourceObjectCode" placeholder="SRC-NATURAL-GAS"></el-input>
+          <el-input v-model="objectForm.sourceObjectCode" placeholder="SRC-NATURAL-GAS" :disabled="sourceEditorMode"></el-input>
         </el-form-item>
         <div class="object-advanced-toggle">
           <el-button type="text" size="mini" :icon="objectAdvanced ? 'el-icon-arrow-up' : 'el-icon-arrow-down'" @click="objectAdvanced = !objectAdvanced">
@@ -707,6 +720,38 @@
       </span>
     </el-dialog>
 
+    <!-- 参数组新建/编辑 -->
+    <el-dialog :visible.sync="paramGroupEditorVisible" :title="paramGroupEditorMode ? '编辑参数组（草稿）' : '新增参数组'" width="640px" append-to-body>
+      <el-form :model="paramGroupForm" label-width="96px" size="small">
+        <el-form-item label="参数组编码" required>
+          <el-input v-model="paramGroupForm.paramGroupCode" placeholder="PG-CALC-FUEL" :disabled="paramGroupEditorMode"></el-input>
+        </el-form-item>
+        <el-form-item label="版本" required>
+          <el-input v-model="paramGroupForm.version" placeholder="v0.1.0" :disabled="paramGroupEditorMode"></el-input>
+        </el-form-item>
+        <el-form-item label="名称" required>
+          <el-input v-model="paramGroupForm.name" placeholder="如：燃料燃烧参数组"></el-input>
+        </el-form-item>
+        <el-form-item label="量纲">
+          <el-input v-model="paramGroupForm.dimension" placeholder="如：mass / energy（留空为混合）"></el-input>
+        </el-form-item>
+        <el-form-item label="字段契约">
+          <div v-for="(f, i) in paramGroupForm.fields" :key="i" style="display:flex; gap:8px; margin-bottom:6px;">
+            <el-input v-model="f.symbol" placeholder="符号" style="width:100px;"></el-input>
+            <el-input v-model="f.name" placeholder="名称" style="width:140px;"></el-input>
+            <el-input v-model="f.unit" placeholder="单位" style="width:110px;"></el-input>
+            <el-input v-model="f.dimension" placeholder="量纲" style="width:110px;"></el-input>
+            <el-checkbox v-model="f.required">必填</el-checkbox>
+            <el-button type="text" size="mini" @click="removeParamField(i)">删</el-button>
+          </div>
+          <el-button type="text" size="mini" icon="el-icon-plus" @click="addParamField">加字段</el-button>
+        </el-form-item>
+      </el-form>
+      <span slot="footer">
+        <el-button size="small" @click="paramGroupEditorVisible = false">取消</el-button>
+        <el-button size="small" type="primary" @click="saveParamGroup">保存</el-button>
+      </span>
+    </el-dialog>
     <!-- 公式族新建/编辑 -->
     <el-dialog :visible.sync="familyEditorVisible" :title="familyEditorMode ? '编辑公式族（元数据）' : '新建公式族'" width="560px" append-to-body>
       <el-form :model="familyForm" label-width="96px" size="small">
@@ -982,7 +1027,7 @@ import {
   objectName, scenarioName, boundaryName, methodName, metricTypeName, metricTypeColor
 } from '../data/formulaLibraryV2'
 import { evaluateExpression } from '../data/formulaEvaluate'
-import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap } from '@/api/formulas'
+import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap, updateFormulaSourceObject, deleteFormulaSourceObject, createFormulaParamGroup, updateFormulaParamGroup } from '@/api/formulas'
 
 
 function clone(o) {
@@ -1146,6 +1191,10 @@ export default {
       versions: [],
       serverGaps: [],
       serverGapSummary: null,
+      sourceEditorMode: false,
+      paramGroupEditorVisible: false,
+      paramGroupEditorMode: false,
+      paramGroupForm: { paramGroupCode: '', version: '', name: '', dimension: '', fields: [] },
       snapshots: [],
       objectTypes: [],
       sourceObjects: [],
@@ -1669,6 +1718,7 @@ export default {
       return { sourceObjectCode: '', objectTypeCode: '', name: '', activityBasis: '', factorMatch: '', standardCodes: '', familyCode: '', paramGroupCode: '', paramGroupVersion: '' }
     },
     openSourceObjectEditor(objectType) {
+      this.sourceEditorMode = false
       const type = objectType || this.selectedObjectType
       if (!type || type.isReuseGroup) return
       this.openObjectType(type)
@@ -1689,6 +1739,7 @@ export default {
       this.objectFormVisible = true
     },
     async saveSourceObject() {
+      if (this.sourceEditorMode) { return this.saveSourceObjectEdit() }
       const form = this.objectForm
       if (this.sourceObjects.some(o => o.sourceObjectCode === form.sourceObjectCode)) {
         this.$message.error('具体排放源对象编码已存在')
@@ -1711,6 +1762,110 @@ export default {
       this.persist()
       this.objectFormVisible = false
       this.$message.success('已新增具体排放源对象，并复用现有公式族')
+    },
+    /** 编辑具体排放源：编码与对象类型锁定，名称/口径/因子匹配可改 */
+    editSourceObject(row) {
+      this.sourceEditorMode = true
+      this.objectForm = {
+        sourceObjectCode: row.sourceObjectCode,
+        name: row.name,
+        activityBasis: row.activityBasis || '',
+        factorMatch: row.factorMatch || '',
+        standardCodes: row.standardCodes || '',
+        familyCode: '',
+        paramGroupCode: '',
+        paramGroupVersion: ''
+      }
+      this.objectAdvanced = true
+      this.objectFormVisible = true
+    },
+    async saveSourceObjectEdit() {
+      const form = this.objectForm
+      try {
+        const next = await updateFormulaSourceObject(form.sourceObjectCode, {
+          name: form.name,
+          activityBasis: form.activityBasis,
+          factorMatch: form.factorMatch,
+          standardCodes: form.standardCodes
+        })
+        const idx = this.sourceObjects.findIndex(o => o.sourceObjectCode === form.sourceObjectCode)
+        if (idx > -1) this.$set(this.sourceObjects, idx, { ...this.sourceObjects[idx], ...next })
+        this.objectFormVisible = false
+        this.$message.success('排放源已更新')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '更新失败'
+        this.$message.error(msg)
+      }
+    },
+    async removeSourceObject(row) {
+      try {
+        await this.$confirm(`删除「${row.name}」将同时解除其绑定关系。确认删除？`, '删除排放源', { type: 'warning', confirmButtonText: '删除' })
+      } catch (e) { return }
+      try {
+        await deleteFormulaSourceObject(row.sourceObjectCode)
+        this.sourceObjects = this.sourceObjects.filter(o => o.sourceObjectCode !== row.sourceObjectCode)
+        this.objectBindings = this.objectBindings.filter(b => b.sourceObjectCode !== row.sourceObjectCode)
+        this.$message.success(row.sourceObjectCode + ' 已删除')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '删除失败'
+        this.$message.error(msg)
+      }
+    },
+    /** 新增/编辑参数组（已发布不可原地改，由服务端拦截） */
+    openParamGroupEditor(group) {
+      if (group) {
+        this.paramGroupEditorMode = true
+        this.paramGroupForm = JSON.parse(JSON.stringify(group))
+      } else {
+        this.paramGroupEditorMode = false
+        this.paramGroupForm = { paramGroupCode: '', version: 'v0.1.0', name: '', dimension: '', fields: [{ symbol: '', name: '', unit: '', dimension: '', required: true }] }
+      }
+      this.paramGroupEditorVisible = true
+    },
+    addParamField() {
+      this.paramGroupForm.fields.push({ symbol: '', name: '', unit: '', dimension: '', required: true })
+    },
+    removeParamField(i) {
+      this.paramGroupForm.fields.splice(i, 1)
+    },
+    async saveParamGroup() {
+      const f = this.paramGroupForm
+      if (!f.paramGroupCode || !f.version || !f.name) {
+        this.$message.warning('编码、版本、名称必填')
+        return
+      }
+      try {
+        if (this.paramGroupEditorMode) {
+          const next = await updateFormulaParamGroup(f.paramGroupCode, f.version, {
+            name: f.name, dimension: f.dimension, fields: f.fields
+          })
+          const idx = this.paramGroups.findIndex(g => g.paramGroupCode === f.paramGroupCode && g.version === f.version)
+          if (idx > -1) this.$set(this.paramGroups, idx, { ...this.paramGroups[idx], ...next })
+          this.$message.success('参数组草稿已保存')
+        } else {
+          const created = await createFormulaParamGroup(f)
+          this.paramGroups.push(created)
+          this.$message.success('参数组已创建（草稿）')
+        }
+        this.paramGroupEditorVisible = false
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '保存失败'
+        this.$message.error(msg)
+      }
+    },
+    async publishParamGroup(row) {
+      try {
+        await this.$confirm(`发布后参数组版本不可原地修改。确认发布 ${row.paramGroupCode}@${row.version}？`, '发布参数组', { type: 'warning' })
+      } catch (e) { return }
+      try {
+        const next = await updateFormulaParamGroup(row.paramGroupCode, row.version, { status: 'published' })
+        const idx = this.paramGroups.findIndex(g => g.paramGroupCode === row.paramGroupCode && g.version === row.version)
+        if (idx > -1) this.$set(this.paramGroups, idx, { ...this.paramGroups[idx], ...next })
+        this.$message.success('参数组已发布')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '发布失败'
+        this.$message.error(msg)
+      }
     },
     bindingOfSource(code) {
       return this.objectBindings.find(b => b.sourceObjectCode === code) || {}

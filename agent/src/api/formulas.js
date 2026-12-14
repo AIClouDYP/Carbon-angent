@@ -117,3 +117,23 @@ export async function computeFormulaVersion(versionCode, variables) {
   const body = await http.post('/formulas/compute', { versionCode, variables: variables || {} })
   return body.data
 }
+
+export async function updateFormulaSourceObject(code, payload) {
+  const body = await http.put('/formulas/source-objects/' + encodeURIComponent(code), payload)
+  return body.data
+}
+
+export async function deleteFormulaSourceObject(code) {
+  const body = await http.delete('/formulas/source-objects/' + encodeURIComponent(code))
+  return body.data
+}
+
+export async function createFormulaParamGroup(payload) {
+  const body = await http.post('/formulas/param-groups', payload)
+  return body.data
+}
+
+export async function updateFormulaParamGroup(code, version, payload) {
+  const body = await http.put('/formulas/param-groups/' + encodeURIComponent(code) + '/' + encodeURIComponent(version), payload)
+  return body.data
+}
