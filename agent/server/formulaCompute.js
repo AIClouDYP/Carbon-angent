@@ -171,6 +171,33 @@ function toNumber(v) {
  * @param {Object} rawVars 调用方提供的变量值 { AD: 100, EF: 2.3 }
  * @returns {{ok:boolean, value?:number, error?:string, missing?:string[], vars?:Object, expr?:string, versionCode?:string, digest?:string}}
  */
+/** 按计算式求值次级参数（deps 为 { symbol, calcExpr } 数组，支持嵌套） */
+function evalParamByExpr(param, deps, rawValues) {
+  const values = Object.assign({}, rawValues)
+  const map = new Map()
+  ;(deps || []).forEach(d => map.set(d.symbol, d))
+  map.set(param.symbol, param)
+  const resolving = new Set()
+  function resolve(sym) {
+    if (values[sym] !== undefined) return values[sym]
+    if (resolving.has(sym)) throw new Error('循环引用：' + sym)
+    const p = map.get(sym)
+    if (!p) throw new Error('未登记参数：' + sym)
+    if (!p.calcExpr) throw new Error('参数 ' + sym + ' 无计算式且未提供取值')
+    resolving.add(sym)
+    const used = Array.from(new Set(exprSymbols(p.calcExpr)))
+    used.forEach(dep => { if (values[dep] === undefined) resolve(dep) })
+    resolving.delete(sym)
+    const ast = parse(tokenize(p.calcExpr))
+    const v = evalAst(ast, values)
+    values[sym] = v
+    return v
+  }
+  const v = resolve(param.symbol)
+  if (typeof v !== 'number' || isNaN(v) || !isFinite(v)) return { ok: false, error: '计算结果非有限数' }
+  return { ok: true, value: v }
+}
+
 function computeVersion(ver, rawVars) {
   if (!ver) return { ok: false, error: '版本不存在' }
   if (ver.status !== 'published') return { ok: false, error: '只有已发布版本可参与正式计算（当前：' + ver.status + '）' }
@@ -201,6 +228,18 @@ function computeVersion(ver, rawVars) {
     }
     vars[symbol] = v
   })
+  // 次级参数（inputs 携带 calcExpr）：无直接取值时按计算式展开求值
+  used.forEach(symbol => {
+    if (vars[symbol] !== undefined) return
+    const contract = declared.find(i => i.symbol === symbol)
+    const calcExpr = contract && contract.calcExpr
+    if (!calcExpr) return
+    try {
+      const r = evalParamByExpr({ symbol: symbol, calcExpr: calcExpr }, contract.calcDeps || [], rawVars || {})
+      if (r.ok) vars[symbol] = r.value
+    } catch (e) { /* 展开失败按缺值处理，走诚实失败 */ }
+  })
+
   if (missing.length) return { ok: false, error: '缺少必填变量取值：' + missing.join('、'), missing, expr }
 
   try {
@@ -223,4 +262,9 @@ function computeVersion(ver, rawVars) {
   }
 }
 
-module.exports = { computeVersion, normalizeExpression, exprSymbols, toNumber }
+/** 解析表达式为 AST（供参数计算式校验/求值复用） */
+function parseExpression(expr) {
+  return parse(tokenize(expr))
+}
+
+module.exports = { computeVersion, normalizeExpression, exprSymbols, toNumber, parseExpression }
