@@ -11,7 +11,10 @@ function versionFromRow(row) {
   return fromPayload(row, { versionCode: row.version_code, familyCode: row.family_code, version: row.version, status: row.status })
 }
 function objectTypeFromRow(row) {
-  return fromPayload(row, { objectTypeCode: row.object_type_code, scenario: row.scenario, name: row.name, objectCode: (parseJson(row.payload, {}) || {}).objectCode || row.object_code, status: row.status })
+  const ot = fromPayload(row, { objectTypeCode: row.object_type_code, scenario: row.scenario, name: row.name, objectCode: (parseJson(row.payload, {}) || {}).objectCode || row.object_code, status: row.status })
+  const otp = parseJson(row.payload, {}) || {}
+  if (otp.aggregate) ot.aggregate = true
+  return ot
 }
 function sourceFromRow(row) {
   return fromPayload(row, { sourceObjectCode: row.source_object_code, objectTypeCode: row.object_type_code, name: row.name, status: row.status })
@@ -97,7 +100,7 @@ module.exports = function createFormulaRouter(db) {
     if (!b.objectTypeCode || !b.name || !b.scenario) return res.status(400).json(fail('objectTypeCode、name、scenario 必填', 400))
     if (db.prepare('SELECT 1 FROM formula_lib_object_type WHERE object_type_code = ?').get(b.objectTypeCode)) return res.status(409).json(fail('对象类型编码已存在', 409))
     const now = nowText()
-    const item = { objectTypeCode: b.objectTypeCode, scenario: b.scenario, name: b.name, objectCode: b.objectCode || '', status: 'active', owner: b.owner || '' }
+    const item = { objectTypeCode: b.objectTypeCode, scenario: b.scenario, name: b.name, objectCode: b.objectCode || '', aggregate: !!b.aggregate, status: 'active', owner: b.owner || '' }
     db.prepare('INSERT INTO formula_lib_object_type (object_type_code,scenario,name,object_code,status,owner,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(item.objectTypeCode, item.scenario, item.name, item.objectCode, item.status, item.owner, toJson(item), now, now)
     res.json(ok(item))
   })

@@ -646,6 +646,9 @@
         <el-form-item label="对象类型名称" required>
           <el-input v-model="objectTypeForm.name" placeholder="如：燃料燃烧" @blur="autoFillObjectTypeCode"></el-input>
         </el-form-item>
+        <el-form-item label="类型形态">
+          <el-checkbox v-model="objectTypeForm.aggregate" :disabled="objectTypeEditorMode === 'edit'">聚合型（园区整体/组织整体等——指标直接挂在类型下，无具体排放源）</el-checkbox>
+        </el-form-item>
         <el-form-item label="对象类型编码">
           <el-input v-model="objectTypeForm.objectTypeCode" disabled><template slot="append">自动生成</template></el-input>
         </el-form-item>
@@ -2104,7 +2107,7 @@ export default {
     openObjectTypeEdit(type) {
       if (!type || type.isReuseGroup) return
       this.objectTypeEditorMode = 'edit'
-      this.objectTypeForm = { name: type.name, objectTypeCode: type.objectTypeCode, objectCode: type.objectCode, scenario: type.scenario, owner: type.owner }
+      this.objectTypeForm = { name: type.name, objectTypeCode: type.objectTypeCode, objectCode: type.objectCode, scenario: type.scenario, aggregate: !!type.aggregate, owner: type.owner }
       this.objectTypeEditorVisible = true
     },
     toggleObjectTypeStatus(type) {
@@ -2166,6 +2169,7 @@ export default {
         objectTypeCode: '',
         objectCode: 'O-' + String(scenario) + '-' + Date.now().toString().slice(-6),
         scenario,
+        aggregate: false,
         owner: '碳核算规则组'
       }
       this.objectTypeEditorVisible = true
@@ -2183,6 +2187,7 @@ export default {
         const current = this.objectTypes.find(t => t.objectTypeCode === form.objectTypeCode)
         if (!current) return
         this.$set(current, 'name', form.name.trim())
+        this.$set(current, 'aggregate', !!form.aggregate)
         this.$set(current, 'owner', current.owner)
         if (this.selectedObjectType && this.selectedObjectType.objectTypeCode === current.objectTypeCode) {
           this.$set(this.selectedObjectType, 'name', current.name)
@@ -2208,6 +2213,7 @@ export default {
         scenario: form.scenario,
         name: form.name.trim(),
         objectCode: form.objectCode,
+        aggregate: !!form.aggregate,
         status: 'active',
         owner: form.owner || '碳核算规则组'
       }
