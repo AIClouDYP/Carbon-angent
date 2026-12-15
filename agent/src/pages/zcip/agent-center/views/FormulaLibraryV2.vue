@@ -1933,6 +1933,10 @@ export default {
         this.$message.error(msg)
       }
     },
+    /** 编辑公共参数（openParamGroupEditor 的别名入口） */
+    editParamGroup(row) {
+      this.openParamGroupEditor(row)
+    },
     /** 新增/编辑参数组（已发布不可原地改，由服务端拦截） */
     openParamGroupEditor(group) {
       if (group) {
