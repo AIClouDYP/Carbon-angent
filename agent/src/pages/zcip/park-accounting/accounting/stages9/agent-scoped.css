@@ -4314,6 +4314,21 @@
   border-radius: 6px;
   overflow: hidden;
 }
+
+.param-group-meta {
+  display: flex;
+  gap: 14px;
+  padding: 4px 10px 0;
+  font-size: 11px;
+  color: #6b7a90;
+  line-height: 1.5;
+}
+.param-meta-item {
+  max-width: 460px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .param-group-head {
   display: flex;
   align-items: center;

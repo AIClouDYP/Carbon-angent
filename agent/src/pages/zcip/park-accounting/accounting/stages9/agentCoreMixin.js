@@ -1,7 +1,7 @@
 import { matchFactor, saveUserFactorOverride, normalizeQuantityAndUnit } from '@/utils/factorMatchingService'
 import { convertQuantity } from '../../../agent-center/data/units'
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
-import { loadParkStandardsForAgent, ensureSeed, loadStandardsForScenarioFromBackend, getBoundaryDefaults } from '@/utils/policyStandardService'
+import { loadParkStandardsForAgent, ensureSeed, loadStandardsForScenarioFromBackend, getBoundaryDefaults, getStandardIndicators } from '@/utils/policyStandardService'
 import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 import { buildStageSkillRun, stageSkillStateMap, runStageSkill } from '@/pages/zcip/common/stageSkillOrchestration'
 import { hasTimespaceFactorForRegion } from '@/utils/electricityFactorService'
@@ -383,6 +383,8 @@ export default {
 
       // 其他计算参数清单：按评价指标分组的全部输入参数
       // 渠道三值：底座数据识别 / 材料识别 / 系统汇总
+      stdIndicators: [],
+      stdIndicatorSource: null,
       indicatorParamList: [
         { key: 'carbonPerTce', name: '单位能耗碳排放', type: 'core', params: [
           { id: 'P01-1', name: '园区综合碳排放量', channel: '系统汇总', channelDetail: '由排放源清单各品种核算结果自动汇总',
@@ -5028,6 +5030,32 @@ export default {
     },
   },
   async mounted() {
+    // P2-指标：标准库指标元数据合并进 indicatorParamList（类别/达标要求/条款出处）
+    // 指标定义本体在标准库（三库契约），页面保留业务 key 与渠道配置；名称以标准库为准做模糊对齐
+    try {
+      const indResult = getStandardIndicators('PARK', this.selectedStandard)
+      if (indResult.available) {
+        this.stdIndicators = indResult.indicators
+        this.stdIndicatorSource = { code: indResult.code, version: indResult.version }
+        const nameOf = (list, target) => {
+          const hit = (list || []).find(x => x.name === target || x.name.indexOf(target) > -1 || target.indexOf(x.name) > -1)
+          return hit || null
+        }
+        ;(this.indicatorParamList || []).forEach(g => {
+          const meta = nameOf(indResult.indicators, g.name)
+          if (meta) {
+            g.stdCode = meta.code
+            g.stdName = meta.name
+            g.category = meta.category || g.type === 'core' ? (meta.category || '核心指标') : (meta.category || '引导指标')
+            g.targetRequirement = meta.targetRequirement || ''
+            g.basicRequirement = meta.basicRequirement || ''
+            g.clauseRef = meta.clauseRef || ''
+          }
+        })
+      }
+    } catch (e) {
+      console.warn("[park-indicator] 标准指标元数据合并失败", e && e.message)
+    }
     // P2：预取园区指标的服务端解析键命中（版本坐标留痕用；失败静默走旧链路）
     this._parkIndicatorVersions = {}
     ;['单位能耗碳排放', '园区碳排放总量', '园区综合能源消费量', '清洁能源消费比重'].forEach(async name => {
