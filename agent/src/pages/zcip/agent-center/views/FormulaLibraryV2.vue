@@ -658,7 +658,7 @@
     <el-dialog :visible.sync="objectFormVisible" :title="sourceEditorMode ? '编辑具体排放源' : '新增具体排放源对象'" width="560px" append-to-body>
       <div class="object-inherit-tip">
         <i class="el-icon-connection"></i>
-        <span>继承自「{{ objectTypeDisplayName }}」；计算指标、参数组和因子策略沿用该对象类型，不复制公式。</span>
+        <span>继承自「{{ objectTypeDisplayName }}」；计算指标、公共参数和因子策略沿用该对象类型，不复制公式。</span>
       </div>
       <el-form :model="objectForm" label-width="96px" size="small" style="margin-top: 14px;">
         <el-form-item label="对象名称" required>
@@ -692,7 +692,7 @@
               <el-option v-for="f in objectTypeFamilies" :key="f.familyCode" :label="f.indicator + ' · ' + f.familyCode" :value="f.familyCode"></el-option>
             </el-select>
           </el-form-item>
-          <el-form-item label="覆盖参数组">
+          <el-form-item label="覆盖公共参数">
             <el-select v-model="objectForm.paramGroupCode" clearable placeholder="默认继承" style="width: 60%;" @change="syncParamGroupVersion">
               <el-option v-for="g in objectTypeParamGroups" :key="g.paramGroupCode + '@' + g.version" :label="g.name + ' · ' + g.version" :value="g.paramGroupCode"></el-option>
             </el-select>
@@ -706,32 +706,32 @@
       </span>
     </el-dialog>
 
-    <!-- 参数组新建/编辑 -->
-    <el-dialog :visible.sync="paramGroupEditorVisible" :title="paramGroupEditorMode ? '编辑参数组（草稿）' : '新增参数组'" width="640px" append-to-body>
+    <!-- 公共参数新建/编辑 -->
+    <el-dialog :visible.sync="paramGroupEditorVisible" :title="paramGroupEditorMode ? '编辑公共参数（草稿）' : '新增公共参数'" width="640px" append-to-body>
       <el-form :model="paramGroupForm" label-width="96px" size="small">
-        <el-form-item label="参数组名称" required>
-          <el-input v-model="paramGroupForm.name" placeholder="如：燃料燃烧参数组" @blur="autoFillParamGroupCode"></el-input>
+        <el-form-item label="参数集名称" required>
+          <el-input v-model="paramGroupForm.name" placeholder="如：燃料燃烧参数集" @blur="autoFillParamGroupCode"></el-input>
         </el-form-item>
-        <el-form-item label="参数组编码">
+        <el-form-item label="参数集编码">
           <el-input v-model="paramGroupForm.paramGroupCode" disabled><template slot="append">自动生成</template></el-input>
         </el-form-item>
         <el-form-item label="版本" required>
           <el-input v-model="paramGroupForm.version" placeholder="v0.1.0" :disabled="paramGroupEditorMode"></el-input>
         </el-form-item>
 
-        <el-form-item label="量纲">
-          <el-input v-model="paramGroupForm.dimension" placeholder="如：mass / energy（留空为混合）"></el-input>
+        <el-form-item label="用途说明">
+          <el-input v-model="paramGroupForm.dimension" placeholder="这组参数的用途（可选）"></el-input>
         </el-form-item>
-        <el-form-item label="字段契约">
+        <el-form-item label="参数明细">
           <div v-for="(f, i) in paramGroupForm.fields" :key="i" style="display:flex; gap:8px; margin-bottom:6px;">
             <el-input v-model="f.symbol" placeholder="符号" style="width:100px;"></el-input>
             <el-input v-model="f.name" placeholder="名称" style="width:140px;"></el-input>
             <el-input v-model="f.unit" placeholder="单位" style="width:110px;"></el-input>
-            <el-input v-model="f.dimension" placeholder="量纲" style="width:110px;"></el-input>
+            <el-input v-model="f.dimension" placeholder="说明" style="width:110px;"></el-input>
             <el-checkbox v-model="f.required">必填</el-checkbox>
             <el-button type="text" size="mini" @click="removeParamField(i)">删</el-button>
           </div>
-          <el-button type="text" size="mini" icon="el-icon-plus" @click="addParamField">加字段</el-button>
+          <el-button type="text" size="mini" icon="el-icon-plus" @click="addParamField">加参数</el-button>
         </el-form-item>
       </el-form>
       <span slot="footer">
@@ -1998,7 +1998,7 @@ export default {
     },
     async publishParamGroup(row) {
       try {
-        await this.$confirm(`发布后参数组版本不可原地修改。确认发布 ${row.paramGroupCode}@${row.version}？`, '发布公共参数', { type: 'warning' })
+        await this.$confirm(`发布后公共参数版本不可原地修改。确认发布 ${row.paramGroupCode}@${row.version}？`, '发布公共参数', { type: 'warning' })
       } catch (e) { return }
       try {
         const next = await updateFormulaParamGroup(row.paramGroupCode, row.version, { status: 'published' })
