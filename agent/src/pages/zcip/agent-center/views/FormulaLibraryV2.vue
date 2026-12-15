@@ -182,19 +182,19 @@
             </div>
           </div>
           <div class="obj-stat-grid">
-            <div><b>{{ objectTypeSources.length }}</b><span>具体排放源</span></div>
-            <div><b>{{ objectTypeParamGroups.length }}</b><span>计算参数组</span></div>
-            <div><b>{{ objectTypeFamilies.length }}</b><span>计算指标</span></div>
-            <div><b>{{ objectTypeBindings.length }}</b><span>绑定关系</span></div>
+            <div v-if="!selectedTypeIsAggregate" class="obj-stat" @click="scrollToPanelSection('sources')"><b>{{ objectTypeSources.length }}</b><span>具体排放源</span></div>
+            <div class="obj-stat" @click="scrollToPanelSection('params')"><b>{{ objectTypeParamGroups.length }}</b><span>公共参数组</span></div>
+            <div class="obj-stat" @click="scrollToPanelSection('families')"><b>{{ objectTypeFamilies.length }}</b><span>计算指标</span></div>
+            <div class="obj-stat" @click="scrollToPanelSection('bindings')"><b>{{ objectTypeBindings.length }}</b><span>绑定关系</span></div>
           </div>
 
-          <div class="panel-section obj-section">
+          <div v-if="!selectedTypeIsAggregate" id="objsec-sources" class="panel-section obj-section">
             <div class="panel-section-title">
               <i class="el-icon-collection"></i> 具体排放源
               <span class="panel-section-hint">只保存实例参数与绑定，不复制公式</span>
               <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openSourceObjectEditor(selectedObjectType)">新增排放源</el-button>
             </div>
-            <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源">
+            <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源——在该对象类型下点「新增排放源」创建实例；指标本身不依赖排放源">
               <el-table-column label="对象" min-width="150"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code></template></el-table-column>
               <el-table-column label="活动数据口径" min-width="210"><template slot-scope="{ row }"><code>{{ row.activityBasis || '—' }}</code></template></el-table-column>
               <el-table-column label="因子匹配" min-width="180"><template slot-scope="{ row }"><code>{{ row.factorMatch || '—' }}</code></template></el-table-column>
@@ -209,10 +209,10 @@
             </el-table>
           </div>
 
-          <div class="panel-section obj-section">
+          <div id="objsec-params" class="panel-section obj-section">
             <div class="panel-section-title">
-              <i class="el-icon-set-up"></i> 计算参数
-              <span class="panel-section-hint">参数组版本供多个计算指标复用</span>
+              <i class="el-icon-set-up"></i> 公共参数组
+              <span class="panel-section-hint">对象类型级可复用字段契约；指标内部独立参数在版本 inputs 维护</span>
               <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openParamGroupEditor()">新增参数组</el-button>
             </div>
             <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算参数组">
@@ -229,13 +229,13 @@
             </el-table>
           </div>
 
-          <div class="panel-section obj-section">
+          <div id="objsec-families" class="panel-section obj-section">
             <div class="panel-section-title">
               <i class="el-icon-data-line"></i> 计算指标
-              <span class="panel-section-hint">从左侧目录点击指标，进入公式编辑</span>
+              <span class="panel-section-hint">按对象直接归属展示；独立参数在各指标版本 inputs 里维护</span>
               <el-button v-if="!selectedObjectType.isReuseGroup" size="mini" type="primary" plain icon="el-icon-plus" @click="openFamilyEditorForObjectType">新增计算指标</el-button>
             </div>
-            <el-table :data="objectTypeFamilies" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算指标">
+            <el-table :data="objectTypeFamilies" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算指标——从目录「缺口」或右上角「新增计算指标」创建">
               <el-table-column label="指标" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.indicator }}</span><code class="obj-table-code">{{ row.indicatorCode || '—' }}</code></template></el-table-column>
               <el-table-column label="计算指标 / 公式族" min-width="230"><template slot-scope="{ row }"><span>{{ row.name }}</span><code class="obj-table-code">{{ row.familyCode }}</code></template></el-table-column>
               <el-table-column label="方法" width="120"><template slot-scope="{ row }">{{ methodName(row.method) }}</template></el-table-column>
@@ -1346,15 +1346,18 @@ export default {
       const source = this.objectTypes.find(t => t.objectTypeCode === type.objectTypeCode)
       return (source && source.name) || type.name || '当前对象类型'
     },
+    /** 聚合型对象类型：指标直接挂在类型下，无排放源实例语义（园区整体/组织整体/工厂整体/排放类别） */
+    selectedTypeIsAggregate() {
+      const t = this.selectedObjectType
+      return !!(t && t.aggregate)
+    },
+    /** 计算指标：与目录树同一口径——按公式族 object 字段匹配，不依赖绑定表 */
     objectTypeFamilies() {
       if (!this.selectedObjectType) return []
       if (this.selectedObjectType.isReuseGroup) {
         return (this.selectedObjectType.children || []).flatMap(c => c.families || [])
       }
-      const codes = this.objectTypeBindings
-        .filter(b => b.objectTypeCode === this.selectedObjectType.objectTypeCode)
-        .map(b => b.familyCode)
-      return Array.from(new Set(codes)).map(code => this.families.find(f => f.familyCode === code)).filter(Boolean)
+      return this.families.filter(f => f.object === this.selectedObjectType.objectCode && !f.reuseOf)
     },
     objectTypeSources() {
       if (!this.selectedObjectType || this.selectedObjectType.isReuseGroup) return []
@@ -1364,15 +1367,40 @@ export default {
       if (!this.selectedObjectType || this.selectedObjectType.isReuseGroup) return []
       return this.objectBindings.filter(b => b.objectTypeCode === this.selectedObjectType.objectTypeCode)
     },
+    /**
+     * 公共参数组：本对象类型下可复用的字段契约。
+     * 口径：① 被本类型下公式族显式引用（paramGroupRef）的参数组；② 已有绑定引用的参数组；
+     * ③ 场景内未被专属类型占用的其余参数组（公共资产默认可见）。独立参数在指标版本 inputs 维护，不在此列。
+     */
     objectTypeParamGroups() {
-      if (!this.selectedObjectType) return []
+      if (!this.selectedObjectType || this.selectedObjectType.isReuseGroup) return []
+      const type = this.selectedObjectType
+      const famCodes = this.objectTypeFamilies.map(f => f.familyCode)
+      const famsOf = this.families.filter(f => famCodes.indexOf(f.familyCode) > -1)
+      const referenced = new Set()
+      famsOf.forEach(f => {
+        (this.versions || []).filter(v => v.familyCode === f.familyCode).forEach(v => {
+          const ref = v.paramGroupRef || (v.inputs && v.inputs.paramGroupRef) || ''
+          if (ref) referenced.add(ref)
+        })
+      })
+      this.objectTypeBindings.forEach(b => {
+        if (b.paramGroupCode) referenced.add(b.paramGroupCode + '@' + b.paramGroupVersion)
+      })
+      const visible = this.paramGroups.filter(g => {
+        const key = g.paramGroupCode + '@' + g.version
+        if (referenced.has(key)) return true
+        const usedElsewhere = this.objectBindings.some(b => b.paramGroupCode === g.paramGroupCode &&
+          b.objectTypeCode && b.objectTypeCode !== type.objectTypeCode)
+        return !usedElsewhere
+      })
       const seen = new Set()
-      return this.objectTypeBindings.map(b => {
-        const key = b.paramGroupCode + '@' + b.paramGroupVersion
-        if (seen.has(key)) return null
+      return visible.filter(g => {
+        const key = g.paramGroupCode + '@' + g.version
+        if (seen.has(key)) return false
         seen.add(key)
-        return this.paramGroups.find(g => g.paramGroupCode === b.paramGroupCode && g.version === b.paramGroupVersion)
-      }).filter(Boolean)
+        return true
+      })
     },
     currentModelContract() {
       if (!this.selectedFamily || !this.currentVersion) return null
@@ -1866,6 +1894,11 @@ export default {
         const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '发布失败'
         this.$message.error(msg)
       }
+    },
+    /** 统计卡点击 → 滚动到对应区块 */
+    scrollToPanelSection(key) {
+      const el = document.getElementById('objsec-' + key)
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' })
     },
     bindingOfSource(code) {
       return this.objectBindings.find(b => b.sourceObjectCode === code) || {}
