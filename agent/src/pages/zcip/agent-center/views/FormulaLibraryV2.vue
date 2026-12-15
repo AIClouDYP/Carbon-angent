@@ -706,8 +706,22 @@
           <el-input v-model="symbolOfFirstField" placeholder="表达式变量符号，如 NCV"></el-input>
         </el-form-item>
         <el-form-item label="计算式">
-          <el-input v-model="paramGroupForm.calcExpr" placeholder="留空 = 初级参数（值来自采集/因子）；填计算式 = 次级参数（值由计算式求出，如 CC * OF * 44 / 12）"></el-input>
-          <div class="calc-hint" v-if="paramGroupForm.calcExpr">次级参数：引用同对象类型下已登记参数的符号（如 CC、OF），保存时校验引用与循环</div>
+          <el-input ref="calcExprInput" v-model="paramGroupForm.calcExpr" placeholder="留空 = 初级参数（值来自采集/因子）；填计算式 = 次级参数（值由计算式求出）"></el-input>
+          <div class="expr-helper">
+            <div class="eh-row">
+              <span class="eh-label">参数</span>
+              <span v-for="g in availableParamSymbols" :key="g.symbol" class="eh-chip" :title="g.name + '（' + (g.unit || '无单位') + '）'" @click="exprInsert('calcExprInput', g.symbol, 'paramGroupForm.calcExpr')"><code>{{ g.symbol }}</code></span>
+              <span v-if="!availableParamSymbols.length" class="eh-empty">同类型下暂无其他参数</span>
+            </div>
+            <div class="eh-row">
+              <span class="eh-label">运算</span>
+              <span v-for="op in [' + ', ' - ', ' * ', ' / ', '( ', ' )']" :key="op" class="eh-chip eh-op" @click="exprInsert('calcExprInput', op, 'paramGroupForm.calcExpr')">{{ op.trim() }}</span>
+            </div>
+            <div v-if="paramGroupForm.calcExpr" class="eh-check" :class="paramCalcCheck().missing.length ? 'is-bad' : 'is-ok'">
+              <template v-if="paramCalcCheck().missing.length">未登记符号：{{ paramCalcCheck().missing.join('、') }}（保存将被拦截）</template>
+              <template v-else-if="paramCalcCheck().hit.length">引用已登记：{{ paramCalcCheck().hit.join('、') }}</template>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="说明">
           <el-input type="textarea" :rows="2" v-model="paramGroupForm.dimension" placeholder="口径与来源说明（可选）"></el-input>
@@ -835,12 +849,25 @@
                 </el-form-item>
                 <el-form-item label="表达式">
                   <el-input
+                    ref="verExprInput"
                     v-model="verForm.expr"
                     type="textarea"
                     :rows="2"
                     class="ve-expr-input"
                     placeholder="例如 AR * NCV * EF  或  E_NET / (P * H)"
                   ></el-input>
+                  <div class="expr-helper">
+                    <div class="eh-row">
+                      <span class="eh-label">参数</span>
+                      <span v-for="g in availableParamSymbols" :key="g.symbol" class="eh-chip" :title="g.name + '（' + (g.unit || '无单位') + '）'" @click="exprInsert('verExprInput', g.symbol, 'verForm.expr')"><code>{{ g.symbol }}</code></span>
+                      <span v-if="!availableParamSymbols.length" class="eh-empty">暂无可引用参数</span>
+                    </div>
+                    <div class="eh-row">
+                      <span class="eh-label">运算</span>
+                      <span v-for="op in [' + ', ' - ', ' * ', ' / ', '( ', ' )']" :key="op" class="eh-chip eh-op" @click="exprInsert('verExprInput', op, 'verForm.expr')">{{ op.trim() }}</span>
+                      <el-button type="text" size="mini" icon="el-icon-magic-stick" style="margin-left: auto;" @click="autoAddSymbols">从表达式补全契约</el-button>
+                    </div>
+                  </div>
                   <el-input
                     v-model="verForm.display"
                     size="mini"
@@ -1310,6 +1337,43 @@ export default {
       if (!type) return '当前对象类型'
       const source = this.objectTypes.find(t => t.objectTypeCode === type.objectTypeCode)
       return (source && source.name) || type.name || '当前对象类型'
+    },
+    /** 表达式辅助：向目标输入框插入符号/运算符（refName 为 el-input ref） */
+    exprInsert(refName, text, target) {
+      const el = this.$refs[refName] && this.$refs[refName][0]
+      const input = el && (el.$el.querySelector('textarea, input') || el.$el.querySelector('input'))
+      if (!input) {
+        // 兜底：直接追加
+        this[target] = (this[target] || '') + text
+        return
+      }
+      const start = input.selectionStart != null ? input.selectionStart : (this[target] || '').length
+      const end = input.selectionEnd != null ? input.selectionEnd : start
+      const cur = this[target] || ''
+      this[target] = cur.slice(0, start) + text + cur.slice(end)
+      this.$nextTick(() => { input.focus(); input.setSelectionRange(start + text.length, start + text.length) })
+    },
+    /** 表达式引用即时校验：返回 {missing:[], known:[]}（known 为本类型已登记参数符号） */
+    exprCheck(expr, scopeSymbols) {
+      const used = Array.from(new Set(String(expr || '').match(/[A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*/g) || []))
+      const known = new Set(scopeSymbols || [])
+      const missing = used.filter(sym => !known.has(sym))
+      const hit = used.filter(sym => known.has(sym))
+      return { used, missing, hit }
+    },
+    /** 参数弹窗的计算式校验提示（computed 不可传参，用方法） */
+    paramCalcCheck() {
+      const symbols = this.paramGroups.filter(g => g.fields && g.fields[0] && g.fields[0].symbol).map(g => g.fields[0].symbol)
+      const self = this.paramGroupForm.fields && this.paramGroupForm.fields[0] && this.paramGroupForm.fields[0].symbol
+      if (self) { const i = symbols.indexOf(self); if (i > -1) symbols.splice(i, 1) }
+      return this.exprCheck(this.paramGroupForm.calcExpr, symbols)
+    },
+    /** 可引用参数符号列表（全部已登记参数，排除当前编辑中参数自身） */
+    availableParamSymbols() {
+      const selfCode = this.paramGroupForm.paramGroupCode
+      return this.paramGroups
+        .filter(g => g.paramGroupCode !== selfCode && g.fields && g.fields[0] && g.fields[0].symbol)
+        .map(g => ({ symbol: g.fields[0].symbol, name: g.fields[0].name || g.name, unit: g.fields[0].unit }))
     },
     /** 公共参数单条视图：fields[0] 的单位（新增/编辑表单直接读写） */
     unitOfFirstField: {
@@ -2634,6 +2698,18 @@ export default {
 .uo-name { font-size: 12px; color: #3d5270; min-width: 90px; }
 .uo-declared { font-size: 11px; color: #8a99ad; min-width: 90px; }
 .calc-chip { display: inline-block; margin-left: 8px; padding: 0 6px; background: #eef7ee; color: #2b7a3d; border: 1px solid #c3e2c8; border-radius: 8px; font-size: 10px; line-height: 16px; }
+.expr-helper { margin-top: 6px; padding: 8px 10px; background: #f7fafd; border: 1px solid #d9e6f5; border-radius: 6px; }
+.eh-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.eh-row:last-child { margin-bottom: 0; }
+.eh-label { font-size: 11px; color: #7a8ba0; min-width: 30px; }
+.eh-chip { display: inline-block; padding: 1px 8px; background: #eef3fa; border: 1px solid #c9dcf2; border-radius: 10px; font-size: 11px; color: #2b5fad; cursor: pointer; line-height: 18px; }
+.eh-chip:hover { background: #dce8f7; }
+.eh-chip.eh-op { background: #f0f2f5; border-color: #d5dae2; color: #47566b; min-width: 26px; text-align: center; }
+.eh-empty { font-size: 11px; color: #9aa7b8; }
+.eh-check { font-size: 11px; margin-top: 2px; }
+.eh-check.is-ok { color: #2b7a3d; }
+.eh-check.is-bad { color: #c0392b; }
+
 .calc-hint { font-size: 11px; color: #7a8ba0; line-height: 1.5; margin-top: 4px; }
 
 .uo-chip { display: inline-block; margin-left: 6px; padding: 0 6px; background: #fff4e0; color: #b07a1a; border: 1px solid #f0d9a8; border-radius: 8px; font-size: 10px; line-height: 16px; }
