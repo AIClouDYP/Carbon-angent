@@ -8,38 +8,6 @@
           碳核算规则中心 —— 统一管理计算口径、变量契约和版本：由计算引擎执行，由任务快照保证结果可复现。
         </div>
       </div>
-      <div class="header-right">
-        <el-tag size="mini" effect="plain" type="info">设计版 · 数据本地</el-tag>
-        <el-popover placement="bottom-end" width="430" trigger="click" popper-class="flow-guide-pop">
-          <div class="flow-guide">
-            <div class="fg-title"><i class="el-icon-magic-stick"></i> 加一条公式，只要四步</div>
-            <ol class="fg-steps">
-              <li>
-                <b>建公式族</b> —— 左侧目录标题旁「新建公式族」，或点一个
-                <span class="fg-chip is-gap">缺口</span> 的「补公式族」。族只记业务语义（场景/对象/指标/单位），不含公式。
-              </li>
-              <li>
-                <b>建版本草稿</b> —— 进「公式目录」选中这个指标，点右上角
-                <span class="fg-chip">新建版本草稿</span>；老指标要改公式，就在时间轴上点
-                <span class="fg-chip">基于此版本新建草稿</span>。老公式会自动带过来，只改要改的。
-              </li>
-              <li>
-                <b>写公式 + 补契约</b> —— 弹窗里写表达式（如 <code>AR * NCV * EF</code>），再补每个变量的
-                <b>单位和来源</b>；点「从表达式补全」可自动把用到的变量补进契约表。右侧体检全绿再保存。
-              </li>
-              <li>
-                <b>发布</b> —— 保存后是草稿，在时间轴点
-                <span class="fg-chip">发布</span>；被闸门拦住时会告诉你差什么。发布后不可改，要改就再来一轮。
-              </li>
-            </ol>
-            <div class="fg-foot">
-              记住一条线：<b>族 → 版本 → 草稿 → 发布</b>。发布后的公式只能新建版本改，单位和来源永远跟着版本走。
-            </div>
-          </div>
-          <el-button slot="reference" size="mini" icon="el-icon-magic-stick">怎么加公式？</el-button>
-        </el-popover>
-        <el-button size="mini" icon="el-icon-refresh" @click="load">刷新数据</el-button>
-      </div>
     </div>
 
     <!-- 顶部概览：数字同时是待处理快速入口 -->
@@ -2645,7 +2613,6 @@ export default {
 }
 .page-title i { color: var(--primary); }
 .page-desc { font-size: 12px; color: var(--text-muted); margin: 6px 0 0; line-height: 1.5; }
-.header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
 /* 概览条 */
 .overview-bar {
@@ -3093,14 +3060,8 @@ export default {
 .ph-actions-tip { font-size: 11px; color: #94a3b8; }
 
 /* 页头用法引导 */
-.flow-guide { font-size: 12px; line-height: 1.75; color: #475569; }
-.fg-title { font-weight: 700; font-size: 13px; color: #0f172a; margin-bottom: 8px; }
-.fg-steps { margin: 0; padding-left: 18px; }
 .fg-steps li { margin-bottom: 7px; }
-.fg-chip { display: inline-block; padding: 0 5px; border: 1px solid #d5deea; border-radius: 4px; font-size: 11px; color: #409eff; background: #f4f9ff; white-space: nowrap; }
 .fg-chip.is-gap { color: #f56c6c; border-color: #f6c6c6; background: #fff5f5; }
-.fg-foot { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; font-size: 11px; color: #7c8ba1; }
-
 /* 滚动条 */
 .tree-scroll::-webkit-scrollbar,
 .catalog-right::-webkit-scrollbar,
