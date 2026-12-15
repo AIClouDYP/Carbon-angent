@@ -1418,8 +1418,9 @@ export default {
       this.loadError = ''
       try {
         const server = await getFormulaCatalog()
-        if (!server || !Array.isArray(server.families) || !server.families.length) {
-          throw new Error('公式库接口未返回数据，请先执行数据库初始化')
+        // 空库是合法状态（人工重建场景）：接口正常返回即加载成功，空态由目录树/工作区引导
+        if (!server || !Array.isArray(server.families)) {
+          throw new Error('公式库接口响应异常，请检查后端服务')
         }
         this.families = server.families
         this.versions = server.versions || []
