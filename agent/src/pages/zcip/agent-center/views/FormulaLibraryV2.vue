@@ -8,38 +8,6 @@
           碳核算规则中心 —— 统一管理计算口径、变量契约和版本：由计算引擎执行，由任务快照保证结果可复现。
         </div>
       </div>
-      <div class="header-right">
-        <el-tag size="mini" effect="plain" type="info">设计版 · 数据本地</el-tag>
-        <el-popover placement="bottom-end" width="430" trigger="click" popper-class="flow-guide-pop">
-          <div class="flow-guide">
-            <div class="fg-title"><i class="el-icon-magic-stick"></i> 加一条公式，只要四步</div>
-            <ol class="fg-steps">
-              <li>
-                <b>建公式族</b> —— 左侧目录标题旁「新建公式族」，或点一个
-                <span class="fg-chip is-gap">缺口</span> 的「补公式族」。族只记业务语义（场景/对象/指标/单位），不含公式。
-              </li>
-              <li>
-                <b>建版本草稿</b> —— 进「公式目录」选中这个指标，点右上角
-                <span class="fg-chip">新建版本草稿</span>；老指标要改公式，就在时间轴上点
-                <span class="fg-chip">基于此版本新建草稿</span>。老公式会自动带过来，只改要改的。
-              </li>
-              <li>
-                <b>写公式 + 补契约</b> —— 弹窗里写表达式（如 <code>AR * NCV * EF</code>），再补每个变量的
-                <b>单位和来源</b>；点「从表达式补全」可自动把用到的变量补进契约表。右侧体检全绿再保存。
-              </li>
-              <li>
-                <b>发布</b> —— 保存后是草稿，在时间轴点
-                <span class="fg-chip">发布</span>；被闸门拦住时会告诉你差什么。发布后不可改，要改就再来一轮。
-              </li>
-            </ol>
-            <div class="fg-foot">
-              记住一条线：<b>族 → 版本 → 草稿 → 发布</b>。发布后的公式只能新建版本改，单位和来源永远跟着版本走。
-            </div>
-          </div>
-          <el-button slot="reference" size="mini" icon="el-icon-magic-stick">怎么加公式？</el-button>
-        </el-popover>
-        <el-button size="mini" icon="el-icon-refresh" @click="load">刷新数据</el-button>
-      </div>
     </div>
 
     <!-- 顶部概览：数字同时是待处理快速入口 -->
@@ -154,7 +122,7 @@
           </div>
           <div class="panel-section">
             <div class="panel-section-title"><i class="el-icon-folder-opened"></i> 计算对象类型 <span class="panel-section-hint">点击左侧对象类型节点，管理其具体排放源、参数和指标</span></div>
-            <el-table :data="scenarioObjectTypes" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有计算对象类型，请先新增">
+            <el-table :data="scenarioObjectTypes" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有计算对象类型，请先新增" @row-click="openObjectTypeFromRow" class="is-clickable-rows">
               <el-table-column label="对象类型" min-width="210"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.objectTypeCode }}</code></template></el-table-column>
               <el-table-column label="指标数" width="100"><template slot-scope="{ row }">{{ families.filter(f => f.scenario === row.scenario && f.object === row.objectCode && !f.reuseOf).length }}</template></el-table-column>
               <el-table-column label="状态" width="100"><template slot-scope="{ row }"><el-tag size="mini" type="success" effect="plain">{{ row.status === 'active' ? '启用' : row.status }}</el-tag></template></el-table-column>
@@ -182,55 +150,75 @@
             </div>
           </div>
           <div class="obj-stat-grid">
-            <div><b>{{ objectTypeSources.length }}</b><span>具体排放源</span></div>
-            <div><b>{{ objectTypeParamGroups.length }}</b><span>计算参数组</span></div>
-            <div><b>{{ objectTypeFamilies.length }}</b><span>计算指标</span></div>
-            <div><b>{{ objectTypeBindings.length }}</b><span>绑定关系</span></div>
+            <div class="obj-stat" :class="{ 'is-active': objActiveTab === 'params' }" @click="objActiveTab = 'params'"><b>{{ objectTypeParamGroups.length }}</b><span>公共参数</span></div>
+            <div class="obj-stat" :class="{ 'is-active': objActiveTab === 'families' }" @click="objActiveTab = 'families'"><b>{{ objectTypeFamilies.length }}</b><span>计算指标</span></div>
+            <div v-if="!selectedTypeIsAggregate" class="obj-stat" :class="{ 'is-active': objActiveTab === 'sources' }" @click="objActiveTab = 'sources'"><b>{{ objectTypeSources.length }}</b><span>具体排放源</span></div>
           </div>
 
-          <div class="panel-section obj-section">
-            <div class="panel-section-title">
-              <i class="el-icon-collection"></i> 具体排放源
-              <span class="panel-section-hint">只保存实例参数与绑定，不复制公式</span>
-              <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openSourceObjectEditor(selectedObjectType)">新增排放源</el-button>
-            </div>
-            <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源">
-              <el-table-column label="对象" min-width="150"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code></template></el-table-column>
-              <el-table-column label="活动数据口径" min-width="210"><template slot-scope="{ row }"><code>{{ row.activityBasis || '—' }}</code></template></el-table-column>
-              <el-table-column label="因子匹配" min-width="180"><template slot-scope="{ row }"><code>{{ row.factorMatch || '—' }}</code></template></el-table-column>
-              <el-table-column label="绑定计算指标" min-width="210"><template slot-scope="{ row }"><code>{{ bindingOfSource(row.sourceObjectCode).familyCode || '未绑定' }}</code></template></el-table-column>
-              <el-table-column label="参数组版本" width="150"><template slot-scope="{ row }"><span>{{ bindingOfSource(row.sourceObjectCode).paramGroupVersion || '—' }}</span></template></el-table-column>
-            </el-table>
-          </div>
-
-          <div class="panel-section obj-section">
-            <div class="panel-section-title">
-              <i class="el-icon-set-up"></i> 计算参数
-              <span class="panel-section-hint">参数组版本供多个计算指标复用</span>
-            </div>
-            <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算参数组">
-              <el-table-column label="参数组" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
-              <el-table-column label="量纲" width="120" prop="dimension"></el-table-column>
-              <el-table-column label="字段契约" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
-              <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" type="success" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
-            </el-table>
-          </div>
-
-          <div class="panel-section obj-section">
-            <div class="panel-section-title">
-              <i class="el-icon-data-line"></i> 计算指标
-              <span class="panel-section-hint">从左侧目录点击指标，进入公式编辑</span>
-              <el-button v-if="!selectedObjectType.isReuseGroup" size="mini" type="primary" plain icon="el-icon-plus" @click="openFamilyEditorForObjectType">新增计算指标</el-button>
-            </div>
-            <el-table :data="objectTypeFamilies" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算指标">
-              <el-table-column label="指标" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.indicator }}</span><code class="obj-table-code">{{ row.indicatorCode || '—' }}</code></template></el-table-column>
-              <el-table-column label="计算指标 / 公式族" min-width="230"><template slot-scope="{ row }"><span>{{ row.name }}</span><code class="obj-table-code">{{ row.familyCode }}</code></template></el-table-column>
-              <el-table-column label="方法" width="120"><template slot-scope="{ row }">{{ methodName(row.method) }}</template></el-table-column>
-              <el-table-column label="单位" width="120" prop="unit"></el-table-column>
-              <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="familyStatusType(row.familyStatus)" effect="plain">{{ row.familyStatus }}</el-tag></template></el-table-column>
-            </el-table>
-            <div class="obj-section-foot">计算指标节点已同步到左侧对象类型下；请在左侧点击指标节点编辑公式。</div>
-          </div>
+          <el-tabs v-model="objActiveTab" class="obj-tabs">
+            <el-tab-pane label="公共参数" name="params">
+              <div class="panel-section obj-section" id="objsec-params">
+                <div class="panel-section-title">
+                  <i class="el-icon-set-up"></i> 公共参数
+                  <span class="panel-section-hint">本对象类型下可复用的参数口径；指标版本引用后按此取值与单位</span>
+                  <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openParamGroupEditor()">新增参数</el-button>
+                </div>
+                <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无公共参数">
+                  <el-table-column label="参数" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
+                  <el-table-column label="说明" width="120" prop="dimension"></el-table-column>
+                  <el-table-column label="包含参数" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
+                  <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="row.status === 'published' ? 'success' : row.status === 'retired' ? 'danger' : 'info'" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
+                  <el-table-column label="操作" width="150">
+                    <template slot-scope="{ row }">
+                      <el-button v-if="row.status === 'draft'" type="text" size="mini" @click.stop="editParamGroup(row)">编辑</el-button>
+                      <el-button v-if="row.status === 'draft'" type="text" size="mini" @click.stop="publishParamGroup(row)">发布</el-button>
+                      <el-button v-if="row.status === 'published'" type="text" size="mini" @click.stop="viewParamGroup(row)">查看</el-button>
+                      <el-button v-if="row.status === 'published'" type="text" size="mini" class="is-warn" @click.stop="retireParamGroup(row)">停用</el-button>
+                      <el-button v-if="row.status === 'retired'" type="text" size="mini" @click.stop="restoreParamGroup(row)">恢复</el-button>
+                      <el-button v-if="row.status !== 'published'" type="text" size="mini" class="is-danger" @click.stop="removeParamGroup(row)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane label="计算指标" name="families">
+              <div class="panel-section obj-section" id="objsec-families">
+                <div class="panel-section-title">
+                  <i class="el-icon-data-line"></i> 计算指标
+                  <span class="panel-section-hint">按对象直接归属展示；独立参数在各指标版本 inputs 里维护</span>
+                  <el-button v-if="!selectedObjectType.isReuseGroup" size="mini" type="primary" plain icon="el-icon-plus" @click="openFamilyEditorForObjectType">新增计算指标</el-button>
+                </div>
+                <el-table :data="objectTypeFamilies" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算指标——从目录「缺口」或右上角「新增计算指标」创建">
+                  <el-table-column label="指标" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.indicator }}</span><code class="obj-table-code">{{ row.indicatorCode || '—' }}</code></template></el-table-column>
+                  <el-table-column label="计算指标 / 公式族" min-width="230"><template slot-scope="{ row }"><span>{{ row.name }}</span><code class="obj-table-code">{{ row.familyCode }}</code></template></el-table-column>
+                  <el-table-column label="方法" width="120"><template slot-scope="{ row }">{{ methodName(row.method) }}</template></el-table-column>
+                  <el-table-column label="单位" width="120" prop="unit"></el-table-column>
+                  <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="familyStatusType(row.familyStatus)" effect="plain">{{ row.familyStatus }}</el-tag></template></el-table-column>
+                </el-table>
+                <div class="obj-section-foot">计算指标节点已同步到左侧对象类型下；请在左侧点击指标节点编辑公式。</div>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane v-if="!selectedTypeIsAggregate" label="具体排放源" name="sources">
+              <div class="panel-section obj-section" id="objsec-sources">
+                <div class="panel-section-title">
+                  <i class="el-icon-collection"></i> 具体排放源
+                  <span class="panel-section-hint">只保存实例参数与绑定，不复制公式</span>
+                  <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openSourceObjectEditor(selectedObjectType)">新增排放源</el-button>
+                </div>
+                <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源——在该对象类型下点「新增排放源」创建实例；指标本身不依赖排放源">
+                  <el-table-column label="对象" min-width="170"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code><span v-if="unitOverridesOf(row)" class="uo-chip" :title="unitOverridesText(row)">{{ unitOverridesText(row) }}</span></template></el-table-column>
+                  <el-table-column label="绑定计算指标" min-width="210"><template slot-scope="{ row }"><code>{{ bindingOfSource(row.sourceObjectCode).familyCode || '未绑定' }}</code></template></el-table-column>
+                  <el-table-column label="参数集版本" width="150"><template slot-scope="{ row }"><span>{{ bindingOfSource(row.sourceObjectCode).paramGroupVersion || '—' }}</span></template></el-table-column>
+                  <el-table-column label="操作" width="120">
+                    <template slot-scope="{ row }">
+                      <el-button type="text" size="mini" @click.stop="editSourceObject(row)">编辑</el-button>
+                      <el-button type="text" size="mini" class="is-danger" @click.stop="removeSourceObject(row)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </el-tab-pane>
+          </el-tabs>
         </div>
 
         <!-- 目录中间节点：对象类型组 / 计算对象 -->
@@ -655,10 +643,15 @@
         <span>所属场景：{{ selectedScenarioLabel || scenarioName(objectTypeForm.scenario) }}。新增后显示为该场景下的对象类型节点。</span>
       </div>
       <el-form :model="objectTypeForm" label-width="108px" size="small" style="margin-top: 14px;">
-        <el-form-item label="对象类型名称" required><el-input v-model="objectTypeForm.name" placeholder="如：燃料燃烧"></el-input></el-form-item>
-        <el-form-item label="对象类型编码" required><el-input v-model="objectTypeForm.objectTypeCode" :disabled="objectTypeEditorMode === 'edit'" placeholder="OT-FUEL-COMBUSTION"></el-input></el-form-item>
-        <el-form-item label="对象编码"><el-input v-model="objectTypeForm.objectCode" placeholder="O-FUEL"></el-input></el-form-item>
-        <el-form-item label="负责人"><el-input v-model="objectTypeForm.owner"></el-input></el-form-item>
+        <el-form-item label="对象类型名称" required>
+          <el-input v-model="objectTypeForm.name" placeholder="如：燃料燃烧" @blur="autoFillObjectTypeCode"></el-input>
+        </el-form-item>
+        <el-form-item label="类型形态">
+          <el-checkbox v-model="objectTypeForm.aggregate" :disabled="objectTypeEditorMode === 'edit'">聚合型（园区整体/组织整体等——指标直接挂在类型下，无具体排放源）</el-checkbox>
+        </el-form-item>
+        <el-form-item label="对象类型编码">
+          <el-input v-model="objectTypeForm.objectTypeCode" disabled><template slot="append">自动生成</template></el-input>
+        </el-form-item>
       </el-form>
       <span slot="footer">
         <el-button size="small" @click="objectTypeEditorVisible = false">取消</el-button>
@@ -667,38 +660,28 @@
     </el-dialog>
 
     <!-- 新增具体排放源对象：默认只填名称和编码，绑定继承当前对象类型 -->
-    <el-dialog :visible.sync="objectFormVisible" title="新增具体排放源对象" width="560px" append-to-body>
+    <el-dialog :visible.sync="objectFormVisible" :title="sourceEditorMode ? '编辑具体排放源' : '新增具体排放源对象'" width="560px" append-to-body>
       <div class="object-inherit-tip">
         <i class="el-icon-connection"></i>
-        <span>继承自「{{ objectTypeDisplayName }}」；计算指标、参数组和因子策略沿用该对象类型，不复制公式。</span>
+        <span>继承自「{{ objectTypeDisplayName }}」；计算指标、公共参数和因子策略沿用该对象类型，不复制公式。</span>
       </div>
       <el-form :model="objectForm" label-width="96px" size="small" style="margin-top: 14px;">
         <el-form-item label="对象名称" required>
-          <el-input v-model="objectForm.name" placeholder="如：天然气" maxlength="40" show-word-limit></el-input>
+          <el-input v-model="objectForm.name" placeholder="如：天然气" maxlength="40" show-word-limit @blur="autoFillSourceCode"></el-input>
         </el-form-item>
-        <el-form-item label="对象编码" required>
-          <el-input v-model="objectForm.sourceObjectCode" placeholder="SRC-NATURAL-GAS"></el-input>
+        <el-form-item label="对象编码">
+          <el-input v-model="objectForm.sourceObjectCode" disabled><template slot="append">自动生成</template></el-input>
         </el-form-item>
-        <div class="object-advanced-toggle">
-          <el-button type="text" size="mini" :icon="objectAdvanced ? 'el-icon-arrow-up' : 'el-icon-arrow-down'" @click="objectAdvanced = !objectAdvanced">
-            {{ objectAdvanced ? '收起高级设置' : '高级设置（可选）' }}
-          </el-button>
-        </div>
-        <div v-if="objectAdvanced" class="object-advanced-box">
-          <el-form-item label="活动数据口径"><el-input v-model="objectForm.activityBasis" placeholder="留空继承对象类型"></el-input></el-form-item>
-          <el-form-item label="因子匹配条件"><el-input v-model="objectForm.factorMatch" placeholder="留空继承对象类型"></el-input></el-form-item>
-          <el-form-item label="适用标准"><el-input v-model="objectForm.standardCodes" placeholder="留空继承对象类型"></el-input></el-form-item>
-          <el-form-item label="覆盖计算指标">
-            <el-select v-model="objectForm.familyCode" filterable clearable placeholder="默认继承" style="width: 100%;">
-              <el-option v-for="f in objectTypeFamilies" :key="f.familyCode" :label="f.indicator + ' · ' + f.familyCode" :value="f.familyCode"></el-option>
-            </el-select>
-          </el-form-item>
-          <el-form-item label="覆盖参数组">
-            <el-select v-model="objectForm.paramGroupCode" clearable placeholder="默认继承" style="width: 60%;" @change="syncParamGroupVersion">
-              <el-option v-for="g in objectTypeParamGroups" :key="g.paramGroupCode + '@' + g.version" :label="g.name + ' · ' + g.version" :value="g.paramGroupCode"></el-option>
-            </el-select>
-            <el-input v-model="objectForm.paramGroupVersion" style="width: 36%; margin-left: 8px;" placeholder="版本"></el-input>
-          </el-form-item>
+        <div v-if="sourceEditorMode && unitOverrideRows.length" class="unit-override-block" style="margin: 0 0 8px;">
+            <div class="uo-title">单位覆盖（源级口径）</div>
+            <div class="uo-hint">同一公式族服务多个排放源时，可为该源覆盖参数单位（如燃气 AD 用 Nm³）。留空 = 用版本声明单位。</div>
+            <div v-for="r in unitOverrideRows" :key="r.symbol" class="uo-row">
+              <code class="uo-symbol">{{ r.symbol }}</code>
+              <span class="uo-name">{{ r.name }}</span>
+              <span class="uo-declared">声明：{{ r.declaredUnit || '—' }}</span>
+              <el-input v-model="r.unit" size="mini" style="width: 120px;" placeholder="单位"></el-input>
+              <el-checkbox v-model="r.overridden" size="mini">覆盖</el-checkbox>
+            </div>
         </div>
       </el-form>
       <span slot="footer">
@@ -707,11 +690,35 @@
       </span>
     </el-dialog>
 
+    <!-- 公共参数新建/编辑 -->
+    <el-dialog :visible.sync="paramGroupEditorVisible" :title="paramGroupEditorMode ? '编辑公共参数' : '新增公共参数'" width="640px" append-to-body>
+      <el-form :model="paramGroupForm" label-width="96px" size="small">
+        <el-form-item label="参数名称" required>
+          <el-input v-model="paramGroupForm.name" placeholder="如：低位发热量" @blur="autoFillParamGroupCode"></el-input>
+        </el-form-item>
+        <el-form-item label="参数编码">
+          <el-input v-model="paramGroupForm.paramGroupCode" disabled><template slot="append">自动生成</template></el-input>
+        </el-form-item>
+        <el-form-item label="单位" required>
+          <el-input v-model="unitOfFirstField" placeholder="如：t / Nm³ / kWh"></el-input>
+        </el-form-item>
+        <el-form-item label="符号">
+          <el-input v-model="symbolOfFirstField" placeholder="表达式变量符号，如 NCV"></el-input>
+        </el-form-item>
+        <el-form-item label="说明">
+          <el-input type="textarea" :rows="2" v-model="paramGroupForm.dimension" placeholder="口径与来源说明（可选）"></el-input>
+        </el-form-item>
+      </el-form>
+      <span slot="footer">
+        <el-button size="small" @click="paramGroupEditorVisible = false">取消</el-button>
+        <el-button size="small" type="primary" @click="saveParamGroup">保存</el-button>
+      </span>
+    </el-dialog>
     <!-- 公式族新建/编辑 -->
     <el-dialog :visible.sync="familyEditorVisible" :title="familyEditorMode ? '编辑公式族（元数据）' : '新建公式族'" width="560px" append-to-body>
       <el-form :model="familyForm" label-width="96px" size="small">
         <el-form-item label="公式族编码">
-          <el-input v-model="familyForm.familyCode" :disabled="familyEditorMode" placeholder="CALC-场景-对象-指标"></el-input>
+          <el-input v-model="familyForm.familyCode" disabled><template slot="append">{{ familyEditorMode ? '系统分配' : '自动生成' }}</template></el-input>
         </el-form-item>
         <el-form-item label="名称">
           <el-input v-model="familyForm.name"></el-input>
@@ -730,14 +737,11 @@
           </el-select>
         </el-form-item>
         <el-form-item label="核算指标">
-          <el-input v-model="familyForm.indicator" style="width: 62%; margin-right: 6px;"></el-input>
+          <el-input v-model="familyForm.indicator" style="width: 62%; margin-right: 6px;" @blur="autoFillFamilyCode"></el-input>
           <el-input v-model="familyForm.unit" style="width: 34%;" placeholder="单位"></el-input>
         </el-form-item>
         <el-form-item label="业务含义">
           <el-input type="textarea" :rows="3" v-model="familyForm.meaning"></el-input>
-        </el-form-item>
-        <el-form-item label="负责人">
-          <el-input v-model="familyForm.owner"></el-input>
         </el-form-item>
         <el-alert
           type="info"
@@ -982,7 +986,7 @@ import {
   objectName, scenarioName, boundaryName, methodName, metricTypeName, metricTypeColor
 } from '../data/formulaLibraryV2'
 import { evaluateExpression } from '../data/formulaEvaluate'
-import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject } from '@/api/formulas'
+import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap, updateFormulaSourceObject, deleteFormulaSourceObject, createFormulaParamGroup, updateFormulaParamGroup, deleteFormulaParamGroup, retireFormulaParamGroup, restoreFormulaParamGroup, updateFormulaBinding } from '@/api/formulas'
 
 
 function clone(o) {
@@ -1002,7 +1006,7 @@ function hasUnverifiedRef(version) {
   return (version.standardRefs || []).some(ref => !ref.verified)
 }
 
-function buildProcessingTree(families, versions, demands, filter, layer, objectTypes, sourceObjects) {
+function buildProcessingTree(families, versions, demands, filter, layer, objectTypes, sourceObjects, serverGaps) {
   const mode = filter || 'all'
   const tree = []
   const orderedScenarios = V2_SCENARIOS
@@ -1102,13 +1106,25 @@ function buildProcessingTree(families, versions, demands, filter, layer, objectT
   })
 
   const gaps = buildCoverage(demands, families, versions).rows.filter(r => r.state === 'gap')
+  const serverGapNodes = (serverGaps || []).map(g => ({
+    key: 'SV:' + g.formulaCode,
+    indicatorName: g.name || g.formulaCode,
+    indicatorUnit: g.resultUnit || '',
+    scenario: '',
+    _serverGap: true,
+    standardCode: g.standardCode,
+    standardName: g.standardName,
+    expression: g.expression,
+    clause: g.clause,
+    formulaCode: g.formulaCode
+  }))
   if (gaps.length && (mode === 'all' || mode === 'gap')) {
     tree.push({
       id: 'scn-GAP',
       label: '需求缺口（有需求无公式）',
       level: 'scenario',
       icon: 'el-icon-warning-outline',
-      children: gaps.map(d => ({
+      children: gaps.concat(serverGapNodes).map(d => ({
         id: 'gap-' + d.key,
         label: d.indicatorName,
         level: 'indicator',
@@ -1132,6 +1148,15 @@ export default {
       loadError: '',
       families: [],
       versions: [],
+      serverGaps: [],
+      serverGapSummary: null,
+      objActiveTab: 'families',
+      sourceEditorMode: false,
+      unitOverrideRows: [],
+      _unitOverrideOriginal: null,
+      paramGroupEditorVisible: false,
+      paramGroupEditorMode: false,
+      paramGroupForm: { paramGroupCode: '', version: '', name: '', dimension: '', fields: [] },
       snapshots: [],
       objectTypes: [],
       sourceObjects: [],
@@ -1164,7 +1189,6 @@ export default {
       familyForm: { familyCode: '', name: '', scenario: '', object: '', indicator: '', unit: '', meaning: '', owner: '' },
       // 具体排放源对象
       objectFormVisible: false,
-      objectAdvanced: false,
       objectForm: this.emptyObjectForm(),
       // 原地修改（仅描述域）
       metaEditVisible: false,
@@ -1262,7 +1286,7 @@ export default {
       return buildCoverage(V2_DEMANDS, this.families, this.versions)
     },
     processingCatalogTree() {
-      return buildProcessingTree(this.families, this.versions, V2_DEMANDS, this.processingFilter, 'all', this.objectTypes, this.sourceObjects)
+      return buildProcessingTree(this.families, this.versions, V2_DEMANDS, this.processingFilter, 'all', this.objectTypes, this.sourceObjects, this.serverGaps)
     },
     catalogTree() {
       return this.processingCatalogTree
@@ -1283,15 +1307,27 @@ export default {
       const source = this.objectTypes.find(t => t.objectTypeCode === type.objectTypeCode)
       return (source && source.name) || type.name || '当前对象类型'
     },
+    /** 公共参数单条视图：fields[0] 的单位（新增/编辑表单直接读写） */
+    unitOfFirstField: {
+      get() { return (this.paramGroupForm.fields && this.paramGroupForm.fields[0] && this.paramGroupForm.fields[0].unit) || '' },
+      set(v) { if (this.paramGroupForm.fields && this.paramGroupForm.fields[0]) this.paramGroupForm.fields[0].unit = v }
+    },
+    symbolOfFirstField: {
+      get() { return (this.paramGroupForm.fields && this.paramGroupForm.fields[0] && this.paramGroupForm.fields[0].symbol) || '' },
+      set(v) { if (this.paramGroupForm.fields && this.paramGroupForm.fields[0]) this.paramGroupForm.fields[0].symbol = v }
+    },
+    /** 聚合型对象类型：指标直接挂在类型下，无排放源实例语义（园区整体/组织整体/工厂整体/排放类别） */
+    selectedTypeIsAggregate() {
+      const t = this.selectedObjectType
+      return !!(t && t.aggregate)
+    },
+    /** 计算指标：与目录树同一口径——按公式族 object 字段匹配，不依赖绑定表 */
     objectTypeFamilies() {
       if (!this.selectedObjectType) return []
       if (this.selectedObjectType.isReuseGroup) {
         return (this.selectedObjectType.children || []).flatMap(c => c.families || [])
       }
-      const codes = this.objectTypeBindings
-        .filter(b => b.objectTypeCode === this.selectedObjectType.objectTypeCode)
-        .map(b => b.familyCode)
-      return Array.from(new Set(codes)).map(code => this.families.find(f => f.familyCode === code)).filter(Boolean)
+      return this.families.filter(f => f.object === this.selectedObjectType.objectCode && !f.reuseOf)
     },
     objectTypeSources() {
       if (!this.selectedObjectType || this.selectedObjectType.isReuseGroup) return []
@@ -1301,15 +1337,40 @@ export default {
       if (!this.selectedObjectType || this.selectedObjectType.isReuseGroup) return []
       return this.objectBindings.filter(b => b.objectTypeCode === this.selectedObjectType.objectTypeCode)
     },
+    /**
+     * 公共参数组：本对象类型下可复用的字段契约。
+     * 口径：① 被本类型下公式族显式引用（paramGroupRef）的参数组；② 已有绑定引用的参数组；
+     * ③ 场景内未被专属类型占用的其余参数组（公共资产默认可见）。独立参数在指标版本 inputs 维护，不在此列。
+     */
     objectTypeParamGroups() {
-      if (!this.selectedObjectType) return []
+      if (!this.selectedObjectType || this.selectedObjectType.isReuseGroup) return []
+      const type = this.selectedObjectType
+      const famCodes = this.objectTypeFamilies.map(f => f.familyCode)
+      const famsOf = this.families.filter(f => famCodes.indexOf(f.familyCode) > -1)
+      const referenced = new Set()
+      famsOf.forEach(f => {
+        (this.versions || []).filter(v => v.familyCode === f.familyCode).forEach(v => {
+          const ref = v.paramGroupRef || (v.inputs && v.inputs.paramGroupRef) || ''
+          if (ref) referenced.add(ref)
+        })
+      })
+      this.objectTypeBindings.forEach(b => {
+        if (b.paramGroupCode) referenced.add(b.paramGroupCode + '@' + b.paramGroupVersion)
+      })
+      const visible = this.paramGroups.filter(g => {
+        const key = g.paramGroupCode + '@' + g.version
+        if (referenced.has(key)) return true
+        const usedElsewhere = this.objectBindings.some(b => b.paramGroupCode === g.paramGroupCode &&
+          b.objectTypeCode && b.objectTypeCode !== type.objectTypeCode)
+        return !usedElsewhere
+      })
       const seen = new Set()
-      return this.objectTypeBindings.map(b => {
-        const key = b.paramGroupCode + '@' + b.paramGroupVersion
-        if (seen.has(key)) return null
+      return visible.filter(g => {
+        const key = g.paramGroupCode + '@' + g.version
+        if (seen.has(key)) return false
         seen.add(key)
-        return this.paramGroups.find(g => g.paramGroupCode === b.paramGroupCode && g.version === b.paramGroupVersion)
-      }).filter(Boolean)
+        return true
+      })
     },
     currentModelContract() {
       if (!this.selectedFamily || !this.currentVersion) return null
@@ -1367,6 +1428,14 @@ export default {
         this.paramGroups = server.paramGroups || []
         this.objectBindings = server.bindings || []
         this.snapshots = []
+        try {
+          const gapResp = await getCoverageGap()
+          this.serverGaps = (gapResp && gapResp.gaps) || []
+          this.serverGapSummary = (gapResp && gapResp.summary) || null
+        } catch (gapErr) {
+          this.serverGaps = []
+          this.serverGapSummary = null
+        }
         this.normalizeDigests()
         this.selectedFamily = null
         this.selectedObjectType = null
@@ -1498,12 +1567,27 @@ export default {
       }
       if (target.family) this.openFamily(target.family, true)
     },
+    /** 场景视图对象类型行点击 → 直接进入对象类型工作区（与树节点点击等价） */
+    openObjectTypeFromRow(row) {
+      const type = this.objectTypes.find(t => t.objectTypeCode === row.objectTypeCode)
+      if (!type) return
+      this.selectedFamily = null
+      this.selectedObjectNode = null
+      this.selectedObjectType = type
+      this.currentVersion = null
+      this.objActiveTab = this.objectTypeFamilies.length ? 'families' : (this.objectTypeParamGroups.length ? 'params' : 'families')
+    },
     onCatalogNodeClick(data) {
       // 场景是顶层导航：记录新增上下文，但不切换右侧工作区
       if (!data) return
       if (data.level === 'scenario') {
         this.selectedScenarioCode = String(data.id || '').replace(/^scn-/, '')
         this.selectedScenarioLabel = data.label || ''
+        // 回到场景层：清掉对象类型/指标选中态，右侧切回场景工作区（对象类型列表）
+        this.selectedObjectType = null
+        this.selectedFamily = null
+        this.selectedObjectNode = null
+        this.currentVersion = null
         return
       }
       if (data.level === 'object') {
@@ -1559,6 +1643,8 @@ export default {
           status: 'active'
         }
       }
+      // 智能选签：有指标选指标，其次参数，空类型也落在指标（引导创建）
+      this.objActiveTab = this.objectTypeFamilies.length ? 'families' : (this.objectTypeParamGroups.length ? 'params' : 'families')
       this.currentVersion = null
     },
     openObjectType(objectType) {
@@ -1614,6 +1700,80 @@ export default {
       }
     },
 
+    /* ---------------- 编码自动生成 ---------------- */
+    /** 名称 → 拼音首字母缩写（覆盖库内常用词，未命中回退时间戳段） */
+    pinyinAbbr(name) {
+      const pairs = [
+        ['天然气', 'TRQ'], ['柴油', 'CY'], ['汽油', 'QY'],
+        ['燃料', 'RL'], ['燃烧', 'RS'], ['电力', 'DL'],
+        ['蒸汽', 'ZQ'], ['热力', 'RL'], ['工业过程', 'GYGC'],
+        ['排放', 'PF'], ['园区', 'YQ'], ['组织', 'ZZ'],
+        ['工厂', 'GC'], ['类别', 'LB'], ['产品', 'CP'],
+        ['能源', 'NY'], ['碳', 'T'], ['煤', 'M'],
+        ['参数', 'CS'], ['指标', 'ZB']
+      ]
+      let text = String(name || '')
+      let out = ''
+      pairs.forEach(kv => {
+        if (text.indexOf(kv[0]) > -1) { out += kv[1]; text = text.split(kv[0]).join('') }
+      })
+      // 剩余 ASCII 字符直接保留（英文名场景）
+      const ascii = text.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+      return (out + ascii).slice(0, 12)
+    },
+    /** 对象类型编码：OT-场景-拼音缩写，冲突时加序号 */
+    genObjectTypeCode(name, scenario) {
+      const base = 'OT-' + (scenario || 'X') + '-' + (this.pinyinAbbr(name) || Date.now().toString(36).toUpperCase().slice(-5))
+      let code = base; let i = 2
+      while (this.objectTypes.some(t => t.objectTypeCode === code)) { code = base + i; i++ }
+      return code
+    },
+    /** 排放源编码：SRC-拼音缩写，冲突时加序号 */
+    genSourceObjectCode(name) {
+      const base = 'SRC-' + (this.pinyinAbbr(name) || Date.now().toString(36).toUpperCase().slice(-5))
+      let code = base; let i = 2
+      while (this.sourceObjects.some(o => o.sourceObjectCode === code)) { code = base + i; i++ }
+      return code
+    },
+    /** 公共参数组编码：PG-拼音缩写，冲突时加序号 */
+    genParamGroupCode(name) {
+      const base = 'PG-' + (this.pinyinAbbr(name) || Date.now().toString(36).toUpperCase().slice(-5))
+      let code = base; let i = 2
+      while (this.paramGroups.some(g => g.paramGroupCode === code)) { code = base + i; i++ }
+      return code
+    },
+    autoFillObjectTypeCode() {
+      const f = this.objectTypeForm
+      if (this.objectTypeEditorMode === 'edit') return
+      if (!f.name || f.objectTypeCode) return
+      f.objectTypeCode = this.genObjectTypeCode(f.name, f.scenario)
+    },
+    autoFillSourceCode() {
+      if (this.sourceEditorMode) return
+      const f = this.objectForm
+      if (!f.name || f.sourceObjectCode) return
+      f.sourceObjectCode = this.genSourceObjectCode(f.name)
+    },
+    autoFillParamGroupCode() {
+      if (this.paramGroupEditorMode) return
+      const f = this.paramGroupForm
+      if (!f.name || f.paramGroupCode) return
+      f.paramGroupCode = this.genParamGroupCode(f.name)
+    },
+    autoFillFamilyCode() {
+      if (this.familyEditorMode) return
+      const f = this.familyForm
+      if (!f.name || !f.indicator) return
+      f.familyCode = this.genFamilyCode(f.indicator || f.name, f.scenario, f.object)
+    },
+    /** 公式族编码：CALC-场景-对象尾段-指标缩写，冲突时加序号（与服务端唯一性校验双保险） */
+    genFamilyCode(name, scenario, objectCode) {
+      const objTail = String(objectCode || '').replace(/^O-/, '') || 'X'
+      const base = 'CALC-' + (scenario || 'X') + '-' + objTail + '-' + (this.pinyinAbbr(name) || Date.now().toString(36).toUpperCase().slice(-5))
+      let code = base; let i = 2
+      while (this.families.some(f => f.familyCode === code)) { code = base + i; i++ }
+      return code
+    },
     /* ---------------- 展示辅助 ---------------- */
     familyStatusType(s) {
       return { 已发布: 'success', 草稿: 'warning', 已停用: 'info' }[s] || 'info'
@@ -1647,12 +1807,12 @@ export default {
       return { sourceObjectCode: '', objectTypeCode: '', name: '', activityBasis: '', factorMatch: '', standardCodes: '', familyCode: '', paramGroupCode: '', paramGroupVersion: '' }
     },
     openSourceObjectEditor(objectType) {
+      this.sourceEditorMode = false
       const type = objectType || this.selectedObjectType
       if (!type || type.isReuseGroup) return
       this.openObjectType(type)
       const binding = this.objectBindings.find(b => b.objectTypeCode === type.objectTypeCode && !b.sourceObjectCode) ||
         this.objectBindings.find(b => b.objectTypeCode === type.objectTypeCode)
-      this.objectAdvanced = false
       this.objectForm = {
         sourceObjectCode: '',
         objectTypeCode: type.objectTypeCode,
@@ -1667,7 +1827,10 @@ export default {
       this.objectFormVisible = true
     },
     async saveSourceObject() {
+      if (this.sourceEditorMode) { return this.saveSourceObjectEdit() }
       const form = this.objectForm
+      if (!form.name) { this.$message.warning('对象名称为必填'); return }
+      if (!form.sourceObjectCode) { form.sourceObjectCode = this.genSourceObjectCode(form.name) }
       if (this.sourceObjects.some(o => o.sourceObjectCode === form.sourceObjectCode)) {
         this.$message.error('具体排放源对象编码已存在')
         return
@@ -1689,6 +1852,210 @@ export default {
       this.persist()
       this.objectFormVisible = false
       this.$message.success('已新增具体排放源对象，并复用现有公式族')
+    },
+    /** 编辑具体排放源：编码与对象类型锁定，名称/口径/因子匹配可改 */
+    editSourceObject(row) {
+      this.sourceEditorMode = true
+      // 从绑定读源级单位覆盖，按所选公式族版本 inputs 预填可编辑行
+      this.unitOverrideRows = []
+      this._unitOverrideOriginal = null
+      const bind = this.objectBindings.find(b => b.sourceObjectCode === row.sourceObjectCode)
+      if (bind) this._unitOverrideOriginal = bind.unitOverrides || null
+      const famCode = (bind && bind.familyCode) || this.bindingOfSource(row.sourceObjectCode).familyCode || ''
+      const ver = this.versions.filter(v => v.familyCode === famCode && v.status === 'published')[0] || this.versions.filter(v => v.familyCode === famCode)[0]
+      ;((ver && ver.inputs) || []).forEach(inp => {
+        const overridden = this._unitOverrideOriginal && this._unitOverrideOriginal[inp.symbol]
+        this.unitOverrideRows.push({ symbol: inp.symbol, name: inp.name, declaredUnit: inp.unit || '', unit: overridden || inp.unit || '', overridden: !!overridden })
+      })
+      this.objectForm = {
+        sourceObjectCode: row.sourceObjectCode,
+        name: row.name,
+        activityBasis: '',
+        factorMatch: '',
+        standardCodes: '',
+        familyCode: '',
+        paramGroupCode: '',
+        paramGroupVersion: ''
+      }
+      this.objectFormVisible = true
+    },
+    async saveSourceObjectEdit() {
+      const form = this.objectForm
+      // 单位覆盖：只提交相对声明单位有变化的项
+      try {
+        const overrides = {}
+        let hasOverride = false
+        this.unitOverrideRows.forEach(r => {
+          if (r.overridden && r.unit && r.unit !== r.declaredUnit) { overrides[r.symbol] = r.unit; hasOverride = true }
+        })
+        const bind = this.objectBindings.find(b => b.sourceObjectCode === form.sourceObjectCode)
+        if (bind && hasOverride !== !!(this._unitOverrideOriginal && Object.keys(this._unitOverrideOriginal).length)) {
+          await updateFormulaBinding(bind.bindingCode, { unitOverrides: hasOverride ? overrides : null })
+        } else if (bind && hasOverride) {
+          await updateFormulaBinding(bind.bindingCode, { unitOverrides: overrides })
+        } else if (bind && !hasOverride && this._unitOverrideOriginal) {
+          await updateFormulaBinding(bind.bindingCode, { unitOverrides: null })
+        }
+        if (bind) {
+          const nb = this.objectBindings.find(b => b.bindingCode === bind.bindingCode)
+          if (nb) {
+            if (hasOverride) this.$set(nb, 'unitOverrides', overrides)
+            else this.$delete(nb, 'unitOverrides')
+          }
+        }
+        const next = await updateFormulaSourceObject(form.sourceObjectCode, {
+          name: form.name,
+          activityBasis: form.activityBasis,
+          factorMatch: form.factorMatch,
+          standardCodes: form.standardCodes
+        })
+        const idx = this.sourceObjects.findIndex(o => o.sourceObjectCode === form.sourceObjectCode)
+        if (idx > -1) this.$set(this.sourceObjects, idx, { ...this.sourceObjects[idx], ...next })
+        this.objectFormVisible = false
+        this.$message.success('排放源已更新')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '更新失败'
+        this.$message.error(msg)
+      }
+    },
+    async removeSourceObject(row) {
+      try {
+        await this.$confirm(`删除「${row.name}」将同时解除其绑定关系。确认删除？`, '删除排放源', { type: 'warning', confirmButtonText: '删除' })
+      } catch (e) { return }
+      try {
+        await deleteFormulaSourceObject(row.sourceObjectCode)
+        this.sourceObjects = this.sourceObjects.filter(o => o.sourceObjectCode !== row.sourceObjectCode)
+        this.objectBindings = this.objectBindings.filter(b => b.sourceObjectCode !== row.sourceObjectCode)
+        this.$message.success(row.sourceObjectCode + ' 已删除')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '删除失败'
+        this.$message.error(msg)
+      }
+    },
+    /** 新增/编辑参数组（已发布不可原地改，由服务端拦截） */
+    openParamGroupEditor(group) {
+      if (group) {
+        this.paramGroupEditorMode = true
+        this.paramGroupForm = JSON.parse(JSON.stringify(group))
+      } else {
+        this.paramGroupEditorMode = false
+        // 一个公共参数 = 一条 fields 记录；name 复用参数名
+        this.paramGroupForm = { paramGroupCode: '', version: 'v0.1.0', name: '', dimension: '', fields: [{ symbol: '', name: '', unit: '', dimension: '', required: true }] }
+      }
+      this.paramGroupEditorVisible = true
+    },
+    addParamField() {
+      this.paramGroupForm.fields.push({ symbol: '', name: '', unit: '', dimension: '', required: true })
+    },
+    removeParamField(i) {
+      this.paramGroupForm.fields.splice(i, 1)
+    },
+    async saveParamGroup() {
+      const f = this.paramGroupForm
+      if (!f.version || !f.name) {
+        this.$message.warning('版本、名称必填')
+        return
+      }
+      // 名称即参数名，同步进字段记录（存储结构不变）
+      if (f.fields && f.fields[0]) f.fields[0].name = f.name
+      if (this.paramGroupEditorMode !== true && !f.paramGroupCode) {
+        f.paramGroupCode = this.genParamGroupCode(f.name)
+      }
+      try {
+        if (this.paramGroupEditorMode) {
+          const next = await updateFormulaParamGroup(f.paramGroupCode, f.version, {
+            name: f.name, dimension: f.dimension, fields: f.fields
+          })
+          const idx = this.paramGroups.findIndex(g => g.paramGroupCode === f.paramGroupCode && g.version === f.version)
+          if (idx > -1) this.$set(this.paramGroups, idx, { ...this.paramGroups[idx], ...next })
+          this.$message.success('公共参数草稿已保存')
+        } else {
+          const created = await createFormulaParamGroup(f)
+          this.paramGroups.push(created)
+          this.$message.success('公共参数已创建（草稿）')
+        }
+        this.paramGroupEditorVisible = false
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '保存失败'
+        this.$message.error(msg)
+      }
+    },
+    /** 停用已发布公共参数 */
+    async retireParamGroup(row) {
+      try {
+        await this.$confirm('停用后引用该参数的计算将取不到值。确认停用 ' + row.name + '？', '停用公共参数', { type: 'warning' })
+      } catch (e) { return }
+      try {
+        const next = await retireFormulaParamGroup(row.paramGroupCode, row.version)
+        const idx = this.paramGroups.findIndex(g => g.paramGroupCode === row.paramGroupCode && g.version === row.version)
+        if (idx > -1) this.$set(this.paramGroups, idx, next)
+        this.$message.success('公共参数已停用')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '停用失败'
+        this.$message.error(msg)
+      }
+    },
+    /** 恢复停用的公共参数 */
+    async restoreParamGroup(row) {
+      try {
+        const next = await restoreFormulaParamGroup(row.paramGroupCode, row.version)
+        const idx = this.paramGroups.findIndex(g => g.paramGroupCode === row.paramGroupCode && g.version === row.version)
+        if (idx > -1) this.$set(this.paramGroups, idx, next)
+        this.$message.success('公共参数已恢复发布')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '恢复失败'
+        this.$message.error(msg)
+      }
+    },
+    /** 删除公共参数草稿（published 由服务端拦截） */
+    async removeParamGroup(row) {
+      try {
+        await this.$confirm('删除后不可恢复。确认删除 ' + row.paramGroupCode + '@' + row.version + ' ？', '删除公共参数', { type: 'warning' })
+      } catch (e) { return }
+      try {
+        await deleteFormulaParamGroup(row.paramGroupCode, row.version)
+        const idx = this.paramGroups.findIndex(g => g.paramGroupCode === row.paramGroupCode && g.version === row.version)
+        if (idx > -1) this.paramGroups.splice(idx, 1)
+        this.$message.success('公共参数已删除')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '删除失败'
+        this.$message.error(msg)
+      }
+    },
+    /** 已发布参数只读查看 */
+    viewParamGroup(row) {
+      this.paramGroupEditorMode = true
+      this.paramGroupForm = JSON.parse(JSON.stringify(row))
+      this.paramGroupEditorVisible = true
+    },
+    async publishParamGroup(row) {
+      try {
+        await this.$confirm(`发布后公共参数版本不可原地修改。确认发布 ${row.paramGroupCode}@${row.version}？`, '发布公共参数', { type: 'warning' })
+      } catch (e) { return }
+      try {
+        const next = await updateFormulaParamGroup(row.paramGroupCode, row.version, { status: 'published' })
+        const idx = this.paramGroups.findIndex(g => g.paramGroupCode === row.paramGroupCode && g.version === row.version)
+        if (idx > -1) this.$set(this.paramGroups, idx, { ...this.paramGroups[idx], ...next })
+        this.$message.success('公共参数已发布')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '发布失败'
+        this.$message.error(msg)
+      }
+    },
+    /** 统计卡点击 → 滚动到对应区块 */
+    /** 源级单位覆盖读取（从绑定取） */
+    unitOverridesOf(row) {
+      const bind = this.objectBindings.find(b => b.sourceObjectCode === row.sourceObjectCode)
+      return (bind && bind.unitOverrides) || null
+    },
+    unitOverridesText(row) {
+      const ov = this.unitOverridesOf(row)
+      if (!ov) return ''
+      return Object.keys(ov).map(function(k) { return k + '=' + ov[k] }).join(' ')
+    },
+    scrollToPanelSection(key) {
+      const el = document.getElementById('objsec-' + key)
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' })
     },
     bindingOfSource(code) {
       return this.objectBindings.find(b => b.sourceObjectCode === code) || {}
@@ -1740,7 +2107,7 @@ export default {
     openObjectTypeEdit(type) {
       if (!type || type.isReuseGroup) return
       this.objectTypeEditorMode = 'edit'
-      this.objectTypeForm = { name: type.name, objectTypeCode: type.objectTypeCode, objectCode: type.objectCode, scenario: type.scenario, owner: type.owner }
+      this.objectTypeForm = { name: type.name, objectTypeCode: type.objectTypeCode, objectCode: type.objectCode, scenario: type.scenario, aggregate: !!type.aggregate, owner: type.owner }
       this.objectTypeEditorVisible = true
     },
     toggleObjectTypeStatus(type) {
@@ -1802,21 +2169,26 @@ export default {
         objectTypeCode: '',
         objectCode: 'O-' + String(scenario) + '-' + Date.now().toString().slice(-6),
         scenario,
+        aggregate: false,
         owner: '碳核算规则组'
       }
       this.objectTypeEditorVisible = true
     },
     async saveObjectType() {
       const form = this.objectTypeForm
-      if (!form.name.trim() || !form.objectTypeCode.trim()) {
-        this.$message.warning('对象类型名称和编码为必填')
+      if (!form.name.trim()) {
+        this.$message.warning('对象类型名称为必填')
         return
+      }
+      if (this.objectTypeEditorMode !== 'edit' && !form.objectTypeCode) {
+        form.objectTypeCode = this.genObjectTypeCode(form.name, form.scenario)
       }
       if (this.objectTypeEditorMode === 'edit') {
         const current = this.objectTypes.find(t => t.objectTypeCode === form.objectTypeCode)
         if (!current) return
         this.$set(current, 'name', form.name.trim())
-        this.$set(current, 'owner', form.owner || current.owner)
+        this.$set(current, 'aggregate', !!form.aggregate)
+        this.$set(current, 'owner', current.owner)
         if (this.selectedObjectType && this.selectedObjectType.objectTypeCode === current.objectTypeCode) {
           this.$set(this.selectedObjectType, 'name', current.name)
           this.$set(this.selectedObjectType, 'owner', current.owner)
@@ -1841,6 +2213,7 @@ export default {
         scenario: form.scenario,
         name: form.name.trim(),
         objectCode: form.objectCode,
+        aggregate: !!form.aggregate,
         status: 'active',
         owner: form.owner || '碳核算规则组'
       }
@@ -1896,27 +2269,30 @@ export default {
       }
       this.familyEditorVisible = true
     },
-    saveFamily() {
+    async saveFamily() {
       const f = this.familyForm
-      if (!f.familyCode || !f.name || !f.scenario || !f.object || !f.indicator) {
-        this.$message.warning('编码、名称、场景、对象、指标为必填')
+      if (!f.name || !f.scenario || !f.object || !f.indicator) {
+        this.$message.warning('名称、场景、对象、指标为必填')
         return
       }
-      if (this.familyEditorMode) {
-        const idx = this.families.findIndex(x => x.familyCode === f.familyCode)
-        if (idx > -1) {
-          this.$set(this.families, idx, { ...this.families[idx], ...f })
-          this.persist()
+      if (this.familyEditorMode !== true && !f.familyCode) {
+        f.familyCode = this.genFamilyCode(f.indicator || f.name, f.scenario, f.object)
+      }
+      try {
+        if (this.familyEditorMode) {
+          const next = await updateFormulaFamily(f.familyCode, { name: f.name, indicator: f.indicator, unit: f.unit, meaning: f.meaning, owner: f.owner })
+          const idx = this.families.findIndex(x => x.familyCode === f.familyCode)
+          if (idx > -1) this.$set(this.families, idx, { ...this.families[idx], ...next })
           this.$message.success('公式族已更新（元数据）')
+        } else {
+          const created = await createFormulaFamily(f)
+          this.families.unshift({ ...created, metricType: created.metricType || 'simple', familyStatus: '草稿', versionCodes: [] })
+          this.$message.success('公式族已创建（草稿，尚无版本）')
         }
-      } else {
-        if (this.families.some(x => x.familyCode === f.familyCode)) {
-          this.$message.error('公式族编码已存在')
-          return
-        }
-        this.families.unshift({ ...f, metricType: 'simple', familyStatus: '草稿', versionCodes: [] })
-        this.persist()
-        this.$message.success('公式族已创建（草稿，尚无版本）')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '保存失败'
+        this.$message.error(msg)
+        return
       }
       this.familyEditorVisible = false
     },
@@ -2020,7 +2396,7 @@ export default {
     addStdRef() {
       this.verForm.standardRefs.push({ code: '', clause: '', formulaCode: '', verified: false })
     },
-    saveVersion() {
+    async saveVersion() {
       const f = tidyVersion(this.verForm)
       const fam = this.verFamily || {}
       if (!fam.familyCode) return
@@ -2028,7 +2404,6 @@ export default {
         this.$message.warning('版本号建议用 v1.0.0 形式，便于比较新旧')
         return
       }
-      // 版本号在同一公式族内不得重复（identity 域，任何情况都不能撞）
       const clash = this.versions.find(v => v.familyCode === fam.familyCode &&
         v.version === f.version && v.versionCode !== f.versionCode)
       if (clash) {
@@ -2036,37 +2411,40 @@ export default {
         return
       }
       f.effectiveFrom = f.effectiveFrom || new Date().toISOString().slice(0, 10)
-      f.digest = buildDigest(f)
       f.unitOut = f.unitOut || fam.unit || ''
-      if (this.verEditorMode === 'edit') {
-        const idx = this.versions.findIndex(v => v.versionCode === f.versionCode)
-        if (idx > -1) {
-          this.$set(this.versions, idx, { ...this.versions[idx], ...f, status: 'draft' })
-          this.afterVerSaved(f, '草稿已保存')
-          return
+      try {
+        let saved
+        if (this.verEditorMode === 'edit') {
+          saved = await updateFormulaVersion(f.versionCode, {
+            expr: f.expr, display: f.display, unitOut: f.unitOut, unitIn: f.unitIn,
+            inputs: f.inputs, inputMetrics: f.inputMetrics, factors: f.factors,
+            standardRefs: f.standardRefs, metricType: f.metricType, execMode: f.execMode,
+            engineOp: f.engineOp, agg: f.agg, grain: f.grain, round: f.round,
+            effectiveFrom: f.effectiveFrom, note: f.note
+          })
+          const idx = this.versions.findIndex(v => v.versionCode === f.versionCode)
+          if (idx > -1) this.$set(this.versions, idx, { ...this.versions[idx], ...saved, status: 'draft' })
+          this.afterVerSaved(saved, '草稿已保存')
+        } else {
+          saved = await createFormulaVersion(fam.familyCode, {
+            version: f.version, expr: f.expr, display: f.display, unitOut: f.unitOut, unitIn: f.unitIn,
+            inputs: f.inputs, inputMetrics: f.inputMetrics, factors: f.factors,
+            standardRefs: f.standardRefs, metricType: f.metricType, execMode: f.execMode,
+            engineOp: f.engineOp, agg: f.agg, grain: f.grain, round: f.round,
+            effectiveFrom: f.effectiveFrom, note: f.note,
+            baselineVersionCode: this.verBaseline ? this.verBaseline.versionCode : ''
+          })
+          const famIdx = this.families.findIndex(x => x.familyCode === fam.familyCode)
+          if (famIdx > -1 && !this.families[famIdx].versionCodes.includes(saved.versionCode)) {
+            this.families[famIdx].versionCodes.push(saved.versionCode)
+          }
+          this.versions.push(saved)
+          this.afterVerSaved(saved, '草稿已创建，校验通过后即可发布')
         }
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '保存失败'
+        this.$message.error(msg)
       }
-      const versionCode = `${fam.familyCode}@${f.version}`
-      const ver = {
-        ...this.cloneLike(f),
-        versionCode,
-        familyCode: fam.familyCode,
-        status: 'draft',
-        publishedAt: null,
-        changelog: (f.changelog || []).concat([{
-          version: f.version,
-          date: new Date().toISOString().slice(0, 10),
-          note: this.verBaseline ? `基于 ${this.verBaseline.version} 创建草稿` : '新建草稿'
-        }])
-      }
-      const res = attachVersion(this.families, this.versions, fam.familyCode, ver)
-      if (!res.ok) {
-        this.$message.error(res.reason)
-        return
-      }
-      this.families = res.families
-      this.versions = res.versions
-      this.afterVerSaved(ver, '草稿已创建，校验通过后即可发布')
     },
     cloneLike(o) {
       const out = {}
@@ -2148,31 +2526,38 @@ export default {
       this.impactTargetVersion = v.version
       this.impactDialogVisible = true
     },
-    confirmRetire() {
+    async confirmRetire() {
       const code = this.impactTargetCode
       const idx = this.versions.findIndex(x => x.versionCode === code)
       if (idx < 0) return
-      const next = { ...this.versions[idx], status: 'retired', retiredAt: new Date().toISOString().slice(0, 10) }
-      this.$set(this.versions, idx, next)
-      this.syncFamilyStatus(next.familyCode)
-      this.persist()
-      if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) this.currentVersion = { ...next }
-      this.impactDialogVisible = false
-      this.$message.success(code + ' 已停用')
+      try {
+        const next = await retireFormulaVersion(code, this.impactReason || '')
+        this.$set(this.versions, idx, next)
+        this.syncFamilyStatus(next.familyCode)
+        if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) this.currentVersion = { ...next }
+        this.impactDialogVisible = false
+        this.$message.success(code + ' 已停用')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '停用失败'
+        this.$message.error(msg)
+      }
     },
 
     async restoreVersion(v) {
       try {
         await this.$confirm(`恢复后该版本重新参与新任务解析，历史快照不变。确认恢复？`, `恢复发布 · ${v.versionCode}`, { type: 'warning', confirmButtonText: '确认恢复' })
       } catch (e) { return }
-      const idx = this.versions.findIndex(x => x.versionCode === v.versionCode)
-      if (idx < 0) return
-      const next = { ...this.versions[idx], status: 'published', retiredAt: '', publishedAt: this.versions[idx].publishedAt || new Date().toISOString().slice(0, 10) }
-      this.$set(this.versions, idx, next)
-      this.syncFamilyStatus(next.familyCode)
-      this.persist()
-      if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) this.currentVersion = { ...next }
-      this.$message.success(v.versionCode + ` 已恢复发布`)
+      try {
+        const next = await restoreFormulaVersion(v.versionCode)
+        const idx = this.versions.findIndex(x => x.versionCode === v.versionCode)
+        if (idx > -1) this.$set(this.versions, idx, next)
+        this.syncFamilyStatus(next.familyCode)
+        if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) this.currentVersion = { ...next }
+        this.$message.success(v.versionCode + ' 已恢复发布')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '恢复失败'
+        this.$message.error(msg)
+      }
     },
 
     syncFamilyStatus(familyCode) {
@@ -2191,7 +2576,6 @@ export default {
         this.$message.error('发布被阻断：' + gate.blockers[0])
         return
       }
-      // 没有审批人代言，所以提示项必须由发布人当场复述确认
       const tip = gate.warns.length
         ? `<div style="line-height:1.9">以下提示项将随发布写入变更记录，确认继续？<ul style="margin:8px 0 0 18px; color:#b88230">${gate.warns.map(w => '<li>' + w + '</li>').join('')}</ul></div>`
         : '确认发布？发布后版本不可变，要改须新建草稿。'
@@ -2205,34 +2589,52 @@ export default {
       } catch (e) {
         return
       }
-      const idx = this.versions.findIndex(v => v.versionCode === row.versionCode)
-      if (idx < 0) return
-      const today = new Date().toISOString().slice(0, 10)
-      const next = {
-        ...this.versions[idx],
-        status: 'published',
-        publishedAt: today,
-        effectiveFrom: today,
-        changelog: (this.versions[idx].changelog || []).concat(gate.warns.length
-          ? [{ version: this.versions[idx].version, date: today, note: '发布时确认提示项：' + gate.warns.join('；') }]
-          : [])
+      try {
+        const next = await publishFormulaVersion(row.versionCode)
+        const idx = this.versions.findIndex(v => v.versionCode === row.versionCode)
+        if (idx > -1) this.$set(this.versions, idx, next)
+        this.syncFamilyStatus(next.familyCode)
+        if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) {
+          this.currentVersion = { ...next }
+        }
+        if (this.verFamily && this.verFamily.familyCode === next.familyCode && this.verEditorVisible) {
+          this.verEditorVisible = false
+        }
+        this.$message.success(row.versionCode + ' 已发布（发布后不可编辑）')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '发布失败'
+        this.$message.error(msg)
       }
-      this.$set(this.versions, idx, next)
-      this.syncFamilyStatus(next.familyCode)
-      this.persist()
-      if (this.currentVersion && this.currentVersion.versionCode === next.versionCode) {
-        this.currentVersion = { ...next }
-      }
-      if (this.verFamily && this.verFamily.familyCode === next.familyCode && this.verEditorVisible) {
-        this.verEditorVisible = false
-      }
-      this.$message.success(row.versionCode + ' 已发布（发布后不可编辑）')
     }
   }
 }
 </script>
 
 <style scoped>
+.unit-override-block {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: #f7fafd;
+  border: 1px solid #d9e6f5;
+  border-radius: 8px;
+}
+.uo-title { font-size: 12px; font-weight: 600; color: #2b3d55; margin-bottom: 4px; }
+.uo-hint { font-size: 11px; color: #7a8ba0; line-height: 1.5; margin-bottom: 8px; }
+.uo-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.uo-symbol { background: #eef3fa; padding: 1px 6px; border-radius: 4px; font-size: 11px; color: #2b5fad; min-width: 34px; text-align: center; }
+.uo-name { font-size: 12px; color: #3d5270; min-width: 90px; }
+.uo-declared { font-size: 11px; color: #8a99ad; min-width: 90px; }
+.uo-chip { display: inline-block; margin-left: 6px; padding: 0 6px; background: #fff4e0; color: #b07a1a; border: 1px solid #f0d9a8; border-radius: 8px; font-size: 10px; line-height: 16px; }
+
+.obj-tabs .el-tabs__header { margin-bottom: 8px; }
+.obj-tabs .el-tabs__item { font-size: 13px; }
+.obj-stat.is-active { border-color: #2b5fad; background: #eef3fa; }
+.obj-stat.is-active b { color: #2b5fad; }
+
+.formula-library-v2-page .is-clickable-rows .el-table__row {
+  cursor: pointer;
+}
+
 .formula-library-v2-page {
   height: 100%;
   display: flex;
@@ -2260,7 +2662,6 @@ export default {
 }
 .page-title i { color: var(--primary); }
 .page-desc { font-size: 12px; color: var(--text-muted); margin: 6px 0 0; line-height: 1.5; }
-.header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
 /* 概览条 */
 .overview-bar {
@@ -2708,14 +3109,8 @@ export default {
 .ph-actions-tip { font-size: 11px; color: #94a3b8; }
 
 /* 页头用法引导 */
-.flow-guide { font-size: 12px; line-height: 1.75; color: #475569; }
-.fg-title { font-weight: 700; font-size: 13px; color: #0f172a; margin-bottom: 8px; }
-.fg-steps { margin: 0; padding-left: 18px; }
 .fg-steps li { margin-bottom: 7px; }
-.fg-chip { display: inline-block; padding: 0 5px; border: 1px solid #d5deea; border-radius: 4px; font-size: 11px; color: #409eff; background: #f4f9ff; white-space: nowrap; }
 .fg-chip.is-gap { color: #f56c6c; border-color: #f6c6c6; background: #fff5f5; }
-.fg-foot { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; font-size: 11px; color: #7c8ba1; }
-
 /* 滚动条 */
 .tree-scroll::-webkit-scrollbar,
 .catalog-right::-webkit-scrollbar,

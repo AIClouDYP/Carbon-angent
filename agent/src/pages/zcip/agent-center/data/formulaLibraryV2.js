@@ -109,16 +109,16 @@ export const V2_OBJECT_TYPES = [
   { objectTypeCode: 'OT-UTIL-ELEC', scenario: 'UTIL', name: '外购电力', objectCode: 'O-SRC-ELEC', status: 'active', owner: '碳核算规则组' },
   { objectTypeCode: 'OT-UTIL-HEAT', scenario: 'UTIL', name: '外购热力/蒸汽', objectCode: 'O-SRC-HEAT', status: 'active', owner: '碳核算规则组' },
   { objectTypeCode: 'OT-UTIL-PROC', scenario: 'UTIL', name: '工业生产过程', objectCode: 'O-SRC-PROC', status: 'active', owner: '碳核算规则组' },
-  { objectTypeCode: 'OT-ORG-CAT', scenario: 'ORG', name: '排放类别', objectCode: 'O-CAT', status: 'active', owner: '碳核算规则组' },
-  { objectTypeCode: 'OT-ORG-ORG', scenario: 'ORG', name: '组织整体', objectCode: 'O-ORG', status: 'active', owner: '碳核算规则组' },
-  { objectTypeCode: 'OT-PARK-PARK', scenario: 'PARK', name: '园区整体', objectCode: 'O-PARK', status: 'active', owner: '园区碳规则组' },
+  { objectTypeCode: 'OT-ORG-CAT', scenario: 'ORG', name: '排放类别', objectCode: 'O-CAT', status: 'active', owner: '碳核算规则组', aggregate: true },
+  { objectTypeCode: 'OT-ORG-ORG', scenario: 'ORG', name: '组织整体', objectCode: 'O-ORG', status: 'active', owner: '碳核算规则组', aggregate: true },
+  { objectTypeCode: 'OT-PARK-PARK', scenario: 'PARK', name: '园区整体', objectCode: 'O-PARK', status: 'active', owner: '园区碳规则组', aggregate: true },
   { objectTypeCode: 'OT-PARK-ENERGY', scenario: 'PARK', name: '能源品种', objectCode: 'O-ENERGY', status: 'active', owner: '园区碳规则组' },
   { objectTypeCode: 'OT-PCF-FLOW', scenario: 'PCF', name: '产品流', objectCode: 'O-FLOW', status: 'active', owner: '产品碳足迹组' },
   { objectTypeCode: 'OT-PCF-PROC', scenario: 'PCF', name: '单元过程', objectCode: 'O-PROC', status: 'active', owner: '产品碳足迹组' },
   { objectTypeCode: 'OT-PCF-PRODUCT', scenario: 'PCF', name: '产品', objectCode: 'O-PRODUCT', status: 'active', owner: '产品碳足迹组' },
-  { objectTypeCode: 'OT-BJ-FAC', scenario: 'BJ', name: '工厂整体', objectCode: 'O-FAC', status: 'active', owner: '北京碳市场组' },
-  { objectTypeCode: 'OT-ZCF-FAC', scenario: 'ZCF', name: '工厂整体', objectCode: 'O-FAC', status: 'active', owner: '工厂评价组' },
-  { objectTypeCode: 'OT-GF-FAC', scenario: 'GF', name: '工厂整体', objectCode: 'O-FAC', status: 'active', owner: '工厂评价组' }
+  { objectTypeCode: 'OT-BJ-FAC', scenario: 'BJ', name: '工厂整体', objectCode: 'O-FAC', status: 'active', owner: '北京碳市场组', aggregate: true },
+  { objectTypeCode: 'OT-ZCF-FAC', scenario: 'ZCF', name: '工厂整体', objectCode: 'O-FAC', status: 'active', owner: '工厂评价组', aggregate: true },
+  { objectTypeCode: 'OT-GF-FAC', scenario: 'GF', name: '工厂整体', objectCode: 'O-FAC', status: 'active', owner: '工厂评价组', aggregate: true }
 ]
 
 /** 具体排放源对象：只保存实例参数与绑定，不复制公式 */
@@ -130,7 +130,7 @@ export const V2_SOURCE_OBJECTS = [
   { sourceObjectCode: 'SRC-CLINKER', objectTypeCode: 'OT-UTIL-PROC', name: '水泥熟料煅烧', activityBasis: 'collectModel.process.clinker', factorMatch: 'EF-PROC-CLINKER', standardCodes: 'GHG Protocol', status: 'active' }
 ]
 
-/** 参数组版本：公式版本只引用坐标，不复制字段正文 */
+/** 公共参数组：对象类型/场景级可复用字段契约（跨指标共享口径）；公式版本内的独立参数在指标版本 inputs 里维护 */
 export const V2_PARAM_GROUPS = [
   { paramGroupCode: 'PG-FUEL-COMBUSTION', version: 'v1.0.0', name: '燃料燃烧参数组', dimension: 'emission', status: 'published', effectiveFrom: '2026-01-08', fields: [
     { symbol: 'AD', name: '燃料消耗量', unit: 't', dimension: 'mass', required: true, defaultValue: '' },

@@ -993,10 +993,14 @@
                       <div v-for="g in indicatorParamList" :key="g.key" class="param-group">
                         <div class="param-group-head">
                           <span :class="['param-type-badge', g.type === 'core' ? 'is-core' : 'is-guided']">
-                            {{ g.type === 'core' ? '核心指标' : '引导指标' }}
+                            {{ g.category || (g.type === 'core' ? '核心指标' : '引导指标') }}
                           </span>
-                          <span class="param-group-name">{{ g.name }}</span>
+                          <span class="param-group-name">{{ g.stdName || g.name }}</span>
                           <span class="param-group-count">{{ g.params.length }} 个输入参数</span>
+                        </div>
+                        <div v-if="g.targetRequirement || g.clauseRef" class="param-group-meta">
+                          <span v-if="g.targetRequirement" class="param-meta-item">达标：{{ g.targetRequirement }}</span>
+                          <span v-if="g.clauseRef" class="param-meta-item">依据：{{ g.clauseRef }}</span>
                         </div>
                         <div class="param-item-list">
                           <div v-for="p in g.params" :key="p.id" class="param-item">

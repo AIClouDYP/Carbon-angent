@@ -2272,7 +2272,9 @@ export default {
     },
     buildIndicatorModels() {
       const std = (this.phaseDetails[0] && this.phaseDetails[0].standard) || {}
-      const inds = Array.isArray(std.indicators) && std.indicators.length ? std.indicators : STANDARD_LIBRARY['GB/T 36132-2025'].indicators
+      // 指标定义来源优先级：当前选中标准的标准库指标体系 > 页面内置演示库（三库契约：定义本体在标准库）
+      const cfgInds = (this.selectedPlanVersion && this.selectedPlanVersion.structured && this.selectedPlanVersion.structured.indicators) || []
+      const inds = cfgInds.length ? cfgInds : (Array.isArray(std.indicators) && std.indicators.length ? std.indicators : STANDARD_LIBRARY['GB/T 36132-2025'].indicators)
       const sourceOptions = ['统一数据底座', '组织资源库', '企业台账', '佐证材料库', '人工填报']
       return inds.map((ind, index) => ({
         key: 'MODEL-' + (ind.code || ind.no || index + 1),

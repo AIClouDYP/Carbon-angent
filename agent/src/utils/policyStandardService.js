@@ -206,6 +206,29 @@ export function queryStandardConfig(code, scenarioKind) {
   }
 }
 
+/**
+ * 读取标准的指标体系定义（三库契约：指标定义本体在标准库）。
+ * 只返回 parseStatus=effective 且 structured.indicators 非空的标准；
+ * 场景页评价/指标计算按此渲染，不硬编码指标清单。
+ */
+export function getStandardIndicators(scenarioKind, code) {
+  const list = loadStandards().filter(s =>
+    s.parseStatus === "effective" &&
+    (s.scenarios || []).includes(scenarioKind) &&
+    s.structured && Array.isArray(s.structured.indicators) && s.structured.indicators.length
+  )
+  if (!list.length) return { available: false, reason: "场景 " + scenarioKind + " 暂无带指标体系的生效标准" }
+  const std = code ? list.find(s => s.code === code) : list[0]
+  if (!std) return { available: false, reason: "标准 " + (code || "(场景默认)") + " 无指标体系或未生效" }
+  return {
+    available: true,
+    code: std.code,
+    name: std.name,
+    version: std.version,
+    indicators: std.structured.indicators
+  }
+}
+
 /** 通用五阶段兜底（与 agentCoreMixin 的默认阶段保持一致） */
 const DEFAULT_LIFECYCLE_STAGES = ['原材料获取阶段', '生产制造阶段', '运输分销阶段', '产品使用阶段', '报废回收阶段']
 
@@ -481,6 +504,8 @@ export function toStandardConfig(std) {
   cfg.reportTemplateDetail = (std.structured && std.structured.reportTemplate) || null
   // 园区（PARK）专用字段
   cfg.applicability = p.applicability || null
+  // 指标体系：辅助申报类标准（PARK/ZCF/GF）的 structured.indicators 原样透传
+  cfg.indicators = (std.structured && std.structured.indicators) || []
   cfg.indicatorSystem = p.indicatorSystem || null
   cfg.specialRule = p.specialRule || null
   // 汇总依据条款

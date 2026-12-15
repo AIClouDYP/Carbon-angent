@@ -9,6 +9,7 @@ import { listAccountingTasks, createAccountingTask, updateAccountingTask, delete
 import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 import { unifyCollectModel, unifyRow, rowBaseValue, rowBaseUnit, isUnified } from '../../agent-center/data/collectUnitTool'
 import { computeIndicator } from '../../agent-center/data/formulaService'
+import { getStandardIndicators } from '@/utils/policyStandardService'
 
 const STORAGE_KEY = 'zcf_task_list'
 
@@ -3316,6 +3317,24 @@ ${chainRows}
   },
 
     async mounted() {
+    // 指标元数据从标准库合并（达标要求/条款出处；指标值仍由公式计算或用户填报）
+    try {
+      const ind = getStandardIndicators('ZCF', '工信厅节函〔2026〕334号')
+      if (ind.available) {
+        const metaOf = name => (ind.indicators || []).find(x => x.name === name || (x.name && name && x.name.indexOf(name) > -1) || (name && x.name && name.indexOf(x.name) > -1)) || null
+        const targets = (this.phaseDetails[3] && this.phaseDetails[3].indicators) || []
+        targets.forEach(it => {
+          const meta = metaOf(it.name)
+          if (meta) {
+            it.basic = it.basic && it.basic !== '—' ? it.basic : (meta.basicRequirement || '—')
+            it.target = it.target && it.target !== '—' ? it.target : (meta.targetRequirement || '—')
+            it.clauseRef = meta.clauseRef || ''
+          }
+        })
+      }
+    } catch (e) {
+      console.warn('[zcf-indicator] 标准指标元数据合并失败', e && e.message)
+    }
     await this.loadTasks()
     // 空任务列表保持真实空状态，不注入演示案例。
     try {
