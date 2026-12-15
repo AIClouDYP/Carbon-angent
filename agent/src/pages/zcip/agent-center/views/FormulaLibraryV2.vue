@@ -150,7 +150,7 @@
             </div>
           </div>
           <div class="obj-stat-grid">
-            <div class="obj-stat" @click="scrollToPanelSection('params')"><b>{{ objectTypeParamGroups.length }}</b><span>公共参数组</span></div>
+            <div class="obj-stat" @click="scrollToPanelSection('params')"><b>{{ objectTypeParamGroups.length }}</b><span>公共参数</span></div>
             <div class="obj-stat" @click="scrollToPanelSection('families')"><b>{{ objectTypeFamilies.length }}</b><span>计算指标</span></div>
             <div v-if="!selectedTypeIsAggregate" class="obj-stat" @click="scrollToPanelSection('sources')"><b>{{ objectTypeSources.length }}</b><span>具体排放源</span></div>
             <div class="obj-stat" @click="scrollToPanelSection('bindings')"><b>{{ objectTypeBindings.length }}</b><span>绑定关系</span></div>
@@ -158,14 +158,14 @@
 
           <div id="objsec-params" class="panel-section obj-section">
             <div class="panel-section-title">
-              <i class="el-icon-set-up"></i> 公共参数组
-              <span class="panel-section-hint">对象类型级可复用字段契约；指标内部独立参数在版本 inputs 维护</span>
-              <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openParamGroupEditor()">新增参数组</el-button>
+              <i class="el-icon-set-up"></i> 公共参数
+              <span class="panel-section-hint">本对象类型下可复用的参数口径；指标版本引用后按此取值与单位</span>
+              <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openParamGroupEditor()">新增参数</el-button>
             </div>
-            <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算参数组">
-              <el-table-column label="参数组" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
-              <el-table-column label="量纲" width="120" prop="dimension"></el-table-column>
-              <el-table-column label="字段契约" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
+            <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无公共参数">
+              <el-table-column label="参数集" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
+              <el-table-column label="说明" width="120" prop="dimension"></el-table-column>
+              <el-table-column label="包含参数" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
               <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="row.status === 'published' ? 'success' : 'info'" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
               <el-table-column label="操作" width="130">
                 <template slot-scope="{ row }">
@@ -1975,11 +1975,11 @@ export default {
           })
           const idx = this.paramGroups.findIndex(g => g.paramGroupCode === f.paramGroupCode && g.version === f.version)
           if (idx > -1) this.$set(this.paramGroups, idx, { ...this.paramGroups[idx], ...next })
-          this.$message.success('参数组草稿已保存')
+          this.$message.success('公共参数草稿已保存')
         } else {
           const created = await createFormulaParamGroup(f)
           this.paramGroups.push(created)
-          this.$message.success('参数组已创建（草稿）')
+          this.$message.success('公共参数已创建（草稿）')
         }
         this.paramGroupEditorVisible = false
       } catch (e) {
@@ -1989,13 +1989,13 @@ export default {
     },
     async publishParamGroup(row) {
       try {
-        await this.$confirm(`发布后参数组版本不可原地修改。确认发布 ${row.paramGroupCode}@${row.version}？`, '发布参数组', { type: 'warning' })
+        await this.$confirm(`发布后参数组版本不可原地修改。确认发布 ${row.paramGroupCode}@${row.version}？`, '发布公共参数', { type: 'warning' })
       } catch (e) { return }
       try {
         const next = await updateFormulaParamGroup(row.paramGroupCode, row.version, { status: 'published' })
         const idx = this.paramGroups.findIndex(g => g.paramGroupCode === row.paramGroupCode && g.version === row.version)
         if (idx > -1) this.$set(this.paramGroups, idx, { ...this.paramGroups[idx], ...next })
-        this.$message.success('参数组已发布')
+        this.$message.success('公共参数已发布')
       } catch (e) {
         const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '发布失败'
         this.$message.error(msg)
