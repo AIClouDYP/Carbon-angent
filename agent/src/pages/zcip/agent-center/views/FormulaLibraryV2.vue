@@ -154,7 +154,7 @@
           </div>
           <div class="panel-section">
             <div class="panel-section-title"><i class="el-icon-folder-opened"></i> 计算对象类型 <span class="panel-section-hint">点击左侧对象类型节点，管理其具体排放源、参数和指标</span></div>
-            <el-table :data="scenarioObjectTypes" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有计算对象类型，请先新增">
+            <el-table :data="scenarioObjectTypes" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有计算对象类型，请先新增" @row-click="openObjectTypeFromRow" class="is-clickable-rows">
               <el-table-column label="对象类型" min-width="210"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.objectTypeCode }}</code></template></el-table-column>
               <el-table-column label="指标数" width="100"><template slot-scope="{ row }">{{ families.filter(f => f.scenario === row.scenario && f.object === row.objectCode && !f.reuseOf).length }}</template></el-table-column>
               <el-table-column label="状态" width="100"><template slot-scope="{ row }"><el-tag size="mini" type="success" effect="plain">{{ row.status === 'active' ? '启用' : row.status }}</el-tag></template></el-table-column>
@@ -1597,12 +1597,26 @@ export default {
       }
       if (target.family) this.openFamily(target.family, true)
     },
+    /** 场景视图对象类型行点击 → 直接进入对象类型工作区（与树节点点击等价） */
+    openObjectTypeFromRow(row) {
+      const type = this.objectTypes.find(t => t.objectTypeCode === row.objectTypeCode)
+      if (!type) return
+      this.selectedFamily = null
+      this.selectedObjectNode = null
+      this.selectedObjectType = type
+      this.currentVersion = null
+    },
     onCatalogNodeClick(data) {
       // 场景是顶层导航：记录新增上下文，但不切换右侧工作区
       if (!data) return
       if (data.level === 'scenario') {
         this.selectedScenarioCode = String(data.id || '').replace(/^scn-/, '')
         this.selectedScenarioLabel = data.label || ''
+        // 回到场景层：清掉对象类型/指标选中态，右侧切回场景工作区（对象类型列表）
+        this.selectedObjectType = null
+        this.selectedFamily = null
+        this.selectedObjectNode = null
+        this.currentVersion = null
         return
       }
       if (data.level === 'object') {
@@ -2530,6 +2544,10 @@ export default {
 </script>
 
 <style scoped>
+.formula-library-v2-page .is-clickable-rows .el-table__row {
+  cursor: pointer;
+}
+
 .formula-library-v2-page {
   height: 100%;
   display: flex;
