@@ -150,68 +150,73 @@
             </div>
           </div>
           <div class="obj-stat-grid">
-            <div class="obj-stat" @click="scrollToPanelSection('params')"><b>{{ objectTypeParamGroups.length }}</b><span>公共参数</span></div>
-            <div class="obj-stat" @click="scrollToPanelSection('families')"><b>{{ objectTypeFamilies.length }}</b><span>计算指标</span></div>
-            <div v-if="!selectedTypeIsAggregate" class="obj-stat" @click="scrollToPanelSection('sources')"><b>{{ objectTypeSources.length }}</b><span>具体排放源</span></div>
-            <div class="obj-stat" @click="scrollToPanelSection('bindings')"><b>{{ objectTypeBindings.length }}</b><span>绑定关系</span></div>
+            <div class="obj-stat" :class="{ 'is-active': objActiveTab === 'params' }" @click="objActiveTab = 'params'"><b>{{ objectTypeParamGroups.length }}</b><span>公共参数</span></div>
+            <div class="obj-stat" :class="{ 'is-active': objActiveTab === 'families' }" @click="objActiveTab = 'families'"><b>{{ objectTypeFamilies.length }}</b><span>计算指标</span></div>
+            <div v-if="!selectedTypeIsAggregate" class="obj-stat" :class="{ 'is-active': objActiveTab === 'sources' }" @click="objActiveTab = 'sources'"><b>{{ objectTypeSources.length }}</b><span>具体排放源</span></div>
           </div>
 
-          <div id="objsec-params" class="panel-section obj-section">
-            <div class="panel-section-title">
-              <i class="el-icon-set-up"></i> 公共参数
-              <span class="panel-section-hint">本对象类型下可复用的参数口径；指标版本引用后按此取值与单位</span>
-              <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openParamGroupEditor()">新增参数</el-button>
-            </div>
-            <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无公共参数">
-              <el-table-column label="参数集" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
-              <el-table-column label="说明" width="120" prop="dimension"></el-table-column>
-              <el-table-column label="包含参数" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
-              <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="row.status === 'published' ? 'success' : 'info'" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
-              <el-table-column label="操作" width="130">
-                <template slot-scope="{ row }">
-                  <el-button v-if="row.status !== 'published'" type="text" size="mini" @click.stop="editParamGroup(row)">编辑</el-button>
-                  <el-button v-if="row.status === 'draft'" type="text" size="mini" @click.stop="publishParamGroup(row)">发布</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-          </div>
-
-          <div id="objsec-families" class="panel-section obj-section">
-            <div class="panel-section-title">
-              <i class="el-icon-data-line"></i> 计算指标
-              <span class="panel-section-hint">按对象直接归属展示；独立参数在各指标版本 inputs 里维护</span>
-              <el-button v-if="!selectedObjectType.isReuseGroup" size="mini" type="primary" plain icon="el-icon-plus" @click="openFamilyEditorForObjectType">新增计算指标</el-button>
-            </div>
-            <el-table :data="objectTypeFamilies" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算指标——从目录「缺口」或右上角「新增计算指标」创建">
-              <el-table-column label="指标" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.indicator }}</span><code class="obj-table-code">{{ row.indicatorCode || '—' }}</code></template></el-table-column>
-              <el-table-column label="计算指标 / 公式族" min-width="230"><template slot-scope="{ row }"><span>{{ row.name }}</span><code class="obj-table-code">{{ row.familyCode }}</code></template></el-table-column>
-              <el-table-column label="方法" width="120"><template slot-scope="{ row }">{{ methodName(row.method) }}</template></el-table-column>
-              <el-table-column label="单位" width="120" prop="unit"></el-table-column>
-              <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="familyStatusType(row.familyStatus)" effect="plain">{{ row.familyStatus }}</el-tag></template></el-table-column>
-            </el-table>
-            <div class="obj-section-foot">计算指标节点已同步到左侧对象类型下；请在左侧点击指标节点编辑公式。</div>
-          </div>
-          <div v-if="!selectedTypeIsAggregate" id="objsec-sources" class="panel-section obj-section">
-            <div class="panel-section-title">
-              <i class="el-icon-collection"></i> 具体排放源
-              <span class="panel-section-hint">只保存实例参数与绑定，不复制公式</span>
-              <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openSourceObjectEditor(selectedObjectType)">新增排放源</el-button>
-            </div>
-            <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源——在该对象类型下点「新增排放源」创建实例；指标本身不依赖排放源">
-              <el-table-column label="对象" min-width="170"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code><span v-if="unitOverridesOf(row)" class="uo-chip" :title="unitOverridesText(row)">{{ unitOverridesText(row) }}</span></template></el-table-column>
-              <el-table-column label="活动数据口径" min-width="210"><template slot-scope="{ row }"><code>{{ row.activityBasis || '—' }}</code></template></el-table-column>
-              <el-table-column label="因子匹配" min-width="180"><template slot-scope="{ row }"><code>{{ row.factorMatch || '—' }}</code></template></el-table-column>
-              <el-table-column label="绑定计算指标" min-width="210"><template slot-scope="{ row }"><code>{{ bindingOfSource(row.sourceObjectCode).familyCode || '未绑定' }}</code></template></el-table-column>
-              <el-table-column label="参数组版本" width="150"><template slot-scope="{ row }"><span>{{ bindingOfSource(row.sourceObjectCode).paramGroupVersion || '—' }}</span></template></el-table-column>
-              <el-table-column label="操作" width="120">
-                <template slot-scope="{ row }">
-                  <el-button type="text" size="mini" @click.stop="editSourceObject(row)">编辑</el-button>
-                  <el-button type="text" size="mini" class="is-danger" @click.stop="removeSourceObject(row)">删除</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-          </div>
-
+          <el-tabs v-model="objActiveTab" class="obj-tabs">
+            <el-tab-pane label="公共参数" name="params">
+              <div class="panel-section obj-section" id="objsec-params">
+                <div class="panel-section-title">
+                  <i class="el-icon-set-up"></i> 公共参数
+                  <span class="panel-section-hint">本对象类型下可复用的参数口径；指标版本引用后按此取值与单位</span>
+                  <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openParamGroupEditor()">新增参数</el-button>
+                </div>
+                <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无公共参数">
+                  <el-table-column label="参数集" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
+                  <el-table-column label="说明" width="120" prop="dimension"></el-table-column>
+                  <el-table-column label="包含参数" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
+                  <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="row.status === 'published' ? 'success' : 'info'" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
+                  <el-table-column label="操作" width="130">
+                    <template slot-scope="{ row }">
+                      <el-button v-if="row.status !== 'published'" type="text" size="mini" @click.stop="editParamGroup(row)">编辑</el-button>
+                      <el-button v-if="row.status === 'draft'" type="text" size="mini" @click.stop="publishParamGroup(row)">发布</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane label="计算指标" name="families">
+              <div class="panel-section obj-section" id="objsec-families">
+                <div class="panel-section-title">
+                  <i class="el-icon-data-line"></i> 计算指标
+                  <span class="panel-section-hint">按对象直接归属展示；独立参数在各指标版本 inputs 里维护</span>
+                  <el-button v-if="!selectedObjectType.isReuseGroup" size="mini" type="primary" plain icon="el-icon-plus" @click="openFamilyEditorForObjectType">新增计算指标</el-button>
+                </div>
+                <el-table :data="objectTypeFamilies" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无计算指标——从目录「缺口」或右上角「新增计算指标」创建">
+                  <el-table-column label="指标" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.indicator }}</span><code class="obj-table-code">{{ row.indicatorCode || '—' }}</code></template></el-table-column>
+                  <el-table-column label="计算指标 / 公式族" min-width="230"><template slot-scope="{ row }"><span>{{ row.name }}</span><code class="obj-table-code">{{ row.familyCode }}</code></template></el-table-column>
+                  <el-table-column label="方法" width="120"><template slot-scope="{ row }">{{ methodName(row.method) }}</template></el-table-column>
+                  <el-table-column label="单位" width="120" prop="unit"></el-table-column>
+                  <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="familyStatusType(row.familyStatus)" effect="plain">{{ row.familyStatus }}</el-tag></template></el-table-column>
+                </el-table>
+                <div class="obj-section-foot">计算指标节点已同步到左侧对象类型下；请在左侧点击指标节点编辑公式。</div>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane v-if="!selectedTypeIsAggregate" label="具体排放源" name="sources">
+              <div class="panel-section obj-section" id="objsec-sources">
+                <div class="panel-section-title">
+                  <i class="el-icon-collection"></i> 具体排放源
+                  <span class="panel-section-hint">只保存实例参数与绑定，不复制公式</span>
+                  <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openSourceObjectEditor(selectedObjectType)">新增排放源</el-button>
+                </div>
+                <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源——在该对象类型下点「新增排放源」创建实例；指标本身不依赖排放源">
+                  <el-table-column label="对象" min-width="170"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code><span v-if="unitOverridesOf(row)" class="uo-chip" :title="unitOverridesText(row)">{{ unitOverridesText(row) }}</span></template></el-table-column>
+                  <el-table-column label="活动数据口径" min-width="210"><template slot-scope="{ row }"><code>{{ row.activityBasis || '—' }}</code></template></el-table-column>
+                  <el-table-column label="因子匹配" min-width="180"><template slot-scope="{ row }"><code>{{ row.factorMatch || '—' }}</code></template></el-table-column>
+                  <el-table-column label="绑定计算指标" min-width="210"><template slot-scope="{ row }"><code>{{ bindingOfSource(row.sourceObjectCode).familyCode || '未绑定' }}</code></template></el-table-column>
+                  <el-table-column label="参数集版本" width="150"><template slot-scope="{ row }"><span>{{ bindingOfSource(row.sourceObjectCode).paramGroupVersion || '—' }}</span></template></el-table-column>
+                  <el-table-column label="操作" width="120">
+                    <template slot-scope="{ row }">
+                      <el-button type="text" size="mini" @click.stop="editSourceObject(row)">编辑</el-button>
+                      <el-button type="text" size="mini" class="is-danger" @click.stop="removeSourceObject(row)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </el-tab-pane>
+          </el-tabs>
         </div>
 
         <!-- 目录中间节点：对象类型组 / 计算对象 -->
@@ -1170,6 +1175,7 @@ export default {
       versions: [],
       serverGaps: [],
       serverGapSummary: null,
+      objActiveTab: 'families',
       sourceEditorMode: false,
       unitOverrideRows: [],
       _unitOverrideOriginal: null,
@@ -1586,6 +1592,7 @@ export default {
       this.selectedObjectNode = null
       this.selectedObjectType = type
       this.currentVersion = null
+      this.objActiveTab = this.objectTypeFamilies.length ? 'families' : (this.objectTypeParamGroups.length ? 'params' : 'families')
     },
     onCatalogNodeClick(data) {
       // 场景是顶层导航：记录新增上下文，但不切换右侧工作区
@@ -1653,6 +1660,8 @@ export default {
           status: 'active'
         }
       }
+      // 智能选签：有指标选指标，其次参数，空类型也落在指标（引导创建）
+      this.objActiveTab = this.objectTypeFamilies.length ? 'families' : (this.objectTypeParamGroups.length ? 'params' : 'families')
       this.currentVersion = null
     },
     openObjectType(objectType) {
@@ -2581,6 +2590,11 @@ export default {
 .uo-name { font-size: 12px; color: #3d5270; min-width: 90px; }
 .uo-declared { font-size: 11px; color: #8a99ad; min-width: 90px; }
 .uo-chip { display: inline-block; margin-left: 6px; padding: 0 6px; background: #fff4e0; color: #b07a1a; border: 1px solid #f0d9a8; border-radius: 8px; font-size: 10px; line-height: 16px; }
+
+.obj-tabs .el-tabs__header { margin-bottom: 8px; }
+.obj-tabs .el-tabs__item { font-size: 13px; }
+.obj-stat.is-active { border-color: #2b5fad; background: #eef3fa; }
+.obj-stat.is-active b { color: #2b5fad; }
 
 .formula-library-v2-page .is-clickable-rows .el-table__row {
   cursor: pointer;
