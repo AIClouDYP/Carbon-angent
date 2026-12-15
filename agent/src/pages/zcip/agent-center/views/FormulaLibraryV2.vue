@@ -168,10 +168,12 @@
                   <el-table-column label="说明" width="120" prop="dimension"></el-table-column>
                   <el-table-column label="包含参数" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
                   <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="row.status === 'published' ? 'success' : 'info'" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
-                  <el-table-column label="操作" width="130">
+                  <el-table-column label="操作" width="150">
                     <template slot-scope="{ row }">
                       <el-button v-if="row.status !== 'published'" type="text" size="mini" @click.stop="editParamGroup(row)">编辑</el-button>
                       <el-button v-if="row.status === 'draft'" type="text" size="mini" @click.stop="publishParamGroup(row)">发布</el-button>
+                      <el-button v-if="row.status !== 'published'" type="text" size="mini" class="is-danger" @click.stop="removeParamGroup(row)">删除</el-button>
+                      <el-button v-if="row.status === 'published'" type="text" size="mini" @click.stop="viewParamGroup(row)">查看</el-button>
                     </template>
                   </el-table-column>
                 </el-table>
@@ -1002,7 +1004,7 @@ import {
   objectName, scenarioName, boundaryName, methodName, metricTypeName, metricTypeColor
 } from '../data/formulaLibraryV2'
 import { evaluateExpression } from '../data/formulaEvaluate'
-import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap, updateFormulaSourceObject, deleteFormulaSourceObject, createFormulaParamGroup, updateFormulaParamGroup, updateFormulaBinding } from '@/api/formulas'
+import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap, updateFormulaSourceObject, deleteFormulaSourceObject, createFormulaParamGroup, updateFormulaParamGroup, deleteFormulaParamGroup, updateFormulaBinding } from '@/api/formulas'
 
 
 function clone(o) {
@@ -1998,6 +2000,27 @@ export default {
         const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '保存失败'
         this.$message.error(msg)
       }
+    },
+    /** 删除公共参数草稿（published 由服务端拦截） */
+    async removeParamGroup(row) {
+      try {
+        await this.$confirm('删除后不可恢复。确认删除 ' + row.paramGroupCode + '@' + row.version + ' ？', '删除公共参数', { type: 'warning' })
+      } catch (e) { return }
+      try {
+        await deleteFormulaParamGroup(row.paramGroupCode, row.version)
+        const idx = this.paramGroups.findIndex(g => g.paramGroupCode === row.paramGroupCode && g.version === row.version)
+        if (idx > -1) this.paramGroups.splice(idx, 1)
+        this.$message.success('公共参数已删除')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '删除失败'
+        this.$message.error(msg)
+      }
+    },
+    /** 已发布参数只读查看 */
+    viewParamGroup(row) {
+      this.paramGroupEditorMode = true
+      this.paramGroupForm = JSON.parse(JSON.stringify(row))
+      this.paramGroupEditorVisible = true
     },
     async publishParamGroup(row) {
       try {

@@ -210,6 +210,21 @@ module.exports = function createFormulaRouter(db) {
     res.json(ok(next))
   })
 
+  router.delete('/param-groups/:code/:version', function(req, res) {
+    const row = db.prepare('SELECT * FROM formula_lib_param_group WHERE param_group_code = ? AND version = ?').get(req.params.code, req.params.version)
+    if (!row) return res.status(404).json(fail('公共参数不存在', 404))
+    const current = groupFromRow(row)
+    if (current.status === 'published') return res.status(409).json(fail('已发布的公共参数不可删除（版本不可变）；如需停用请新建反向版本或联系管理员下架', 409))
+    const allBindings = db.prepare('SELECT payload FROM formula_lib_binding').all()
+    const refCount = allBindings.filter(b => {
+      const bp = parseJson(b.payload, {}) || {}
+      return bp.paramGroupCode === req.params.code && bp.paramGroupVersion === req.params.version
+    }).length
+    if (refCount > 0) return res.status(409).json(fail('该公共参数已被 ' + refCount + ' 条排放源绑定引用，请先解除绑定再删除', 409))
+    db.prepare('DELETE FROM formula_lib_param_group WHERE param_group_code = ? AND version = ?').run(req.params.code, req.params.version)
+    appendAudit(db, { eventType: 'param_group.delete', targetType: 'param_group', targetCode: req.params.code + '@' + req.params.version, actor: (req.body || {}).actor || '', action: '删除公共参数草稿' })
+    res.json(ok({ paramGroupCode: req.params.code, version: req.params.version }))
+  })
   router.get('/param-groups', function(req, res) {
     res.json(ok(db.prepare('SELECT * FROM formula_lib_param_group ORDER BY param_group_code, version').all().map(groupFromRow)))
   })

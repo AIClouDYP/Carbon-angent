@@ -142,3 +142,8 @@ export async function updateFormulaBinding(code, payload) {
   const body = await http.put('/formulas/bindings/' + encodeURIComponent(code), payload)
   return body.data
 }
+
+export async function deleteFormulaParamGroup(code, version) {
+  const body = await http.delete('/formulas/param-groups/' + encodeURIComponent(code) + '/' + encodeURIComponent(version))
+  return body.data
+}
