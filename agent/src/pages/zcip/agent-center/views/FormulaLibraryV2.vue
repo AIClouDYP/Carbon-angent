@@ -195,7 +195,7 @@
               <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openSourceObjectEditor(selectedObjectType)">新增排放源</el-button>
             </div>
             <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源——在该对象类型下点「新增排放源」创建实例；指标本身不依赖排放源">
-              <el-table-column label="对象" min-width="150"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code></template></el-table-column>
+              <el-table-column label="对象" min-width="170"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code><span v-if="unitOverridesOf(row)" class="uo-chip" :title="unitOverridesText(row)">{{ unitOverridesText(row) }}</span></template></el-table-column>
               <el-table-column label="活动数据口径" min-width="210"><template slot-scope="{ row }"><code>{{ row.activityBasis || '—' }}</code></template></el-table-column>
               <el-table-column label="因子匹配" min-width="180"><template slot-scope="{ row }"><code>{{ row.factorMatch || '—' }}</code></template></el-table-column>
               <el-table-column label="绑定计算指标" min-width="210"><template slot-scope="{ row }"><code>{{ bindingOfSource(row.sourceObjectCode).familyCode || '未绑定' }}</code></template></el-table-column>
@@ -700,6 +700,17 @@
           </el-button>
         </div>
         <div v-if="objectAdvanced" class="object-advanced-box">
+          <div v-if="sourceEditorMode && unitOverrideRows.length" class="unit-override-block">
+            <div class="uo-title">单位覆盖（源级口径）</div>
+            <div class="uo-hint">同一公式族服务多个排放源时，可为该源覆盖参数单位（如燃气 AD 用 Nm³）。留空 = 用版本声明单位。</div>
+            <div v-for="r in unitOverrideRows" :key="r.symbol" class="uo-row">
+              <code class="uo-symbol">{{ r.symbol }}</code>
+              <span class="uo-name">{{ r.name }}</span>
+              <span class="uo-declared">声明：{{ r.declaredUnit || '—' }}</span>
+              <el-input v-model="r.unit" size="mini" style="width: 120px;" placeholder="单位"></el-input>
+              <el-checkbox v-model="r.overridden" size="mini">覆盖</el-checkbox>
+            </div>
+          </div>
           <el-form-item label="活动数据口径"><el-input v-model="objectForm.activityBasis" placeholder="留空继承对象类型"></el-input></el-form-item>
           <el-form-item label="因子匹配条件"><el-input v-model="objectForm.factorMatch" placeholder="留空继承对象类型"></el-input></el-form-item>
           <el-form-item label="适用标准"><el-input v-model="objectForm.standardCodes" placeholder="留空继承对象类型"></el-input></el-form-item>
@@ -1027,7 +1038,7 @@ import {
   objectName, scenarioName, boundaryName, methodName, metricTypeName, metricTypeColor
 } from '../data/formulaLibraryV2'
 import { evaluateExpression } from '../data/formulaEvaluate'
-import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap, updateFormulaSourceObject, deleteFormulaSourceObject, createFormulaParamGroup, updateFormulaParamGroup } from '@/api/formulas'
+import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap, updateFormulaSourceObject, deleteFormulaSourceObject, createFormulaParamGroup, updateFormulaParamGroup, updateFormulaBinding } from '@/api/formulas'
 
 
 function clone(o) {
@@ -1192,6 +1203,8 @@ export default {
       serverGaps: [],
       serverGapSummary: null,
       sourceEditorMode: false,
+      unitOverrideRows: [],
+      _unitOverrideOriginal: null,
       paramGroupEditorVisible: false,
       paramGroupEditorMode: false,
       paramGroupForm: { paramGroupCode: '', version: '', name: '', dimension: '', fields: [] },
@@ -1884,6 +1897,17 @@ export default {
     /** 编辑具体排放源：编码与对象类型锁定，名称/口径/因子匹配可改 */
     editSourceObject(row) {
       this.sourceEditorMode = true
+      // 从绑定读源级单位覆盖，按所选公式族版本 inputs 预填可编辑行
+      this.unitOverrideRows = []
+      this._unitOverrideOriginal = null
+      const bind = this.objectBindings.find(b => b.sourceObjectCode === row.sourceObjectCode)
+      if (bind) this._unitOverrideOriginal = bind.unitOverrides || null
+      const famCode = (bind && bind.familyCode) || this.bindingOfSource(row.sourceObjectCode).familyCode || ''
+      const ver = this.versions.filter(v => v.familyCode === famCode && v.status === 'published')[0] || this.versions.filter(v => v.familyCode === famCode)[0]
+      ;((ver && ver.inputs) || []).forEach(inp => {
+        const overridden = this._unitOverrideOriginal && this._unitOverrideOriginal[inp.symbol]
+        this.unitOverrideRows.push({ symbol: inp.symbol, name: inp.name, declaredUnit: inp.unit || '', unit: overridden || inp.unit || '', overridden: !!overridden })
+      })
       this.objectForm = {
         sourceObjectCode: row.sourceObjectCode,
         name: row.name,
@@ -1899,7 +1923,28 @@ export default {
     },
     async saveSourceObjectEdit() {
       const form = this.objectForm
+      // 单位覆盖：只提交相对声明单位有变化的项
       try {
+        const overrides = {}
+        let hasOverride = false
+        this.unitOverrideRows.forEach(r => {
+          if (r.overridden && r.unit && r.unit !== r.declaredUnit) { overrides[r.symbol] = r.unit; hasOverride = true }
+        })
+        const bind = this.objectBindings.find(b => b.sourceObjectCode === form.sourceObjectCode)
+        if (bind && hasOverride !== !!(this._unitOverrideOriginal && Object.keys(this._unitOverrideOriginal).length)) {
+          await updateFormulaBinding(bind.bindingCode, { unitOverrides: hasOverride ? overrides : null })
+        } else if (bind && hasOverride) {
+          await updateFormulaBinding(bind.bindingCode, { unitOverrides: overrides })
+        } else if (bind && !hasOverride && this._unitOverrideOriginal) {
+          await updateFormulaBinding(bind.bindingCode, { unitOverrides: null })
+        }
+        if (bind) {
+          const nb = this.objectBindings.find(b => b.bindingCode === bind.bindingCode)
+          if (nb) {
+            if (hasOverride) this.$set(nb, 'unitOverrides', overrides)
+            else this.$delete(nb, 'unitOverrides')
+          }
+        }
         const next = await updateFormulaSourceObject(form.sourceObjectCode, {
           name: form.name,
           activityBasis: form.activityBasis,
@@ -1989,6 +2034,16 @@ export default {
       }
     },
     /** 统计卡点击 → 滚动到对应区块 */
+    /** 源级单位覆盖读取（从绑定取） */
+    unitOverridesOf(row) {
+      const bind = this.objectBindings.find(b => b.sourceObjectCode === row.sourceObjectCode)
+      return (bind && bind.unitOverrides) || null
+    },
+    unitOverridesText(row) {
+      const ov = this.unitOverridesOf(row)
+      if (!ov) return ''
+      return Object.keys(ov).map(function(k) { return k + '=' + ov[k] }).join(' ')
+    },
     scrollToPanelSection(key) {
       const el = document.getElementById('objsec-' + key)
       if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' })
@@ -2544,6 +2599,21 @@ export default {
 </script>
 
 <style scoped>
+.unit-override-block {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: #f7fafd;
+  border: 1px solid #d9e6f5;
+  border-radius: 8px;
+}
+.uo-title { font-size: 12px; font-weight: 600; color: #2b3d55; margin-bottom: 4px; }
+.uo-hint { font-size: 11px; color: #7a8ba0; line-height: 1.5; margin-bottom: 8px; }
+.uo-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.uo-symbol { background: #eef3fa; padding: 1px 6px; border-radius: 4px; font-size: 11px; color: #2b5fad; min-width: 34px; text-align: center; }
+.uo-name { font-size: 12px; color: #3d5270; min-width: 90px; }
+.uo-declared { font-size: 11px; color: #8a99ad; min-width: 90px; }
+.uo-chip { display: inline-block; margin-left: 6px; padding: 0 6px; background: #fff4e0; color: #b07a1a; border: 1px solid #f0d9a8; border-radius: 8px; font-size: 10px; line-height: 16px; }
+
 .formula-library-v2-page .is-clickable-rows .el-table__row {
   cursor: pointer;
 }

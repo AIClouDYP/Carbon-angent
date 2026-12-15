@@ -20,7 +20,10 @@ function groupFromRow(row) {
   return fromPayload(row, { paramGroupCode: row.param_group_code, version: row.version, name: row.name, status: row.status })
 }
 function bindingFromRow(row) {
-  return fromPayload(row, { bindingCode: row.binding_code, objectTypeCode: row.object_type_code, sourceObjectCode: row.source_object_code || '', familyCode: row.family_code })
+  const b = fromPayload(row, { bindingCode: row.binding_code, objectTypeCode: row.object_type_code, sourceObjectCode: row.source_object_code || '', familyCode: row.family_code })
+  const payload = parseJson(row.payload, {}) || {}
+  if (payload.unitOverrides) b.unitOverrides = payload.unitOverrides
+  return b
 }
 function sourceTypeOf(input) {
   const raw = String(input && input.source || '')
@@ -44,7 +47,7 @@ function normalizeStandardRef(ref) {
   const match = code.match(/:([0-9]{4})$/)
   return { standardCode: code, standardVersion: ref.standardVersion || ref.version || (match ? match[1] : ''), clause: ref.clause || '', standardFormulaCode: ref.standardFormulaCode || ref.formulaCode || '', verified: !!ref.verified }
 }
-function modelContract(family, version) {
+function modelContract(family, version, unitOverrides) {
   if (!family || !version) return { status: 'not_found', reason: '公式族或版本不存在' }
   const aggregation = family.kind === 'aggregation' || family.metricType === 'derived' || version.metricType === 'derived'
   return {
@@ -53,7 +56,8 @@ function modelContract(family, version) {
     kind: family.kind || '', metricType: version.metricType || family.metricType || '', execMode: version.execMode || '', engineOp: version.engineOp || '',
     parameters: (version.inputs || []).map(function(input) {
       const type = sourceTypeOf(input)
-      return { symbol: input.symbol, name: input.name, meaning: input.meaning || input.name, unit: input.unit || '', dimension: input.dimension || '', required: !!input.required, defaultValue: input.defaultValue, sourceType: type, sourceRole: sourceRoleOf(input), selectionHint: type === 'factorLibrary' ? '由因子匹配 Skill 结合场景和活动数据选择实际因子' : '' }
+      const override = unitOverrides && unitOverrides[input.symbol]
+      return { symbol: input.symbol, name: input.name, meaning: input.meaning || input.name, unit: override || input.unit || '', declaredUnit: input.unit || '', unitOverridden: !!(override && override !== input.unit), dimension: input.dimension || '', required: !!input.required, defaultValue: input.defaultValue, sourceType: type, sourceRole: sourceRoleOf(input), selectionHint: type === 'factorLibrary' ? '由因子匹配 Skill 结合场景和活动数据选择实际因子' : '' }
     }),
     inputMetrics: (version.inputMetrics || []).map(function(m) { return { ref: m.ref || m, note: m.note || '', missing: !!m.missing } }),
     aggregation: aggregation ? { operator: version.agg || 'sum', inputs: (version.inputMetrics || []).map(function(m) { return m.ref || m }), groupBy: version.grain || '', scopeSource: 'scenarioModel' } : null,
@@ -208,6 +212,20 @@ module.exports = function createFormulaRouter(db) {
 
   router.get('/param-groups', function(req, res) {
     res.json(ok(db.prepare('SELECT * FROM formula_lib_param_group ORDER BY param_group_code, version').all().map(groupFromRow)))
+  })
+  router.put('/bindings/:code', function(req, res) {
+    const row = db.prepare('SELECT * FROM formula_lib_binding WHERE binding_code = ?').get(req.params.code)
+    if (!row) return res.status(404).json(fail('绑定不存在：' + req.params.code, 404))
+    const current = bindingFromRow(row)
+    const b = req.body || {}
+    let unitOverrides = current.unitOverrides
+    if (b.unitOverrides !== undefined) unitOverrides = b.unitOverrides || undefined
+    const next = Object.assign({}, current, { unitOverrides: unitOverrides })
+    if (!next.unitOverrides) delete next.unitOverrides
+    db.prepare('UPDATE formula_lib_binding SET payload=?, updated_at=? WHERE binding_code=?')
+      .run(toJson(next), nowText(), current.bindingCode)
+    appendAudit(db, { eventType: 'binding.update', targetType: 'binding', targetCode: current.bindingCode, actor: b.actor || '', action: '更新绑定（单位覆盖）' })
+    res.json(ok(bindingFromRow(db.prepare('SELECT * FROM formula_lib_binding WHERE binding_code = ?').get(current.bindingCode))))
   })
   router.get('/bindings', function(req, res) {
     res.json(ok(db.prepare('SELECT * FROM formula_lib_binding ORDER BY binding_code').all().map(bindingFromRow)))
@@ -384,7 +402,14 @@ module.exports = function createFormulaRouter(db) {
     }
     if (published.length > 1) return res.json(ok({ status: 'conflict', reason: '同一公式族存在 ' + published.length + ' 个已发布版本', versions: published.map(p => p.versionCode) }))
     const ver = published[0]
-    res.json(ok(Object.assign(modelContract(fam, ver), {
+    // 源级单位覆盖：请求带 sourceObjectCode 时按绑定合并（如燃气 AD=Nm³）
+    let _overrides = undefined
+    if (q.sourceObjectCode) {
+      // 绑定可能挂在复用根族（如 UTIL）上，本族（ORG）经 reuseOf 引用——两者都查
+      const bindRow = db.prepare('SELECT * FROM formula_lib_binding WHERE source_object_code = ? AND (family_code = ? OR family_code = ?)').get(q.sourceObjectCode, fam.familyCode, fam.reuseOf || '')
+      if (bindRow) _overrides = (parseJson(bindRow.payload, {}) || {}).unitOverrides
+    }
+    res.json(ok(Object.assign(modelContract(fam, ver, _overrides), {
       expr: ver.expr || '',
       display: ver.display || '',
       paramGroupVersion: ver.paramGroupVersion || (ver.inputs && ver.inputs.paramGroupVersion) || '',
