@@ -207,8 +207,6 @@
                 </div>
                 <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源——在该对象类型下点「新增排放源」创建实例；指标本身不依赖排放源">
                   <el-table-column label="对象" min-width="170"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code><span v-if="unitOverridesOf(row)" class="uo-chip" :title="unitOverridesText(row)">{{ unitOverridesText(row) }}</span></template></el-table-column>
-                  <el-table-column label="活动数据口径" min-width="210"><template slot-scope="{ row }"><code>{{ row.activityBasis || '—' }}</code></template></el-table-column>
-                  <el-table-column label="因子匹配" min-width="180"><template slot-scope="{ row }"><code>{{ row.factorMatch || '—' }}</code></template></el-table-column>
                   <el-table-column label="绑定计算指标" min-width="210"><template slot-scope="{ row }"><code>{{ bindingOfSource(row.sourceObjectCode).familyCode || '未绑定' }}</code></template></el-table-column>
                   <el-table-column label="参数集版本" width="150"><template slot-scope="{ row }"><span>{{ bindingOfSource(row.sourceObjectCode).paramGroupVersion || '—' }}</span></template></el-table-column>
                   <el-table-column label="操作" width="120">
@@ -671,13 +669,7 @@
         <el-form-item label="对象编码">
           <el-input v-model="objectForm.sourceObjectCode" disabled><template slot="append">自动生成</template></el-input>
         </el-form-item>
-        <div class="object-advanced-toggle">
-          <el-button type="text" size="mini" :icon="objectAdvanced ? 'el-icon-arrow-up' : 'el-icon-arrow-down'" @click="objectAdvanced = !objectAdvanced">
-            {{ objectAdvanced ? '收起高级设置' : '高级设置（可选）' }}
-          </el-button>
-        </div>
-        <div v-if="objectAdvanced" class="object-advanced-box">
-          <div v-if="sourceEditorMode && unitOverrideRows.length" class="unit-override-block">
+        <div v-if="sourceEditorMode && unitOverrideRows.length" class="unit-override-block" style="margin: 0 0 8px;">
             <div class="uo-title">单位覆盖（源级口径）</div>
             <div class="uo-hint">同一公式族服务多个排放源时，可为该源覆盖参数单位（如燃气 AD 用 Nm³）。留空 = 用版本声明单位。</div>
             <div v-for="r in unitOverrideRows" :key="r.symbol" class="uo-row">
@@ -687,21 +679,6 @@
               <el-input v-model="r.unit" size="mini" style="width: 120px;" placeholder="单位"></el-input>
               <el-checkbox v-model="r.overridden" size="mini">覆盖</el-checkbox>
             </div>
-          </div>
-          <el-form-item label="活动数据口径"><el-input v-model="objectForm.activityBasis" placeholder="留空继承对象类型"></el-input></el-form-item>
-          <el-form-item label="因子匹配条件"><el-input v-model="objectForm.factorMatch" placeholder="留空继承对象类型"></el-input></el-form-item>
-          <el-form-item label="适用标准"><el-input v-model="objectForm.standardCodes" placeholder="留空继承对象类型"></el-input></el-form-item>
-          <el-form-item label="覆盖计算指标">
-            <el-select v-model="objectForm.familyCode" filterable clearable placeholder="默认继承" style="width: 100%;">
-              <el-option v-for="f in objectTypeFamilies" :key="f.familyCode" :label="f.indicator + ' · ' + f.familyCode" :value="f.familyCode"></el-option>
-            </el-select>
-          </el-form-item>
-          <el-form-item label="覆盖公共参数">
-            <el-select v-model="objectForm.paramGroupCode" clearable placeholder="默认继承" style="width: 60%;" @change="syncParamGroupVersion">
-              <el-option v-for="g in objectTypeParamGroups" :key="g.paramGroupCode + '@' + g.version" :label="g.name + ' · ' + g.version" :value="g.paramGroupCode"></el-option>
-            </el-select>
-            <el-input v-model="objectForm.paramGroupVersion" style="width: 36%; margin-left: 8px;" placeholder="版本"></el-input>
-          </el-form-item>
         </div>
       </el-form>
       <span slot="footer">
@@ -1209,7 +1186,6 @@ export default {
       familyForm: { familyCode: '', name: '', scenario: '', object: '', indicator: '', unit: '', meaning: '', owner: '' },
       // 具体排放源对象
       objectFormVisible: false,
-      objectAdvanced: false,
       objectForm: this.emptyObjectForm(),
       // 原地修改（仅描述域）
       metaEditVisible: false,
@@ -1834,7 +1810,6 @@ export default {
       this.openObjectType(type)
       const binding = this.objectBindings.find(b => b.objectTypeCode === type.objectTypeCode && !b.sourceObjectCode) ||
         this.objectBindings.find(b => b.objectTypeCode === type.objectTypeCode)
-      this.objectAdvanced = false
       this.objectForm = {
         sourceObjectCode: '',
         objectTypeCode: type.objectTypeCode,
@@ -1892,14 +1867,13 @@ export default {
       this.objectForm = {
         sourceObjectCode: row.sourceObjectCode,
         name: row.name,
-        activityBasis: row.activityBasis || '',
-        factorMatch: row.factorMatch || '',
-        standardCodes: row.standardCodes || '',
+        activityBasis: '',
+        factorMatch: '',
+        standardCodes: '',
         familyCode: '',
         paramGroupCode: '',
         paramGroupVersion: ''
       }
-      this.objectAdvanced = true
       this.objectFormVisible = true
     },
     async saveSourceObjectEdit() {
