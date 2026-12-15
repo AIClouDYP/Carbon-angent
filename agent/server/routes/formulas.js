@@ -68,6 +68,8 @@ function modelContract(family, version, unitOverrides) {
   }
 }
 
+const { validateParamCalc } = require('../paramCalc')
+
 module.exports = function createFormulaRouter(db) {
   const router = express.Router()
   router.get('/catalog', function(req, res) {
@@ -180,9 +182,16 @@ module.exports = function createFormulaRouter(db) {
     if (db.prepare('SELECT 1 FROM formula_lib_param_group WHERE param_group_code = ? AND version = ?').get(b.paramGroupCode, b.version)) {
       return res.status(409).json(fail('参数组版本已存在', 409))
     }
+    // 次级参数计算式校验（同场景+对象类型下参数集合内引用）
+    const _selfSym = (b.fields && b.fields[0] && b.fields[0].symbol) || ''
+    const _scope = db.prepare('SELECT payload FROM formula_lib_param_group').all()
+      .map(r => { const p = JSON.parse(r.payload); return p && p.paramGroupCode !== b.paramGroupCode ? p : null })
+      .filter(p => p && (p.fields && p.fields[0] && p.fields[0].symbol) && p.calcExpr !== undefined ? true : true)
+    const _check = validateParamCalc(b, _scope)
+    if (_check.blockers.length) return res.status(400).json(fail('计算式校验未通过：' + _check.blockers.join('；'), 400))
     const now = nowText()
     const item = {
-      paramGroupCode: b.paramGroupCode, version: b.version, name: b.name,
+      paramGroupCode: b.paramGroupCode, version: b.version, name: b.name, calcExpr: b.calcExpr || '',
       dimension: b.dimension || '', status: b.status || 'draft',
       effectiveFrom: b.effectiveFrom || '', fields: b.fields || []
     }
@@ -203,10 +212,17 @@ module.exports = function createFormulaRouter(db) {
       dimension: b.dimension !== undefined ? b.dimension : current.dimension,
       status: b.status !== undefined ? b.status : current.status,
       effectiveFrom: b.effectiveFrom !== undefined ? b.effectiveFrom : current.effectiveFrom,
-      fields: b.fields !== undefined ? b.fields : current.fields
+      fields: b.fields !== undefined ? b.fields : current.fields,
+      calcExpr: b.calcExpr !== undefined ? b.calcExpr : current.calcExpr
     })
     next.paramGroupCode = current.paramGroupCode
     next.version = current.version
+    // 次级参数计算式校验
+    const _scopePUT = db.prepare('SELECT payload FROM formula_lib_param_group').all()
+      .map(r => JSON.parse(r.payload))
+      .filter(p => p && p.paramGroupCode !== current.paramGroupCode)
+    const _checkPUT = validateParamCalc(next, _scopePUT)
+    if (_checkPUT.blockers.length) return res.status(400).json(fail('计算式校验未通过：' + _checkPUT.blockers.join('；'), 400))
     db.prepare('UPDATE formula_lib_param_group SET name=?,status=?,payload=?,updated_at=? WHERE param_group_code=? AND version=?')
       .run(next.name, next.status, toJson(next), nowText(), current.paramGroupCode, current.version)
     appendAudit(db, { eventType: 'param_group.update', targetType: 'param_group', targetCode: current.paramGroupCode + '@' + current.version, actor: b.actor || '', action: '修改参数组草稿' })

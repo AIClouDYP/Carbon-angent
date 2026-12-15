@@ -166,7 +166,7 @@
                 <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无公共参数">
                   <el-table-column label="参数" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
                   <el-table-column label="说明" width="120" prop="dimension"></el-table-column>
-                  <el-table-column label="包含参数" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
+                  <el-table-column label="包含参数" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span><span v-if="row.calcExpr" class="calc-chip" :title="row.calcExpr">= {{ row.calcExpr }}</span></template></el-table-column>
                   <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="row.status === 'published' ? 'success' : row.status === 'retired' ? 'danger' : 'info'" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
                   <el-table-column label="操作" width="150">
                     <template slot-scope="{ row }">
@@ -704,6 +704,10 @@
         </el-form-item>
         <el-form-item label="符号">
           <el-input v-model="symbolOfFirstField" placeholder="表达式变量符号，如 NCV"></el-input>
+        </el-form-item>
+        <el-form-item label="计算式">
+          <el-input v-model="paramGroupForm.calcExpr" placeholder="留空 = 初级参数（值来自采集/因子）；填计算式 = 次级参数（值由计算式求出，如 CC * OF * 44 / 12）"></el-input>
+          <div class="calc-hint" v-if="paramGroupForm.calcExpr">次级参数：引用同对象类型下已登记参数的符号（如 CC、OF），保存时校验引用与循环</div>
         </el-form-item>
         <el-form-item label="说明">
           <el-input type="textarea" :rows="2" v-model="paramGroupForm.dimension" placeholder="口径与来源说明（可选）"></el-input>
@@ -1969,7 +1973,7 @@ export default {
       try {
         if (this.paramGroupEditorMode) {
           const next = await updateFormulaParamGroup(f.paramGroupCode, f.version, {
-            name: f.name, dimension: f.dimension, fields: f.fields
+            name: f.name, dimension: f.dimension, fields: f.fields, calcExpr: f.calcExpr || ''
           })
           const idx = this.paramGroups.findIndex(g => g.paramGroupCode === f.paramGroupCode && g.version === f.version)
           if (idx > -1) this.$set(this.paramGroups, idx, { ...this.paramGroups[idx], ...next })
@@ -2629,6 +2633,9 @@ export default {
 .uo-symbol { background: #eef3fa; padding: 1px 6px; border-radius: 4px; font-size: 11px; color: #2b5fad; min-width: 34px; text-align: center; }
 .uo-name { font-size: 12px; color: #3d5270; min-width: 90px; }
 .uo-declared { font-size: 11px; color: #8a99ad; min-width: 90px; }
+.calc-chip { display: inline-block; margin-left: 8px; padding: 0 6px; background: #eef7ee; color: #2b7a3d; border: 1px solid #c3e2c8; border-radius: 8px; font-size: 10px; line-height: 16px; }
+.calc-hint { font-size: 11px; color: #7a8ba0; line-height: 1.5; margin-top: 4px; }
+
 .uo-chip { display: inline-block; margin-left: 6px; padding: 0 6px; background: #fff4e0; color: #b07a1a; border: 1px solid #f0d9a8; border-radius: 8px; font-size: 10px; line-height: 16px; }
 
 .obj-tabs .el-tabs__header { margin-bottom: 8px; }
