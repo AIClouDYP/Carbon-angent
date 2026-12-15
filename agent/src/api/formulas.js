@@ -147,3 +147,13 @@ export async function deleteFormulaParamGroup(code, version) {
   const body = await http.delete('/formulas/param-groups/' + encodeURIComponent(code) + '/' + encodeURIComponent(version))
   return body.data
 }
+
+export async function retireFormulaParamGroup(code, version) {
+  const body = await http.post('/formulas/param-groups/' + encodeURIComponent(code) + '/' + encodeURIComponent(version) + '/retire')
+  return body.data
+}
+
+export async function restoreFormulaParamGroup(code, version) {
+  const body = await http.post('/formulas/param-groups/' + encodeURIComponent(code) + '/' + encodeURIComponent(version) + '/restore')
+  return body.data
+}

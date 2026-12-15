@@ -167,13 +167,15 @@
                   <el-table-column label="参数" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
                   <el-table-column label="说明" width="120" prop="dimension"></el-table-column>
                   <el-table-column label="包含参数" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
-                  <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="row.status === 'published' ? 'success' : 'info'" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
+                  <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="row.status === 'published' ? 'success' : row.status === 'retired' ? 'danger' : 'info'" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
                   <el-table-column label="操作" width="150">
                     <template slot-scope="{ row }">
-                      <el-button v-if="row.status !== 'published'" type="text" size="mini" @click.stop="editParamGroup(row)">编辑</el-button>
+                      <el-button v-if="row.status === 'draft'" type="text" size="mini" @click.stop="editParamGroup(row)">编辑</el-button>
                       <el-button v-if="row.status === 'draft'" type="text" size="mini" @click.stop="publishParamGroup(row)">发布</el-button>
-                      <el-button v-if="row.status !== 'published'" type="text" size="mini" class="is-danger" @click.stop="removeParamGroup(row)">删除</el-button>
                       <el-button v-if="row.status === 'published'" type="text" size="mini" @click.stop="viewParamGroup(row)">查看</el-button>
+                      <el-button v-if="row.status === 'published'" type="text" size="mini" class="is-warn" @click.stop="retireParamGroup(row)">停用</el-button>
+                      <el-button v-if="row.status === 'retired'" type="text" size="mini" @click.stop="restoreParamGroup(row)">恢复</el-button>
+                      <el-button v-if="row.status !== 'published'" type="text" size="mini" class="is-danger" @click.stop="removeParamGroup(row)">删除</el-button>
                     </template>
                   </el-table-column>
                 </el-table>
@@ -1004,7 +1006,7 @@ import {
   objectName, scenarioName, boundaryName, methodName, metricTypeName, metricTypeColor
 } from '../data/formulaLibraryV2'
 import { evaluateExpression } from '../data/formulaEvaluate'
-import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap, updateFormulaSourceObject, deleteFormulaSourceObject, createFormulaParamGroup, updateFormulaParamGroup, deleteFormulaParamGroup, updateFormulaBinding } from '@/api/formulas'
+import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap, updateFormulaSourceObject, deleteFormulaSourceObject, createFormulaParamGroup, updateFormulaParamGroup, deleteFormulaParamGroup, retireFormulaParamGroup, restoreFormulaParamGroup, updateFormulaBinding } from '@/api/formulas'
 
 
 function clone(o) {
@@ -1998,6 +2000,33 @@ export default {
         this.paramGroupEditorVisible = false
       } catch (e) {
         const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '保存失败'
+        this.$message.error(msg)
+      }
+    },
+    /** 停用已发布公共参数 */
+    async retireParamGroup(row) {
+      try {
+        await this.$confirm('停用后引用该参数的计算将取不到值。确认停用 ' + row.name + '？', '停用公共参数', { type: 'warning' })
+      } catch (e) { return }
+      try {
+        const next = await retireFormulaParamGroup(row.paramGroupCode, row.version)
+        const idx = this.paramGroups.findIndex(g => g.paramGroupCode === row.paramGroupCode && g.version === row.version)
+        if (idx > -1) this.$set(this.paramGroups, idx, next)
+        this.$message.success('公共参数已停用')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '停用失败'
+        this.$message.error(msg)
+      }
+    },
+    /** 恢复停用的公共参数 */
+    async restoreParamGroup(row) {
+      try {
+        const next = await restoreFormulaParamGroup(row.paramGroupCode, row.version)
+        const idx = this.paramGroups.findIndex(g => g.paramGroupCode === row.paramGroupCode && g.version === row.version)
+        if (idx > -1) this.$set(this.paramGroups, idx, next)
+        this.$message.success('公共参数已恢复发布')
+      } catch (e) {
+        const msg = (e && e.response && e.response.data && e.response.data.message) || e.message || '恢复失败'
         this.$message.error(msg)
       }
     },
