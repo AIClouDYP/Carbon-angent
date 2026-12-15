@@ -164,7 +164,7 @@
                   <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openParamGroupEditor()">新增参数</el-button>
                 </div>
                 <el-table :data="objectTypeParamGroups" size="mini" border :header-cell-style="headerCellStyle" empty-text="暂无公共参数">
-                  <el-table-column label="参数集" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
+                  <el-table-column label="参数" min-width="190"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.paramGroupCode }}@{{ row.version }}</code></template></el-table-column>
                   <el-table-column label="说明" width="120" prop="dimension"></el-table-column>
                   <el-table-column label="包含参数" min-width="260"><template slot-scope="{ row }"><span v-for="f in row.fields" :key="f.symbol" class="obj-field-chip"><code>{{ f.symbol }}</code> {{ f.unit }}</span></template></el-table-column>
                   <el-table-column label="状态" width="90"><template slot-scope="{ row }"><el-tag size="mini" :type="row.status === 'published' ? 'success' : 'info'" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
@@ -707,31 +707,22 @@
     </el-dialog>
 
     <!-- 公共参数新建/编辑 -->
-    <el-dialog :visible.sync="paramGroupEditorVisible" :title="paramGroupEditorMode ? '编辑公共参数（草稿）' : '新增公共参数'" width="640px" append-to-body>
+    <el-dialog :visible.sync="paramGroupEditorVisible" :title="paramGroupEditorMode ? '编辑公共参数' : '新增公共参数'" width="640px" append-to-body>
       <el-form :model="paramGroupForm" label-width="96px" size="small">
-        <el-form-item label="参数集名称" required>
-          <el-input v-model="paramGroupForm.name" placeholder="如：燃料燃烧参数集" @blur="autoFillParamGroupCode"></el-input>
+        <el-form-item label="参数名称" required>
+          <el-input v-model="paramGroupForm.name" placeholder="如：低位发热量" @blur="autoFillParamGroupCode"></el-input>
         </el-form-item>
-        <el-form-item label="参数集编码">
+        <el-form-item label="参数编码">
           <el-input v-model="paramGroupForm.paramGroupCode" disabled><template slot="append">自动生成</template></el-input>
         </el-form-item>
-        <el-form-item label="版本" required>
-          <el-input v-model="paramGroupForm.version" placeholder="v0.1.0" :disabled="paramGroupEditorMode"></el-input>
+        <el-form-item label="单位" required>
+          <el-input v-model="unitOfFirstField" placeholder="如：t / Nm³ / kWh"></el-input>
         </el-form-item>
-
-        <el-form-item label="用途说明">
-          <el-input v-model="paramGroupForm.dimension" placeholder="这组参数的用途（可选）"></el-input>
+        <el-form-item label="符号">
+          <el-input v-model="symbolOfFirstField" placeholder="表达式变量符号，如 NCV"></el-input>
         </el-form-item>
-        <el-form-item label="参数明细">
-          <div v-for="(f, i) in paramGroupForm.fields" :key="i" style="display:flex; gap:8px; margin-bottom:6px;">
-            <el-input v-model="f.symbol" placeholder="符号" style="width:100px;"></el-input>
-            <el-input v-model="f.name" placeholder="名称" style="width:140px;"></el-input>
-            <el-input v-model="f.unit" placeholder="单位" style="width:110px;"></el-input>
-            <el-input v-model="f.dimension" placeholder="说明" style="width:110px;"></el-input>
-            <el-checkbox v-model="f.required">必填</el-checkbox>
-            <el-button type="text" size="mini" @click="removeParamField(i)">删</el-button>
-          </div>
-          <el-button type="text" size="mini" icon="el-icon-plus" @click="addParamField">加参数</el-button>
+        <el-form-item label="说明">
+          <el-input type="textarea" :rows="2" v-model="paramGroupForm.dimension" placeholder="口径与来源说明（可选）"></el-input>
         </el-form-item>
       </el-form>
       <span slot="footer">
@@ -1332,6 +1323,15 @@ export default {
       if (!type) return '当前对象类型'
       const source = this.objectTypes.find(t => t.objectTypeCode === type.objectTypeCode)
       return (source && source.name) || type.name || '当前对象类型'
+    },
+    /** 公共参数单条视图：fields[0] 的单位（新增/编辑表单直接读写） */
+    unitOfFirstField: {
+      get() { return (this.paramGroupForm.fields && this.paramGroupForm.fields[0] && this.paramGroupForm.fields[0].unit) || '' },
+      set(v) { if (this.paramGroupForm.fields && this.paramGroupForm.fields[0]) this.paramGroupForm.fields[0].unit = v }
+    },
+    symbolOfFirstField: {
+      get() { return (this.paramGroupForm.fields && this.paramGroupForm.fields[0] && this.paramGroupForm.fields[0].symbol) || '' },
+      set(v) { if (this.paramGroupForm.fields && this.paramGroupForm.fields[0]) this.paramGroupForm.fields[0].symbol = v }
     },
     /** 聚合型对象类型：指标直接挂在类型下，无排放源实例语义（园区整体/组织整体/工厂整体/排放类别） */
     selectedTypeIsAggregate() {
@@ -1958,6 +1958,7 @@ export default {
         this.paramGroupForm = JSON.parse(JSON.stringify(group))
       } else {
         this.paramGroupEditorMode = false
+        // 一个公共参数 = 一条 fields 记录；name 复用参数名
         this.paramGroupForm = { paramGroupCode: '', version: 'v0.1.0', name: '', dimension: '', fields: [{ symbol: '', name: '', unit: '', dimension: '', required: true }] }
       }
       this.paramGroupEditorVisible = true
@@ -1974,6 +1975,8 @@ export default {
         this.$message.warning('版本、名称必填')
         return
       }
+      // 名称即参数名，同步进字段记录（存储结构不变）
+      if (f.fields && f.fields[0]) f.fields[0].name = f.name
       if (this.paramGroupEditorMode !== true && !f.paramGroupCode) {
         f.paramGroupCode = this.genParamGroupCode(f.name)
       }
