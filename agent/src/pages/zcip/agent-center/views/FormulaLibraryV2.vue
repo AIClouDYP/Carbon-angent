@@ -150,31 +150,10 @@
             </div>
           </div>
           <div class="obj-stat-grid">
-            <div v-if="!selectedTypeIsAggregate" class="obj-stat" @click="scrollToPanelSection('sources')"><b>{{ objectTypeSources.length }}</b><span>具体排放源</span></div>
             <div class="obj-stat" @click="scrollToPanelSection('params')"><b>{{ objectTypeParamGroups.length }}</b><span>公共参数组</span></div>
             <div class="obj-stat" @click="scrollToPanelSection('families')"><b>{{ objectTypeFamilies.length }}</b><span>计算指标</span></div>
+            <div v-if="!selectedTypeIsAggregate" class="obj-stat" @click="scrollToPanelSection('sources')"><b>{{ objectTypeSources.length }}</b><span>具体排放源</span></div>
             <div class="obj-stat" @click="scrollToPanelSection('bindings')"><b>{{ objectTypeBindings.length }}</b><span>绑定关系</span></div>
-          </div>
-
-          <div v-if="!selectedTypeIsAggregate" id="objsec-sources" class="panel-section obj-section">
-            <div class="panel-section-title">
-              <i class="el-icon-collection"></i> 具体排放源
-              <span class="panel-section-hint">只保存实例参数与绑定，不复制公式</span>
-              <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openSourceObjectEditor(selectedObjectType)">新增排放源</el-button>
-            </div>
-            <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源——在该对象类型下点「新增排放源」创建实例；指标本身不依赖排放源">
-              <el-table-column label="对象" min-width="170"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code><span v-if="unitOverridesOf(row)" class="uo-chip" :title="unitOverridesText(row)">{{ unitOverridesText(row) }}</span></template></el-table-column>
-              <el-table-column label="活动数据口径" min-width="210"><template slot-scope="{ row }"><code>{{ row.activityBasis || '—' }}</code></template></el-table-column>
-              <el-table-column label="因子匹配" min-width="180"><template slot-scope="{ row }"><code>{{ row.factorMatch || '—' }}</code></template></el-table-column>
-              <el-table-column label="绑定计算指标" min-width="210"><template slot-scope="{ row }"><code>{{ bindingOfSource(row.sourceObjectCode).familyCode || '未绑定' }}</code></template></el-table-column>
-              <el-table-column label="参数组版本" width="150"><template slot-scope="{ row }"><span>{{ bindingOfSource(row.sourceObjectCode).paramGroupVersion || '—' }}</span></template></el-table-column>
-              <el-table-column label="操作" width="120">
-                <template slot-scope="{ row }">
-                  <el-button type="text" size="mini" @click.stop="editSourceObject(row)">编辑</el-button>
-                  <el-button type="text" size="mini" class="is-danger" @click.stop="removeSourceObject(row)">删除</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
           </div>
 
           <div id="objsec-params" class="panel-section obj-section">
@@ -212,6 +191,27 @@
             </el-table>
             <div class="obj-section-foot">计算指标节点已同步到左侧对象类型下；请在左侧点击指标节点编辑公式。</div>
           </div>
+          <div v-if="!selectedTypeIsAggregate" id="objsec-sources" class="panel-section obj-section">
+            <div class="panel-section-title">
+              <i class="el-icon-collection"></i> 具体排放源
+              <span class="panel-section-hint">只保存实例参数与绑定，不复制公式</span>
+              <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openSourceObjectEditor(selectedObjectType)">新增排放源</el-button>
+            </div>
+            <el-table :data="objectTypeSources" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有具体排放源——在该对象类型下点「新增排放源」创建实例；指标本身不依赖排放源">
+              <el-table-column label="对象" min-width="170"><template slot-scope="{ row }"><span class="obj-table-main">{{ row.name }}</span><code class="obj-table-code">{{ row.sourceObjectCode }}</code><span v-if="unitOverridesOf(row)" class="uo-chip" :title="unitOverridesText(row)">{{ unitOverridesText(row) }}</span></template></el-table-column>
+              <el-table-column label="活动数据口径" min-width="210"><template slot-scope="{ row }"><code>{{ row.activityBasis || '—' }}</code></template></el-table-column>
+              <el-table-column label="因子匹配" min-width="180"><template slot-scope="{ row }"><code>{{ row.factorMatch || '—' }}</code></template></el-table-column>
+              <el-table-column label="绑定计算指标" min-width="210"><template slot-scope="{ row }"><code>{{ bindingOfSource(row.sourceObjectCode).familyCode || '未绑定' }}</code></template></el-table-column>
+              <el-table-column label="参数组版本" width="150"><template slot-scope="{ row }"><span>{{ bindingOfSource(row.sourceObjectCode).paramGroupVersion || '—' }}</span></template></el-table-column>
+              <el-table-column label="操作" width="120">
+                <template slot-scope="{ row }">
+                  <el-button type="text" size="mini" @click.stop="editSourceObject(row)">编辑</el-button>
+                  <el-button type="text" size="mini" class="is-danger" @click.stop="removeSourceObject(row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+
         </div>
 
         <!-- 目录中间节点：对象类型组 / 计算对象 -->
