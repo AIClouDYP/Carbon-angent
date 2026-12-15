@@ -668,10 +668,12 @@
         <span>所属场景：{{ selectedScenarioLabel || scenarioName(objectTypeForm.scenario) }}。新增后显示为该场景下的对象类型节点。</span>
       </div>
       <el-form :model="objectTypeForm" label-width="108px" size="small" style="margin-top: 14px;">
-        <el-form-item label="对象类型名称" required><el-input v-model="objectTypeForm.name" placeholder="如：燃料燃烧"></el-input></el-form-item>
-        <el-form-item label="对象类型编码" required><el-input v-model="objectTypeForm.objectTypeCode" :disabled="objectTypeEditorMode === 'edit'" placeholder="OT-FUEL-COMBUSTION"></el-input></el-form-item>
-        <el-form-item label="对象编码"><el-input v-model="objectTypeForm.objectCode" placeholder="O-FUEL"></el-input></el-form-item>
-        <el-form-item label="负责人"><el-input v-model="objectTypeForm.owner"></el-input></el-form-item>
+        <el-form-item label="对象类型名称" required>
+          <el-input v-model="objectTypeForm.name" placeholder="如：燃料燃烧" @blur="autoFillObjectTypeCode"></el-input>
+        </el-form-item>
+        <el-form-item label="对象类型编码">
+          <el-input v-model="objectTypeForm.objectTypeCode" disabled><template slot="append">自动生成</template></el-input>
+        </el-form-item>
       </el-form>
       <span slot="footer">
         <el-button size="small" @click="objectTypeEditorVisible = false">取消</el-button>
@@ -687,10 +689,10 @@
       </div>
       <el-form :model="objectForm" label-width="96px" size="small" style="margin-top: 14px;">
         <el-form-item label="对象名称" required>
-          <el-input v-model="objectForm.name" placeholder="如：天然气" maxlength="40" show-word-limit></el-input>
+          <el-input v-model="objectForm.name" placeholder="如：天然气" maxlength="40" show-word-limit @blur="autoFillSourceCode"></el-input>
         </el-form-item>
-        <el-form-item label="对象编码" required>
-          <el-input v-model="objectForm.sourceObjectCode" placeholder="SRC-NATURAL-GAS" :disabled="sourceEditorMode"></el-input>
+        <el-form-item label="对象编码">
+          <el-input v-model="objectForm.sourceObjectCode" disabled><template slot="append">自动生成</template></el-input>
         </el-form-item>
         <div class="object-advanced-toggle">
           <el-button type="text" size="mini" :icon="objectAdvanced ? 'el-icon-arrow-up' : 'el-icon-arrow-down'" @click="objectAdvanced = !objectAdvanced">
@@ -723,15 +725,16 @@
     <!-- 参数组新建/编辑 -->
     <el-dialog :visible.sync="paramGroupEditorVisible" :title="paramGroupEditorMode ? '编辑参数组（草稿）' : '新增参数组'" width="640px" append-to-body>
       <el-form :model="paramGroupForm" label-width="96px" size="small">
-        <el-form-item label="参数组编码" required>
-          <el-input v-model="paramGroupForm.paramGroupCode" placeholder="PG-CALC-FUEL" :disabled="paramGroupEditorMode"></el-input>
+        <el-form-item label="参数组名称" required>
+          <el-input v-model="paramGroupForm.name" placeholder="如：燃料燃烧参数组" @blur="autoFillParamGroupCode"></el-input>
+        </el-form-item>
+        <el-form-item label="参数组编码">
+          <el-input v-model="paramGroupForm.paramGroupCode" disabled><template slot="append">自动生成</template></el-input>
         </el-form-item>
         <el-form-item label="版本" required>
           <el-input v-model="paramGroupForm.version" placeholder="v0.1.0" :disabled="paramGroupEditorMode"></el-input>
         </el-form-item>
-        <el-form-item label="名称" required>
-          <el-input v-model="paramGroupForm.name" placeholder="如：燃料燃烧参数组"></el-input>
-        </el-form-item>
+
         <el-form-item label="量纲">
           <el-input v-model="paramGroupForm.dimension" placeholder="如：mass / energy（留空为混合）"></el-input>
         </el-form-item>
@@ -756,7 +759,7 @@
     <el-dialog :visible.sync="familyEditorVisible" :title="familyEditorMode ? '编辑公式族（元数据）' : '新建公式族'" width="560px" append-to-body>
       <el-form :model="familyForm" label-width="96px" size="small">
         <el-form-item label="公式族编码">
-          <el-input v-model="familyForm.familyCode" :disabled="familyEditorMode" placeholder="CALC-场景-对象-指标"></el-input>
+          <el-input v-model="familyForm.familyCode" disabled><template slot="append">{{ familyEditorMode ? '系统分配' : '自动生成' }}</template></el-input>
         </el-form-item>
         <el-form-item label="名称">
           <el-input v-model="familyForm.name"></el-input>
@@ -775,14 +778,11 @@
           </el-select>
         </el-form-item>
         <el-form-item label="核算指标">
-          <el-input v-model="familyForm.indicator" style="width: 62%; margin-right: 6px;"></el-input>
+          <el-input v-model="familyForm.indicator" style="width: 62%; margin-right: 6px;" @blur="autoFillFamilyCode"></el-input>
           <el-input v-model="familyForm.unit" style="width: 34%;" placeholder="单位"></el-input>
         </el-form-item>
         <el-form-item label="业务含义">
           <el-input type="textarea" :rows="3" v-model="familyForm.meaning"></el-input>
-        </el-form-item>
-        <el-form-item label="负责人">
-          <el-input v-model="familyForm.owner"></el-input>
         </el-form-item>
         <el-alert
           type="info"
@@ -1713,6 +1713,80 @@ export default {
       }
     },
 
+    /* ---------------- 编码自动生成 ---------------- */
+    /** 名称 → 拼音首字母缩写（覆盖库内常用词，未命中回退时间戳段） */
+    pinyinAbbr(name) {
+      const pairs = [
+        ['天然气', 'TRQ'], ['柴油', 'CY'], ['汽油', 'QY'],
+        ['燃料', 'RL'], ['燃烧', 'RS'], ['电力', 'DL'],
+        ['蒸汽', 'ZQ'], ['热力', 'RL'], ['工业过程', 'GYGC'],
+        ['排放', 'PF'], ['园区', 'YQ'], ['组织', 'ZZ'],
+        ['工厂', 'GC'], ['类别', 'LB'], ['产品', 'CP'],
+        ['能源', 'NY'], ['碳', 'T'], ['煤', 'M'],
+        ['参数', 'CS'], ['指标', 'ZB']
+      ]
+      let text = String(name || '')
+      let out = ''
+      pairs.forEach(kv => {
+        if (text.indexOf(kv[0]) > -1) { out += kv[1]; text = text.split(kv[0]).join('') }
+      })
+      // 剩余 ASCII 字符直接保留（英文名场景）
+      const ascii = text.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+      return (out + ascii).slice(0, 12)
+    },
+    /** 对象类型编码：OT-场景-拼音缩写，冲突时加序号 */
+    genObjectTypeCode(name, scenario) {
+      const base = 'OT-' + (scenario || 'X') + '-' + (this.pinyinAbbr(name) || Date.now().toString(36).toUpperCase().slice(-5))
+      let code = base; let i = 2
+      while (this.objectTypes.some(t => t.objectTypeCode === code)) { code = base + i; i++ }
+      return code
+    },
+    /** 排放源编码：SRC-拼音缩写，冲突时加序号 */
+    genSourceObjectCode(name) {
+      const base = 'SRC-' + (this.pinyinAbbr(name) || Date.now().toString(36).toUpperCase().slice(-5))
+      let code = base; let i = 2
+      while (this.sourceObjects.some(o => o.sourceObjectCode === code)) { code = base + i; i++ }
+      return code
+    },
+    /** 公共参数组编码：PG-拼音缩写，冲突时加序号 */
+    genParamGroupCode(name) {
+      const base = 'PG-' + (this.pinyinAbbr(name) || Date.now().toString(36).toUpperCase().slice(-5))
+      let code = base; let i = 2
+      while (this.paramGroups.some(g => g.paramGroupCode === code)) { code = base + i; i++ }
+      return code
+    },
+    autoFillObjectTypeCode() {
+      const f = this.objectTypeForm
+      if (this.objectTypeEditorMode === 'edit') return
+      if (!f.name || f.objectTypeCode) return
+      f.objectTypeCode = this.genObjectTypeCode(f.name, f.scenario)
+    },
+    autoFillSourceCode() {
+      if (this.sourceEditorMode) return
+      const f = this.objectForm
+      if (!f.name || f.sourceObjectCode) return
+      f.sourceObjectCode = this.genSourceObjectCode(f.name)
+    },
+    autoFillParamGroupCode() {
+      if (this.paramGroupEditorMode) return
+      const f = this.paramGroupForm
+      if (!f.name || f.paramGroupCode) return
+      f.paramGroupCode = this.genParamGroupCode(f.name)
+    },
+    autoFillFamilyCode() {
+      if (this.familyEditorMode) return
+      const f = this.familyForm
+      if (!f.name || !f.indicator) return
+      f.familyCode = this.genFamilyCode(f.indicator || f.name, f.scenario, f.object)
+    },
+    /** 公式族编码：CALC-场景-对象尾段-指标缩写，冲突时加序号（与服务端唯一性校验双保险） */
+    genFamilyCode(name, scenario, objectCode) {
+      const objTail = String(objectCode || '').replace(/^O-/, '') || 'X'
+      const base = 'CALC-' + (scenario || 'X') + '-' + objTail + '-' + (this.pinyinAbbr(name) || Date.now().toString(36).toUpperCase().slice(-5))
+      let code = base; let i = 2
+      while (this.families.some(f => f.familyCode === code)) { code = base + i; i++ }
+      return code
+    },
     /* ---------------- 展示辅助 ---------------- */
     familyStatusType(s) {
       return { 已发布: 'success', 草稿: 'warning', 已停用: 'info' }[s] || 'info'
@@ -1769,6 +1843,8 @@ export default {
     async saveSourceObject() {
       if (this.sourceEditorMode) { return this.saveSourceObjectEdit() }
       const form = this.objectForm
+      if (!form.name) { this.$message.warning('对象名称为必填'); return }
+      if (!form.sourceObjectCode) { form.sourceObjectCode = this.genSourceObjectCode(form.name) }
       if (this.sourceObjects.some(o => o.sourceObjectCode === form.sourceObjectCode)) {
         this.$message.error('具体排放源对象编码已存在')
         return
@@ -1858,9 +1934,12 @@ export default {
     },
     async saveParamGroup() {
       const f = this.paramGroupForm
-      if (!f.paramGroupCode || !f.version || !f.name) {
-        this.$message.warning('编码、版本、名称必填')
+      if (!f.version || !f.name) {
+        this.$message.warning('版本、名称必填')
         return
+      }
+      if (this.paramGroupEditorMode !== true && !f.paramGroupCode) {
+        f.paramGroupCode = this.genParamGroupCode(f.name)
       }
       try {
         if (this.paramGroupEditorMode) {
@@ -2018,15 +2097,18 @@ export default {
     },
     async saveObjectType() {
       const form = this.objectTypeForm
-      if (!form.name.trim() || !form.objectTypeCode.trim()) {
-        this.$message.warning('对象类型名称和编码为必填')
+      if (!form.name.trim()) {
+        this.$message.warning('对象类型名称为必填')
         return
+      }
+      if (this.objectTypeEditorMode !== 'edit' && !form.objectTypeCode) {
+        form.objectTypeCode = this.genObjectTypeCode(form.name, form.scenario)
       }
       if (this.objectTypeEditorMode === 'edit') {
         const current = this.objectTypes.find(t => t.objectTypeCode === form.objectTypeCode)
         if (!current) return
         this.$set(current, 'name', form.name.trim())
-        this.$set(current, 'owner', form.owner || current.owner)
+        this.$set(current, 'owner', current.owner)
         if (this.selectedObjectType && this.selectedObjectType.objectTypeCode === current.objectTypeCode) {
           this.$set(this.selectedObjectType, 'name', current.name)
           this.$set(this.selectedObjectType, 'owner', current.owner)
@@ -2108,9 +2190,12 @@ export default {
     },
     async saveFamily() {
       const f = this.familyForm
-      if (!f.familyCode || !f.name || !f.scenario || !f.object || !f.indicator) {
-        this.$message.warning('编码、名称、场景、对象、指标为必填')
+      if (!f.name || !f.scenario || !f.object || !f.indicator) {
+        this.$message.warning('名称、场景、对象、指标为必填')
         return
+      }
+      if (this.familyEditorMode !== true && !f.familyCode) {
+        f.familyCode = this.genFamilyCode(f.indicator || f.name, f.scenario, f.object)
       }
       try {
         if (this.familyEditorMode) {
