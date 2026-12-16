@@ -1473,6 +1473,18 @@ export default {
       const cur = readCur()
       writeCur(cur.slice(0, start) + text + cur.slice(end))
       this.$nextTick(() => { input.focus(); input.setSelectionRange(start + text.length, start + text.length) })
+      // 版本编辑器目标：插入的是已登记参数时自动补契约行（带名称/单位）
+      if (target === 'verForm.expr' && /^[A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*$/.test(text.trim())) {
+        const sym = text.trim()
+        const declared = (this.verForm.inputs || []).some(i => i.symbol === sym)
+        if (!declared) {
+          const hit = this.paramGroups.find(g => g.fields && g.fields[0] && g.fields[0].symbol === sym)
+          if (hit) {
+            const f0 = hit.fields[0]
+            this.verForm.inputs.push({ symbol: sym, name: f0.name || hit.name || '', unit: f0.unit || '', source: '', required: f0.required !== false, defaultValue: f0.defaultValue || '' })
+          }
+        }
+      }
     },
     /** 表达式引用即时校验：返回 {missing:[], known:[]}（known 为本类型已登记参数符号） */
     exprCheck(expr, scopeSymbols) {
@@ -2474,10 +2486,21 @@ export default {
         this.$message.info('表达式里的变量都已在契约中声明')
         return
       }
+      // 按符号从参数库自动带出名称/单位/必填——已建参数零手填
+      let fromLib = 0
       missing.forEach(s => {
-        this.verForm.inputs.push({ symbol: s, name: '', unit: '', source: '', required: true, defaultValue: '' })
+        const hit = this.paramGroups.find(g => g.fields && g.fields[0] && g.fields[0].symbol === s)
+        if (hit) {
+          const f0 = hit.fields[0]
+          this.verForm.inputs.push({ symbol: s, name: f0.name || hit.name || '', unit: f0.unit || '', source: '', required: f0.required !== false, defaultValue: f0.defaultValue || '' })
+          fromLib++
+        } else {
+          this.verForm.inputs.push({ symbol: s, name: '', unit: '', source: '', required: true, defaultValue: '' })
+        }
       })
-      this.$message.success(`已补入 ${missing.length} 个变量，请补齐单位与来源`)
+      this.$message.success(fromLib === missing.length
+        ? `已补入 ${missing.length} 个变量（单位/名称已从参数库带出，补选数据来源即可）`
+        : `已补入 ${missing.length} 个变量（其中 ${fromLib} 个从参数库带出，其余请补齐单位与来源）`)
     },
     addStdRef() {
       this.verForm.standardRefs.push({ code: '', clause: '', formulaCode: '', verified: false })
