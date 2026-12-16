@@ -411,25 +411,6 @@
               <span class="pv-ver">{{ currentVersion.version }}</span>
               <span class="panel-section-hint">自动从参数库带出名称与单位 —— 公式库只管引用，数据源由场景任务侧对接</span>
             </div>
-            <div class="pv-formula-box">
-              <div class="pv-formula-row">
-                <code class="pv-expr">{{ currentVersion.expr }}</code>
-                <span class="pv-eq">→</span>
-                <code class="pv-out">{{ currentVersion.unitOut }}</code>
-              </div>
-              <div class="pv-formula-foot">
-                <span
-                  v-for="m in [execModeOf(currentVersion)]"
-                  :key="m.code"
-                  class="pv-mode"
-                  :style="{ color: m.color, borderColor: m.color + '55', background: m.color + '12' }"
-                >
-                  <i class="el-icon-cpu"></i> {{ m.name }}
-                  <template v-if="currentVersion.engineOp"> · {{ engineOpName(currentVersion.engineOp) }} · {{ engineOpVersion(currentVersion.engineOp) }}</template>
-                </span>
-                <span class="pv-round">舍入 {{ currentVersion.round.decimals }} 位 · {{ currentVersion.round.mode }} · {{ currentVersion.round.stage }}</span>
-              </div>
-            </div>
 
             <el-table
               :data="currentVersion && currentVersion.inputs ? currentVersion.inputs : []"
