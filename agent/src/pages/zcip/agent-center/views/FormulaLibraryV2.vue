@@ -909,7 +909,7 @@
                 <span class="ve-hint">只登记表达式引用的参数（名称/单位从参数库带出）</span>
                 <el-button type="text" size="mini" icon="el-icon-magic-stick" @click="autoAddSymbols">从表达式补全</el-button>
               </div>
-              <el-table :data="verForm.inputs" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有变量">
+              <el-table :data="verForm && verForm.inputs ? verForm.inputs : []" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有变量">
                 <el-table-column label="符号" width="100">
                   <template slot-scope="{ row }"><el-input v-model="row.symbol" size="mini" placeholder="AR"></el-input></template>
                 </el-table-column>
@@ -2433,6 +2433,7 @@ export default {
     openVersionFrom(base) {
       const draft = nextDraft(this.versions, base.versionCode)
       if (!draft) return
+      if (!Array.isArray(draft.inputs)) draft.inputs = []
       const fam = this.families.find(f => f.familyCode === base.familyCode)
       this.verFamily = fam || { familyCode: base.familyCode, name: base.familyCode }
       this.verBaseline = base
@@ -2464,6 +2465,7 @@ export default {
       const fam = this.families.find(f => f.familyCode === ver.familyCode)
       this.verFamily = fam || { familyCode: ver.familyCode, name: ver.familyCode }
       const draft = JSON.parse(JSON.stringify(ver))
+      if (!Array.isArray(draft.inputs)) draft.inputs = []
       this.verBaseline = JSON.parse(JSON.stringify(draft))
       this.verForm = draft
       this.verEditorMode = 'edit'
