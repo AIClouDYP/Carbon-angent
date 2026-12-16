@@ -2728,9 +2728,10 @@ export default {
 .uo-chip { display: inline-block; margin-left: 6px; padding: 0 6px; background: #fff4e0; color: #b07a1a; border: 1px solid #f0d9a8; border-radius: 8px; font-size: 10px; line-height: 16px; }
 
 .obj-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.obj-tabs .el-tabs__header { margin-bottom: 8px; flex-shrink: 0; }
-.obj-tabs .el-tabs__item { font-size: 13px; }
-.obj-tabs .el-tabs__content { flex: 1; min-height: 0; overflow: auto; }
+.obj-tabs ::v-deep .el-tabs__header { margin-bottom: 8px; flex-shrink: 0; }
+.obj-tabs ::v-deep .el-tabs__item { font-size: 13px; }
+.obj-tabs ::v-deep .el-tabs__content { flex: 1; min-height: 0; overflow: auto; }
+.obj-tabs ::v-deep .el-tab-pane { height: 100%; }
 /* 非对象类型工作区（公式族详情/空态/缺口）保持整块滚动 */
 .catalog-right > * { flex-shrink: 0; }
 .catalog-right > .object-type-panel { flex-shrink: 1; }
