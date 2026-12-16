@@ -432,7 +432,7 @@
             </div>
 
             <el-table
-              :data="currentVersion.inputs"
+              :data="currentVersion && currentVersion.inputs ? currentVersion.inputs : []"
               size="mini"
               border
               class="contract-table"
