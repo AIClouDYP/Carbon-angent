@@ -71,6 +71,31 @@ function modelContract(family, version, unitOverrides) {
 const { validateParamCalc } = require('../paramCalc')
 
 module.exports = function createFormulaRouter(db) {
+  /** 契约自动生成：表达式符号 → 参数库引用清单（名称/单位/必填全部自动） */
+  function autoContract(expr, currentInputs) {
+    const used = Array.from(new Set(String(expr || '').match(/[A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*/g) || []))
+    const pgRows = db.prepare('SELECT payload FROM formula_lib_param_group').all()
+    const lib = new Map()
+    pgRows.forEach(r => {
+      try {
+        const p = JSON.parse(r.payload)
+        const sym = p.fields && p.fields[0] && p.fields[0].symbol
+        if (sym) lib.set(sym, p)
+      } catch (e) {}
+    })
+    const prev = new Map()
+    ;(currentInputs || []).forEach(i => { if (i.symbol) prev.set(i.symbol, i) })
+    return used.map(sym => {
+      const p = lib.get(sym)
+      if (p) {
+        const f0 = p.fields[0]
+        return { symbol: sym, name: f0.name || p.name || '', unit: f0.unit || '', required: f0.required !== false, defaultValue: f0.defaultValue || '', paramGroupCode: p.paramGroupCode, source: '' }
+      }
+      // 未登记参数：保留旧值（若曾手填）或空壳，闸门会拦截
+      const old = prev.get(sym)
+      return old || { symbol: sym, name: '', unit: '', required: true, defaultValue: '', source: '' }
+    })
+  }
   const router = express.Router()
   router.get('/catalog', function(req, res) {
     const families = db.prepare('SELECT * FROM formula_lib_family ORDER BY scenario, family_code').all().map(familyFromRow)
@@ -352,6 +377,7 @@ module.exports = function createFormulaRouter(db) {
     const versionCode = fam.familyCode + '@' + label
     if (existing.some(v => v.versionCode === versionCode)) return res.status(409).json(fail('版本号 ' + label + ' 已存在', 409))
     const today = new Date().toISOString().slice(0, 10)
+    b.inputs = autoContract(b.expr, b.inputs)
     const ver = tidyVersion(Object.assign({}, b, {
       versionCode: versionCode, familyCode: fam.familyCode, version: label, status: 'draft',
       publishedAt: null, retiredAt: '', effectiveFrom: b.effectiveFrom || today,
@@ -377,6 +403,7 @@ module.exports = function createFormulaRouter(db) {
     const current = versionFromRow(row)
     if (current.status !== 'draft') return res.status(409).json(fail('只有草稿可以修改计算域；已发布版本请创建新草稿', 409))
     const b = req.body || {}
+    b.inputs = autoContract(b.expr !== undefined ? b.expr : current.expr, b.inputs !== undefined ? b.inputs : current.inputs)
     const next = tidyVersion(Object.assign({}, current, b, {
       versionCode: current.versionCode, familyCode: current.familyCode, version: current.version, status: 'draft'
     }))
