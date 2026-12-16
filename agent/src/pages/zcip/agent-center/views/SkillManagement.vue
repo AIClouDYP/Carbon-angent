@@ -191,6 +191,17 @@
               <summary>查看从 Prompt 中读取的结构化默认边界</summary>
               <pre>{{ boundaryJsonPreview }}</pre>
             </details>
+            <div v-if="boundaryTemplate.schema && boundaryTemplate.schema.length" class="boundary-json-details">
+              <div class="section-title"><span>结构化运行字段</span><small>字段会直接驱动阶段2表单、任务快照和后续计算</small></div>
+              <div v-for="(field, fi) in boundaryTemplate.schema" :key="field.key || fi" class="schema-field-row">
+                <el-input v-model="field.key" size="mini" placeholder="字段键" style="width:130px;"></el-input>
+                <el-input v-model="field.label" size="mini" placeholder="展示名称" style="width:130px;"></el-input>
+                <el-select v-model="field.type" size="mini" style="width:100px;"><el-option label="文本" value="text"></el-option><el-option label="数值" value="number"></el-option><el-option label="选择" value="select"></el-option><el-option label="日期范围" value="dateRange"></el-option></el-select>
+                <el-checkbox v-model="field.required">必填</el-checkbox>
+                <el-button type="text" size="mini" class="btn-danger" @click="boundaryTemplate.schema.splice(fi, 1)">删除</el-button>
+              </div>
+              <el-button size="mini" plain icon="el-icon-plus" @click="boundaryTemplate.schema.push({ key: 'newField' + (boundaryTemplate.schema.length + 1), label: '新字段', type: 'text', required: false, options: [] })">新增字段</el-button>
+            </div>
           </div>
         </div>
         <!-- 因子匹配 Skill 专属：关键词 → 因子绑定（factorPriority 的结构化部分） -->
@@ -400,7 +411,7 @@ export default {
     },
     refreshBoundaryJsonPreview() {
       if (!this.boundaryTemplate) { this.boundaryJsonPreview = ''; return }
-      this.boundaryJsonPreview = JSON.stringify(this.boundaryTemplate.defaults || {}, null, 2)
+      this.boundaryJsonPreview = JSON.stringify({ defaults: this.boundaryTemplate.defaults || {}, schema: this.boundaryTemplate.schema || [] }, null, 2)
     },
     onBoundaryPromptInput() {
       if (!this.boundaryTemplate) return

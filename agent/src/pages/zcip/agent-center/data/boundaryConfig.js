@@ -15,6 +15,8 @@ export const BOUNDARY_SCENARIOS = [
 ]
 
 export const BOUNDARY_FIELD_DEFS = {
+  region: { key: 'region', label: '生产地/区域', type: 'text', group: 'scenario' },
+  year: { key: 'year', label: '核算年度', type: 'year', group: 'common' },
   lifecycleScope: { key: 'lifecycleScope', label: '边界范围', type: 'text', group: 'scenario' },
   includedLifecycleStages: { key: 'includedLifecycleStages', label: '纳入生命周期阶段', type: 'list', group: 'scenario' },
   unitType: { key: 'unitType', label: '量化口径', type: 'text', group: 'scenario' },
@@ -34,7 +36,7 @@ export const BOUNDARY_FIELD_DEFS = {
   availableFactorLibraries: { key: 'availableFactorLibraries', label: '可用排放因子库范围', type: 'list', group: 'common' }
 }
 
-const PCF_FIELDS = ['lifecycleScope', 'includedLifecycleStages', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'timeBoundary', 'availableFactorLibraries', 'allowedScopes', 'allowedUnitTypes']
+const PCF_FIELDS = ['lifecycleScope', 'includedLifecycleStages', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'timeBoundary', 'availableFactorLibraries', 'allowedScopes', 'allowedUnitTypes', 'region', 'year']
 const PEF_FIELDS = ['lifecycleScope', 'includedLifecycleStages', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'impactCategories', 'timeBoundary', 'availableFactorLibraries']
 const ORG_FIELDS = ['lifecycleScope', 'baseYear', 'timeBoundary', 'availableFactorLibraries']
 const BJ_FIELDS = ['lifecycleScope', 'aggregationRule', 'materialityRule', 'timeBoundary', 'availableFactorLibraries']
@@ -45,7 +47,7 @@ export const BOUNDARY_DEFAULTS = {
     scenarioKey: 'PCF', scenarioLabel: '产品碳足迹',
     purpose: '定义产品生命周期核算的系统边界、纳入生命周期阶段、声明/功能单位、多产出分配与取舍规则；时间边界和可用因子库范围属于公共配置。',
     fields: PCF_FIELDS,
-    labels: { lifecycleScope: '生命周期范围', includedLifecycleStages: '纳入生命周期阶段', unitType: '量化单位', unitDetail: '单位定义', allocationRule: '分配规则', cutoffItemThreshold: '单项取舍阈值', cutoffTotalThreshold: '累计取舍阈值', timeBoundary: '核算时间边界', availableFactorLibraries: '可用排放因子库范围', allowedScopes: '可选生命周期范围', allowedUnitTypes: '可选量化单位' },
+    labels: { lifecycleScope: '生命周期范围', includedLifecycleStages: '纳入生命周期阶段', unitType: '量化单位', unitDetail: '单位定义', allocationRule: '分配规则', cutoffItemThreshold: '单项取舍阈值', cutoffTotalThreshold: '累计取舍阈值', timeBoundary: '核算时间边界', availableFactorLibraries: '可用排放因子库范围', allowedScopes: '可选生命周期范围', allowedUnitTypes: '可选量化单位', region: '生产地/区域', year: '核算年度' },
     defaults: {
       lifecycleScope: null,
       includedLifecycleStages: ['原材料获取阶段', '生产制造阶段', '运输分销阶段', '产品使用阶段', '报废回收阶段'],
@@ -57,7 +59,9 @@ export const BOUNDARY_DEFAULTS = {
       timeBoundary: null,
       availableFactorLibraries: [],
       allowedScopes: ['cradle-to-grave', 'cradle-to-gate', 'gate-to-gate'],
-      allowedUnitTypes: ['declaration', 'functional']
+      allowedUnitTypes: ['declaration', 'functional'],
+      region: '',
+      year: ''
     }
   },
   PEF: {
@@ -251,6 +255,8 @@ export function getEditableBoundaryTemplate(scenarioKey) {
     ...base,
     purpose,
     defaults,
+    schema: Array.isArray(saved.schema) ? clone(saved.schema) : clone(base.schema || []),
+    labels: { ...(base.labels || {}), ...(saved.labels || {}) },
     promptTemplate: saved.promptTemplate || buildScenarioPrompt(base, defaults, purpose),
     modified: true
   }
@@ -263,7 +269,9 @@ export function saveBoundaryOverride(scenarioKey, template) {
     overrides[scenarioKey] = {
       purpose: template.purpose,
       promptTemplate: template.promptTemplate,
-      defaults: clone(template.defaults || {})
+      defaults: clone(template.defaults || {}),
+      schema: clone(template.schema || []),
+      labels: clone(template.labels || {})
     }
     localStorage.setItem(BOUNDARY_STORAGE_KEY, JSON.stringify(overrides))
     return true

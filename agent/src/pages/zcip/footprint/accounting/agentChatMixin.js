@@ -1,5 +1,6 @@
 import * as echarts from 'echarts'
 import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
+import { runtimeConfigVersions } from '@/pages/zcip/agent-center/data/runtime/standardRuntimeProfile'
 import { listAccountingTasks, createAccountingTask, updateAccountingTask, deleteAccountingTask } from '@/api/accounting'
 import { chatWithAi } from '@/api/ai'
 import { listStandards } from '@/api/standards'
@@ -102,6 +103,8 @@ export default {
       }
       // 记录用户选择
       this.recordUserChoice('defaultStandard', code)
+      this.runtimeProfile = this.refreshRuntimeProfile()
+      this.syncBoundaryFromStandard()
       if (this.currentStepIndex === 0 && this.messages.length > 0) {
         this.messages[0] = {
           id: 'MSG-001',
@@ -219,11 +222,17 @@ export default {
       if (this.selectedStandard) {
         task.standard = this.selectedStandard
         task.standardName = this.getStandardName(this.selectedStandard) || task.standardName || ''
+        this.runtimeProfile = this.refreshRuntimeProfile()
+        task.runtimeProfile = JSON.parse(JSON.stringify(this.runtimeProfile || {}))
         attachDependencySnapshot(task, 'PCF', { productName: task.productName, standardCode: this.selectedStandard })
       }
+      if (!this.runtimeProfile) this.runtimeProfile = this.refreshRuntimeProfile()
+      const versions = runtimeConfigVersions(this.runtimeProfile || {})
       task.stageSnapshot = {
         currentStepIndex: this.currentStepIndex,
         selectedStandard: this.selectedStandard,
+        runtimeProfile: JSON.parse(JSON.stringify(this.runtimeProfile || {})),
+        runtimeConfigVersions: versions,
         standardName: task.standardName || this.getStandardName(this.selectedStandard) || '',
         selectedUnit: this.selectedUnit,
         boundarySubStep: this.boundarySubStep,
@@ -273,9 +282,17 @@ export default {
       // 从快照恢复所有阶段状态数据
       this.currentStepIndex = snapshot.currentStepIndex || 0
       this.selectedStandard = snapshot.selectedStandard || ''
+      this.runtimeProfile = snapshot.runtimeProfile ? JSON.parse(JSON.stringify(snapshot.runtimeProfile)) : this.runtimeProfile
       this.selectedUnit = snapshot.selectedUnit || 'declaration'
       this.boundarySubStep = snapshot.boundarySubStep || 0
       this.boundaryConfig = snapshot.boundaryConfig ? JSON.parse(JSON.stringify(snapshot.boundaryConfig)) : this.boundaryConfig
+      if (this.runtimeProfile && Array.isArray(this.runtimeProfile.boundarySchema)) {
+        this.runtimeProfile.boundarySchema.forEach(field => {
+          if (field && field.key && this.boundaryConfig[field.key] === undefined && this.runtimeProfile.boundaryDefaults && this.runtimeProfile.boundaryDefaults[field.key] !== undefined) {
+            this.$set(this.boundaryConfig, field.key, JSON.parse(JSON.stringify(this.runtimeProfile.boundaryDefaults[field.key])))
+          }
+        })
+      }
       if (Array.isArray(snapshot.selectedFactorLibs)) {
         this.selectedFactorLibs = JSON.parse(JSON.stringify(snapshot.selectedFactorLibs))
         ;(this.factorDatabases || []).forEach(lib => {
@@ -528,7 +545,10 @@ export default {
       this.resetSession()
       this.pageMode = 'task-active'
       this.autoMatchTaskStandard(task).then(() => {
-        if (this.currentTaskId === id) this.initChatFlow()
+        if (this.currentTaskId === id) {
+          this.runtimeProfile = this.refreshRuntimeProfile()
+          this.initChatFlow()
+        }
       })
     },
     /** 工作台右栏产品库页签：读企业产品库（cfp_products_v4，与 EnterpriseProductLibrary 同源）。任务详情页已回退页签，本方法供外部复用 */
@@ -600,7 +620,10 @@ export default {
       this.selectedStandard = task.standard
       this.pageMode = 'task-active'
       this.autoMatchTaskStandard(task).then(() => {
-        if (this.currentTaskId === id) this.initChatFlow()
+        if (this.currentTaskId === id) {
+          this.runtimeProfile = this.refreshRuntimeProfile()
+          this.initChatFlow()
+        }
       })
     },
     async continueTask(task) {
@@ -761,6 +784,7 @@ export default {
       this.reportViewMode = 'report'
       this.isReportArchived = false
       this.isSopPublished = false
+      this.runtimeProfile = null
       this.boundaryConfig = {
         lifecycleScope: 'cradle-to-grave',
         unitType: 'declaration',
@@ -778,6 +802,7 @@ export default {
       this.supplementFiles = []
       if (this.isWindTask()) this.applyWindTaskProfile()
       else this.applyDefaultTaskProfile()
+      this.runtimeProfile = this.refreshRuntimeProfile()
       this.initChatFlow()
       // 重置后清空该任务的快照，防止返回列表后再继续时恢复旧数据
       if (this.currentTaskId) {

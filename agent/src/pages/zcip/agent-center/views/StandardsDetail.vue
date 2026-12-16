@@ -205,6 +205,24 @@
                   需要被计算引擎使用的计算规则与参数。公式是核心，参数是依赖，计算规则是约束，三者多对多关联，发布后进入核算公式库。
                 </div>
 
+                <div class="dim-block" style="margin-bottom:12px;">
+                  <div class="dim-label">运行 Profile</div>
+                  <div class="sub-tab-hint">标准运行配置会驱动阶段2边界字段、阶段7指标和阶段9报告；这里维护的是结构化契约，不是展示文案。</div>
+                  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+                    <el-input v-model="structured.runtimeProfile.profileKey" size="small" placeholder="profileKey，如 eu-battery-2023-1542" style="width:300px;"><template slot="prepend">Profile Key</template></el-input>
+                    <el-input v-model="structured.runtimeProfile.version" size="small" placeholder="1.0.0" style="width:180px;"><template slot="prepend">版本</template></el-input>
+                  </div>
+                  <el-table :data="structured.runtimeProfile.calculationContract.metrics || []" border size="mini" style="margin-top:10px;">
+                    <el-table-column label="指标编码" width="140"><template slot-scope="{ row }"><el-input size="mini" v-model="row.key" placeholder="carbon-footprint"></el-input></template></el-table-column>
+                    <el-table-column label="指标名称" min-width="150"><template slot-scope="{ row }"><el-input size="mini" v-model="row.name" placeholder="产品碳足迹"></el-input></template></el-table-column>
+                    <el-table-column label="单位" width="130"><template slot-scope="{ row }"><el-input size="mini" v-model="row.unit" placeholder="kgCO2e/kWh"></el-input></template></el-table-column>
+                    <el-table-column label="分母字段" width="160"><template slot-scope="{ row }"><el-input size="mini" v-model="row.denominator.key" placeholder="serviceLifeDeliveredEnergy"></el-input></template></el-table-column>
+                    <el-table-column label="主指标" width="80" align="center"><template slot-scope="{ row }"><el-checkbox v-model="row.primary"></el-checkbox></template></el-table-column>
+                    <el-table-column width="60" align="center"><template slot-scope="{ $index }"><el-button size="mini" type="text" class="btn-danger" @click="structured.runtimeProfile.calculationContract.metrics.splice($index, 1)">删</el-button></template></el-table-column>
+                  </el-table>
+                  <el-button size="mini" plain icon="el-icon-plus" style="margin-top:6px;" @click="addRuntimeMetric">新增指标</el-button>
+                  <div class="sub-tab-hint">分母字段为空表示按总量指标输出；填写后由阶段7从任务上下文取分母，例如电池寿命期总输出能量。</div>
+                </div>
                 <el-tabs v-model="formulaSubTab" type="card" class="sub-tabs">
                   <!-- 公式 -->
                   <el-tab-pane name="formulas">
@@ -648,6 +666,10 @@ export default {
       if (!Array.isArray(s.formulas)) this.$set(s, 'formulas', [])
       if (!Array.isArray(s.parameters)) this.$set(s, 'parameters', [])
       if (!Array.isArray(s.calcRules)) this.$set(s, 'calcRules', [])
+      if (!s.runtimeProfile) this.$set(s, 'runtimeProfile', { profileKey: '', version: '1.0.0', applicability: {}, contextSchema: [], boundarySchema: [], boundaryDefaults: {}, lockedFields: {}, dataPolicy: {}, factorPolicy: {}, validationRules: {}, calculationContract: { version: '1.0.0', metrics: [] }, reportContract: { version: '1.0.0', templateId: 'standard-carbon-report-v1', sections: [] }, skillBindings: {}, legalStatus: {} })
+      if (!s.runtimeProfile.calculationContract) this.$set(s.runtimeProfile, 'calculationContract', { version: '1.0.0', metrics: [] })
+      if (!Array.isArray(s.runtimeProfile.calculationContract.metrics)) this.$set(s.runtimeProfile.calculationContract, 'metrics', [])
+      if (!s.runtimeProfile.reportContract) this.$set(s.runtimeProfile, 'reportContract', { version: '1.0.0', templateId: 'standard-carbon-report-v1', sections: [] })
       if (!s.reportTemplate) this.$set(s, 'reportTemplate', { file: {}, sections: [] })
       if (!s.reportTemplate.file) this.$set(s.reportTemplate, 'file', {})
       if (!Array.isArray(s.reportTemplate.sections)) this.$set(s.reportTemplate, 'sections', [])
@@ -756,6 +778,10 @@ export default {
       this.structured.calcRules.push({
         type: '适用规则', content: '', target: '', clauseRef: ''
       })
+    },
+    addRuntimeMetric() {
+      const contract = this.structured.runtimeProfile.calculationContract
+      contract.metrics.push({ key: 'metric-' + (contract.metrics.length + 1), name: '新指标', numerator: 'totalEmission', denominator: { type: 'literal', value: 1, key: '', unit: '' }, unit: 'kgCO2e', primary: false })
     },
     // ===== 报告模板 =====
     editTplFile() {
@@ -866,6 +892,18 @@ export default {
     /** 序列化结构化内容（表格型分组同步 columns） */
     serializeStructured() {
       const s = JSON.parse(JSON.stringify(this.structured || {}))
+      if (s.runtimeProfile && s.runtimeProfile.calculationContract && Array.isArray(s.runtimeProfile.calculationContract.metrics)) {
+        s.runtimeProfile.calculationContract.metrics = s.runtimeProfile.calculationContract.metrics.map(metric => ({
+          ...metric,
+          primary: metric.primary === true,
+          denominator: {
+            type: metric.denominator && metric.denominator.type ? metric.denominator.type : (metric.denominator && metric.denominator.key ? 'field' : 'literal'),
+            key: metric.denominator && metric.denominator.key ? metric.denominator.key : '',
+            value: metric.denominator && metric.denominator.value !== undefined ? Number(metric.denominator.value) || 1 : 1,
+            unit: metric.denominator && metric.denominator.unit ? metric.denominator.unit : ''
+          }
+        }))
+      }
       ;(s.dimensions || []).forEach(dim => {
         if (dim.type === GROUP_TYPES.TABLE) {
           dim.columns = this.dimColumns(dim)

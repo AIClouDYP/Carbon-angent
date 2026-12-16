@@ -8,13 +8,15 @@ import { createSOP, updateSOP } from '@/api/assets'
 import { loadPcfStandardsForAgent, ensureSeed, getBoundaryDefaults, toStandardConfig, loadStandards } from '@/utils/policyStandardService'
 import { loadCfpProducts, saveCfpProducts } from '@/utils/productStore'
 import { getSkillConfigById } from '@/pages/zcip/agent-center/data/skillPrompts'
+import { buildStandardRuntimeProfile, createSkillRuntimeContract, evaluateCalculationContract, applyModelBlueprintToStages, buildReportSectionsFromContract, runtimeConfigVersions } from '@/pages/zcip/agent-center/data/runtime/standardRuntimeProfile'
+import { BOUNDARY_FIELD_DEFS, getEditableBoundaryTemplate } from '@/pages/zcip/agent-center/data/boundaryConfig'
 import { annotateFactor } from '@/utils/factorAnnotationService'
 import { loadEnterpriseFactors, saveEnterpriseFactors } from '@/utils/factorDataContract'
 import { getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/modelSkillConfig'
 import { listAccountingTasks } from '@/api/accounting'
 import { unifyFlow, recalcFlows, forEachFlow, basisSummaryLines, calcFlowEmission } from '@/pages/zcip/agent-center/data/collectUnitRecalc'
 import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collectUnitBasis'
-﻿export default {
+export default {
   data() {
     return {
       inputText: '',
@@ -160,6 +162,8 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         region: '北京'   // 企业所在省市（用于电力因子与区域因子匹配）
       },
       boundarySourceMeta: null,
+      runtimeProfile: null,
+      runtimeProfileError: '',
       // ===== 多轮澄清 =====
       clarificationState: null,  // 当前澄清状态: null | { topic, step, totalSteps, data }
       clarificationTopics: {
@@ -515,6 +519,9 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
     stdBoundary() {
       const cfg = this.selectedStandardConfig
       return (cfg && cfg.boundaryTemplate) || {}
+    },
+    runtimeProfileValid() {
+      return Boolean(this.runtimeProfile && this.runtimeProfile.boundarySchema && this.runtimeProfile.boundarySchema.length)
     },
     /** 标准知识分组（标准库详情「标准知识」页签同源） */
     stdKnowledgeDims() {
@@ -1061,6 +1068,19 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
     totalCarbonEmission() {
       return this.emissionTreeData.reduce((sum, stage) => sum + stage.emission, 0)
     },
+    primaryMetric() {
+      const calc = this.stage7Calculation && this.stage7Calculation.result
+      if (calc && calc.primaryMetric) return calc.primaryMetric
+      return { value: this.totalCarbonEmission, unit: 'kgCO2e', name: '产品碳足迹' }
+    },
+    primaryMetricValue() {
+      const metric = this.primaryMetric || {}
+      return metric.value === null || metric.value === undefined ? '—' : this.formatEmission(metric.value)
+    },
+    primaryMetricLabel() {
+      const metric = this.primaryMetric || {}
+      return (metric.unit || 'kgCO2e') + (metric.name ? ' · ' + metric.name : '')
+    },
     // 风机任务：度电碳足迹折算值（全生命周期发电量 = 6.5MW × 4200h × 20年 = 5.46亿 kWh）
     degreeEmission() {
       return (this.totalCarbonEmission / 546000000 * 1000).toFixed(2)
@@ -1262,8 +1282,38 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       if (field === 'cutoffTotalThreshold') return Boolean(bt.cutoffTotalThreshold)
       return false
     },
+    /** 建立标准运行 Profile：标准配置 + 边界/模型/计算/报告 Skill 的统一契约 */
+    refreshRuntimeProfile() {
+      try {
+        const boundaryTemplate = getEditableBoundaryTemplate('PCF') || {}
+        const modelSkill = getEditableModelSkillTemplate('model-construction', 'PCF') || {}
+        const calculationSkill = getSkillConfigById('calculation-orchestration') || {}
+        const reportSkill = getSkillConfigById('report-generation') || {}
+        const skillConfigs = {}
+        ;['boundary-config', 'model-material-parsing', 'model-construction', 'data-collection', 'factor-matching', 'data-validation', 'calculation-orchestration', 'analysis-orchestration', 'report-generation'].forEach(skillId => {
+          const skill = getSkillConfigById(skillId)
+          if (skill) skillConfigs[skillId] = skill
+        })
+        this.runtimeProfile = buildStandardRuntimeProfile({
+          scenarioKey: 'PCF',
+          standardConfig: this.selectedStandardConfig || {},
+          boundaryTemplate,
+          fieldDefs: BOUNDARY_FIELD_DEFS,
+          modelSkill,
+          calculationSkill,
+          reportSkill,
+          skillConfigs
+        })
+        this.runtimeProfileError = ''
+      } catch (err) {
+        this.runtimeProfile = null
+        this.runtimeProfileError = err && err.message ? err.message : String(err)
+      }
+      return this.runtimeProfile
+    },
     /** 阶段二预填：边界配置 Skill 提供场景默认，随后标准 boundaryTemplate 细化/固化 */
     initBoundaryFromSkill() {
+      const runtime = this.refreshRuntimeProfile()
       const defaults = getBoundaryDefaults('PCF')
       if (defaults && defaults.template) {
         const tpl = defaults.template
@@ -1274,6 +1324,11 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         if (tpl.cutoffItemThreshold) this.$set(this.boundaryConfig, 'cutoffItemThreshold', tpl.cutoffItemThreshold)
         if (tpl.cutoffTotalThreshold) this.$set(this.boundaryConfig, 'cutoffTotalThreshold', tpl.cutoffTotalThreshold)
         if (tpl.timeBoundary) this.$set(this.boundaryConfig, 'timeBoundary', tpl.timeBoundary)
+        if (runtime && runtime.boundaryDefaults) {
+          Object.keys(runtime.boundaryDefaults).forEach(key => {
+            if (runtime.boundaryDefaults[key] !== undefined && runtime.boundaryDefaults[key] !== null) this.$set(this.boundaryConfig, key, JSON.parse(JSON.stringify(runtime.boundaryDefaults[key])))
+          })
+        }
         this.boundaryConfig.cutoffThreshold = [this.boundaryConfig.cutoffItemThreshold, this.boundaryConfig.cutoffTotalThreshold].filter(Boolean).join('/')
         this.boundarySourceMeta = {
           ...defaults.sourceMeta,
@@ -2727,6 +2782,9 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       const cfg = this.selectedStandardConfig || {}
       const stageNames = this.stdStageNames || []
       if (!stageNames.length) return this.createInitialModelStages()
+      const runtime = this.runtimeProfile || this.refreshRuntimeProfile()
+      const blueprintStages = runtime && runtime.modelBlueprint && Array.isArray(runtime.modelBlueprint.stageBlueprint) ? runtime.modelBlueprint.stageBlueprint.map(item => item.title || item.name).filter(Boolean) : []
+      const effectiveStageNames = blueprintStages.length ? blueprintStages : stageNames
 
       const STAGE_META = {
         '原材料获取阶段': { key: 'raw_material', dot: 'sd-raw', code: 'S1' },
@@ -2758,7 +2816,7 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       // 按工序聚合能源
       const energyAgg = this.aggregateEnergyByProcess()
 
-      return stageNames.map(name => {
+      const builtStages = effectiveStageNames.map(name => {
         const meta = STAGE_META[name] || { key: 'stage', dot: 'sd-raw', code: 'S9' }
         const stageCode = meta.code
         let processes = []
@@ -3028,6 +3086,7 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
           processes: processes
         }
       })
+      return applyModelBlueprintToStages(builtStages, runtime && runtime.modelBlueprint)
     },
     /** 材料演示数据（按标准表1 材料类别，虚构符合实车量级的用量与因子） */
     materialDemo(name) {
@@ -3135,6 +3194,12 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       if (bt.cutoffThreshold) this.$set(this.boundaryConfig, 'cutoffThreshold', bt.cutoffThreshold)
       if (bt.timeBoundary) this.$set(this.boundaryConfig, 'timeBoundary', bt.timeBoundary)
       if (bt.lifecycleScope && !cfg.scopeFixedValue) this.$set(this.boundaryConfig, 'lifecycleScope', bt.lifecycleScope)
+      const runtime = this.runtimeProfile || this.refreshRuntimeProfile()
+      if (runtime && runtime.boundaryDefaults) {
+        Object.keys(runtime.boundaryDefaults).forEach(key => {
+          if (runtime.boundaryDefaults[key] !== undefined && runtime.boundaryDefaults[key] !== null) this.$set(this.boundaryConfig, key, JSON.parse(JSON.stringify(runtime.boundaryDefaults[key])))
+        })
+      }
       const standard = this.selectedStandardConfig
       const meta = this.boundarySourceMeta
       if (standard && meta) {
@@ -3543,6 +3608,8 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       const skill = getSkillConfigById(step.skillId)
       this.stage456Orchestration.steps[stepIndex].promptModified = Boolean(skill && skill.modified)
       this.stage456Orchestration.steps[stepIndex].promptUpdatedAt = skill ? (skill.updatedAt || '') : ''
+      const runtime = this.runtimeProfile || this.refreshRuntimeProfile() || {}
+      this.stage456Orchestration.steps[stepIndex].skillContract = createSkillRuntimeContract(step.skillId, skill || {}, runtime)
       const output = this.executeStage456Skill(stepIndex)
       // 阶段4 采集收尾：把采集到的活动量折算到因子分母口径（写 flow.baseValue/baseUnit，不对外展示）
       if (stepIndex === 0) this.collectUnitBasis(4)
@@ -3551,6 +3618,7 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       step.skillName = skill && skill.name ? skill.name : step.skillName
       step.skillModified = Boolean(skill && skill.modified)
       step.skillUpdatedAt = skill ? (skill.updatedAt || '') : ''
+      step.skillVersion = step.skillContract && step.skillContract.version ? step.skillContract.version : '1.0.0'
       step.output = output.data
       this.messages.push({
         id: 'MSG-' + Date.now() + '-' + step.skillId,
@@ -3598,6 +3666,8 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         this.stage8Analysis.skillModified = Boolean(skill && skill.modified)
         this.stage8Analysis.skillUpdatedAt = skill ? (skill.updatedAt || '') : ''
         this.stage8Analysis.promptTemplate = skill ? (skill.promptTemplate || '') : ''
+        this.stage8Analysis.skillContract = createSkillRuntimeContract('analysis-orchestration', skill || {}, this.runtimeProfile || this.refreshRuntimeProfile() || {})
+        this.stage8Analysis.skillVersion = this.stage8Analysis.skillContract.version
         const inputSnapshot = this.buildStage8AnalysisInput(runId)
         this.stage8Analysis.inputSnapshot = inputSnapshot
         await new Promise(resolve => setTimeout(resolve, 350))
@@ -3693,7 +3763,8 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         return
       }
       const runId = 'report-' + Date.now()
-      this.stage9Report = { status: 'running', skillId: 'report-generation', templateId: 'standard-carbon-report-v1', runId, startedAt: new Date().toLocaleString('zh-CN'), finishedAt: '', inputSnapshot: null, result: null, error: '' }
+      this.runtimeProfile = this.runtimeProfile || this.refreshRuntimeProfile()
+      this.stage9Report = { status: 'running', skillId: 'report-generation', templateId: (this.runtimeProfile && this.runtimeProfile.reportContract && this.runtimeProfile.reportContract.templateId) || 'standard-carbon-report-v1', runId, startedAt: new Date().toLocaleString('zh-CN'), finishedAt: '', inputSnapshot: null, result: null, error: '' }
       this.currentStepIndex = 8
       this.reportViewMode = 'report'
       this.isReportArchived = false
@@ -3706,6 +3777,8 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         this.stage9Report.skillModified = Boolean(skill && skill.modified)
         this.stage9Report.skillUpdatedAt = skill ? (skill.updatedAt || '') : ''
         this.stage9Report.promptTemplate = skill ? (skill.promptTemplate || '') : ''
+        this.stage9Report.skillContract = createSkillRuntimeContract('report-generation', skill || {}, this.runtimeProfile || this.refreshRuntimeProfile() || {})
+        this.stage9Report.skillVersion = this.stage9Report.skillContract.version
         const inputSnapshot = this.buildStage9ReportInput(runId)
         this.stage9Report.inputSnapshot = inputSnapshot
         await new Promise(resolve => setTimeout(resolve, 350))
@@ -3728,8 +3801,11 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       }
     },
     buildStage9ReportInput(runId) {
-      const template = { id: 'standard-carbon-report-v1', sections: ['cover', 'executive-summary', 'methodology', 'calculation-results', 'data-quality', 'uncertainty', 'recommendations', 'appendix'] }
-      return { runId, taskId: this.currentTaskId, productName: this.currentProductName, standardCode: this.selectedStandard, boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})), calculationResult: JSON.parse(JSON.stringify(this.stage7Calculation.result || {})), analysisResult: JSON.parse(JSON.stringify(this.stage8Analysis.result || {})), reportTemplate: template }
+      const runtime = this.runtimeProfile || this.refreshRuntimeProfile() || {}
+      const contract = runtime.reportContract || {}
+      const sections = buildReportSectionsFromContract(contract, { sections: ['cover', 'executive-summary', 'methodology', 'calculation-results', 'data-quality', 'uncertainty', 'recommendations', 'appendix'] })
+      const template = { id: contract.templateId || 'standard-carbon-report-v1', sections }
+      return { runId, taskId: this.currentTaskId, productName: this.currentProductName, standardCode: this.selectedStandard, boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})), calculationResult: JSON.parse(JSON.stringify(this.stage7Calculation.result || {})), analysisResult: JSON.parse(JSON.stringify(this.stage8Analysis.result || {})), reportTemplate: template, reportContract: JSON.parse(JSON.stringify(contract)), runtimeProfile: JSON.parse(JSON.stringify(runtime)) }
     },
     executeReportGenerator(input) {
       const calc = input.calculationResult || {}
@@ -3738,7 +3814,8 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       const total = Number(calc.totalEmission) || 0
       const top = (analysis.contributions || [])[0]
       const ci = analysis.uncertainty && analysis.uncertainty.confidenceInterval
-      return { runId: input.runId, calculationRunId: calc.runId, analysisRunId: analysis.runId, status: 'completed', generatedAt: new Date().toLocaleString('zh-CN'), templateId: input.reportTemplate.id, title: profile.coverTitle || (input.productName + '产品碳足迹核算报告'), product: input.productName, standardCode: input.standardCode, totalEmission: total, summary: '本次核算碳足迹总量为 ' + this.formatEmission(total) + ' kgCO₂e' + (top ? '，首要贡献阶段为' + top.name + '（' + top.share + '%）' : '') + '。', sections: input.reportTemplate.sections, charts: [{ type: 'contribution', title: '生命周期阶段贡献', data: analysis.contributions || [] }, { type: 'uncertainty', title: '不确定性分布', data: (analysis.uncertainty && analysis.uncertainty.bins) || [] }, { type: 'sensitivity', title: '关键参数敏感性', data: analysis.sensitivity || [] }], confidenceInterval: ci || null, warnings: [], errors: [] }
+      const reportContract = input.reportContract || {}
+      return { runId: input.runId, calculationRunId: calc.runId, analysisRunId: analysis.runId, status: 'completed', generatedAt: new Date().toLocaleString('zh-CN'), templateId: input.reportTemplate.id, templateVersion: reportContract.version || '1.0.0', runtimeVersion: input.runtimeProfile && input.runtimeProfile.runtimeVersion || '', title: reportContract.title || profile.coverTitle || (input.productName + '产品碳足迹核算报告'), product: input.productName, standardCode: input.standardCode, totalEmission: total, metrics: JSON.parse(JSON.stringify(calc.metrics || [])), primaryMetric: calc.primaryMetric || null, summary: '本次核算碳足迹总量为 ' + this.formatEmission(total) + ' kgCO₂e' + (top ? '，首要贡献阶段为' + top.name + '（' + top.share + '%）' : '') + '。', sections: input.reportTemplate.sections, charts: [{ type: 'contribution', title: '生命周期阶段贡献', data: analysis.contributions || [] }, { type: 'uncertainty', title: '不确定性分布', data: (analysis.uncertainty && analysis.uncertainty.bins) || [] }, { type: 'sensitivity', title: '关键参数敏感性', data: analysis.sensitivity || [] }], confidenceInterval: ci || null, warnings: [], errors: [] }
     },
     buildStage9ReportSummary(result) {
       return '**【阶段九：碳足迹报告 - 生成完成】**\\n报告模板：' + result.templateId + '\\n报告批次：' + result.runId + '\\n' + result.summary + '\\n\\n报告已生成，可进行数据溯源、核查推荐与归档。'
@@ -3748,6 +3825,7 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       if (!this.stage7Calculation) this.stage7Calculation = { status: 'idle', skillId: 'calculation-orchestration', toolId: 'emission-calculator', runId: '', startedAt: '', finishedAt: '', inputSnapshot: null, result: null, error: '' }
       if (this.stage7Calculation.status === 'running') return
       const runId = 'calc-' + Date.now()
+      this.runtimeProfile = this.runtimeProfile || this.refreshRuntimeProfile()
       this.stage7Calculation = {
         ...(this.stage7Calculation || {}),
         status: 'running',
@@ -3776,6 +3854,8 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         this.stage7Calculation.skillModified = Boolean(calculationSkill && calculationSkill.modified)
         this.stage7Calculation.skillUpdatedAt = calculationSkill ? (calculationSkill.updatedAt || '') : ''
         this.stage7Calculation.promptTemplate = calculationSkill ? (calculationSkill.promptTemplate || '') : ''
+        this.stage7Calculation.skillContract = createSkillRuntimeContract('calculation-orchestration', calculationSkill || {}, this.runtimeProfile || this.refreshRuntimeProfile() || {})
+        this.stage7Calculation.skillVersion = this.stage7Calculation.skillContract.version
         this.stage7Calculation.inputSnapshot = inputSnapshot
         await new Promise(resolve => setTimeout(resolve, 350))
         const result = this.executeEmissionCalculator(inputSnapshot)
@@ -3846,6 +3926,9 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         productName: this.currentProductName,
         standardCode: this.selectedStandard,
         boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+        context: { ...JSON.parse(JSON.stringify(this.boundaryConfig || {})), serviceLifeDeliveredEnergy: this.boundaryConfig && this.boundaryConfig.serviceLifeDeliveredEnergy, functionalUnitAmount: this.boundaryConfig && this.boundaryConfig.functionalUnitAmount },
+        runtimeProfile: JSON.parse(JSON.stringify(this.runtimeProfile || this.refreshRuntimeProfile() || {})),
+        calculationContract: JSON.parse(JSON.stringify((this.runtimeProfile && this.runtimeProfile.calculationContract) || {})),
         flows,
         allocations: (this.modelStages || []).flatMap(stage => (stage.processes || []).map(proc => ({
           stageKey: stage.key,
@@ -3861,10 +3944,14 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         }))),
         validationSnapshot: JSON.parse(JSON.stringify(this.validationItems || [])),
         factorSnapshot: JSON.parse(JSON.stringify(this.stage456FactorMatches || {})),
-        dataSnapshot: JSON.parse(JSON.stringify(this.stage456DataCollection || {}))
+        dataSnapshot: JSON.parse(JSON.stringify(this.stage456DataCollection || {})),
+        context: { ...JSON.parse(JSON.stringify(this.boundaryConfig || {})), serviceLifeDeliveredEnergy: this.boundaryConfig && this.boundaryConfig.serviceLifeDeliveredEnergy, functionalUnitAmount: this.boundaryConfig && this.boundaryConfig.functionalUnitAmount }
       }
     },
     executeEmissionCalculator(input) {
+      const inputRuntime = input && input.runtimeProfile ? input.runtimeProfile : (this.runtimeProfile || this.refreshRuntimeProfile() || {})
+      const inputContract = (input && input.calculationContract) || inputRuntime.calculationContract || {}
+      const standardCode = (input && input.standardCode) || (inputRuntime && inputRuntime.standardCode) || this.selectedStandard || ''
       const stages = {}
       const items = []
       ;(input.flows || []).forEach(flow => {
@@ -3921,6 +4008,9 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         }
       })
       const total = stageList.reduce((sum, stage) => sum + stage.emission, 0)
+      const contractContext = { standardCode, ...(input.context || {}), ...(input.boundaryConfig || {}), serviceLifeDeliveredEnergy: input.context && input.context.serviceLifeDeliveredEnergy !== undefined ? input.context.serviceLifeDeliveredEnergy : input.boundaryConfig && input.boundaryConfig.serviceLifeDeliveredEnergy, functionalUnitAmount: input.context && input.context.functionalUnitAmount !== undefined ? input.context.functionalUnitAmount : input.boundaryConfig && input.boundaryConfig.functionalUnitAmount }
+      const contractResult = evaluateCalculationContract(inputContract, total, contractContext)
+      const resultWarnings = (contractResult.metrics || []).reduce((all, metric) => all.concat(metric.warnings || []), [])
       return {
         runId: input.runId,
         status: 'completed',
@@ -3930,7 +4020,10 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
         stages: stageList,
         items,
         totalEmission: Number(total.toFixed(3)),
-        warnings: [],
+        metrics: contractResult.metrics,
+        primaryMetric: contractResult.primaryMetric,
+        metricStatus: contractResult.status,
+        warnings: resultWarnings,
         trace: { inputFlowCount: input.flows.length, outputFlowCount: items.length }
       }
     },
@@ -4374,6 +4467,12 @@ import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collect
       const all = [...this.inputTypeOptions, ...this.outputTypeOptions]
       const opt = all.find(o => o.value === val)
       return opt ? opt.color : '#909399'
+    },
+    isRuntimeFieldLocked(field) {
+      return Boolean(this.runtimeProfile && this.runtimeProfile.lockedFields && this.runtimeProfile.lockedFields[field])
+    },
+    onRuntimeFieldChange(field, value) {
+      this.$set(this.boundaryConfig, field, value)
     },
     onBoundaryEdit(field) {
       // 更新取舍规则汇总值

@@ -183,6 +183,22 @@
               @elec-mode-change="onElecFactorModeChange"
               @elec-granularity-change="onElecFactorGranularityChange"
             >
+              <div v-if="runtimeProfile && runtimeProfile.boundarySchema" class="boundary-edit-row boundary-runtime-schema">
+                <span class="boundary-edit-label">运行 Profile</span>
+                <div class="boundary-edit-group" style="flex:1;flex-wrap:wrap;">
+                  <el-tag size="mini" type="info" effect="plain">{{ runtimeProfile.profileKey }} · {{ runtimeProfile.runtimeVersion }}</el-tag>
+                  <template v-for="field in runtimeProfile.boundarySchema">
+                    <div v-if="field.key !== 'lifecycleScope' && field.key !== 'unitType' && field.key !== 'allocationRule' && field.key !== 'cutoffItemThreshold' && field.key !== 'cutoffTotalThreshold' && field.key !== 'timeBoundary'" :key="field.key" style="display:flex;align-items:center;gap:6px;margin-top:6px;">
+                      <span style="font-size:12px;color:#606266;min-width:96px;">{{ field.label }}</span>
+                      <el-input v-if="field.type === 'text' || field.type === 'textarea'" v-model="boundaryConfig[field.key]" size="mini" :disabled="isRuntimeFieldLocked(field.key)" :placeholder="field.help || field.label" style="flex:1;min-width:150px;"></el-input>
+                      <el-input-number v-else-if="field.type === 'number'" :value="boundaryConfig[field.key]" size="mini" :disabled="isRuntimeFieldLocked(field.key)" controls-position="right" style="width:150px;" @change="onRuntimeFieldChange(field.key, $event)"></el-input-number>
+                      <el-select v-else v-model="boundaryConfig[field.key]" size="mini" :disabled="isRuntimeFieldLocked(field.key)" style="flex:1;min-width:150px;">
+                        <el-option v-for="opt in field.options" :key="opt.value" :label="opt.label" :value="opt.value"></el-option>
+                      </el-select>
+                    </div>
+                  </template>
+                </div>
+              </div>
               <!-- 1. 生命周期范围（只有标准明确给出 scopeFixedValue 时才固定） -->
               <div class="boundary-edit-row">
                 <span class="boundary-edit-label">生命周期范围</span>
@@ -890,8 +906,8 @@
               <div class="total-main">
                 <div class="total-label">全生命周期碳足迹总量</div>
                 <div class="total-value-row">
-                  <span class="total-number">{{ formatEmission(totalCarbonEmission) }}</span>
-                  <span class="total-unit">kgCO₂e</span>
+                  <span class="total-number">{{ primaryMetricValue }}</span>
+                  <span class="total-unit">{{ primaryMetricLabel }}</span>
                 </div>
               </div>
               <div v-if="isWindTask()" class="total-degree">
