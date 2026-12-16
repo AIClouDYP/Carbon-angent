@@ -472,7 +472,7 @@
             </div>
 
             <!-- 引用指标（derived/ratio 的核） -->
-            <div v-if="currentVersion.inputMetrics && currentVersion.inputMetrics.length" class="ref-block">
+            <div v-if="currentVersion && currentVersion.inputMetrics && currentVersion.inputMetrics.length" class="ref-block">
               <div class="ref-block-title"><i class="el-icon-connection"></i> 引用指标 inputMetrics</div>
               <div
                 v-for="(m, i) in currentVersion.inputMetrics"
@@ -512,7 +512,7 @@
             </div>
 
             <!-- 标准条款 -->
-            <div class="ref-block" v-if="currentVersion.standardRefs && currentVersion.standardRefs.length">
+            <div class="ref-block" v-if="currentVersion && currentVersion.standardRefs && currentVersion.standardRefs.length">
               <div class="ref-block-title"><i class="el-icon-reading"></i> 标准条款溯源</div>
               <div
                 v-for="(r, i) in currentVersion.standardRefs"
@@ -545,7 +545,7 @@
             </div>
 
             <!-- 样例试算：代入样例值验证公式，设计版校验演示，不作为生产计算 -->
-            <div class="ref-block" v-if="currentVersion.execMode === 'expression'">
+            <div class="ref-block" v-if="currentVersion && currentVersion.execMode === 'expression'">
               <div class="ref-block-title">
                 <i class="el-icon-cpu"></i> 样例试算
                 <span class="ref-block-hint">代入样例值验证表达式与变量契约；结果仅用于设计校验，不进入任务快照</span>
@@ -576,7 +576,7 @@
             </div>
 
             <!-- 原地改描述域（已发布版本唯一放行的修改入口） -->
-            <div class="ref-block edit-zone" v-if="currentVersion.status === 'published' || currentVersion.status === 'retired'">
+            <div class="ref-block edit-zone" v-if="currentVersion && (currentVersion.status === 'published' || currentVersion.status === 'retired')">
               <div class="ref-block-title">
                 <i class="el-icon-edit-outline"></i> 原地修改（仅描述域）
                 <span class="ref-block-hint">改错别字 / 补条款出处不用建新版本；碰计算域必须建新草稿</span>
@@ -596,7 +596,7 @@
             </div>
 
             <!-- 变更记录 -->
-            <div class="ref-block" v-if="currentVersion.changelog && currentVersion.changelog.length">
+            <div class="ref-block" v-if="currentVersion && currentVersion.changelog && currentVersion.changelog.length">
               <div class="ref-block-title"><i class="el-icon-notebook-2"></i> 变更记录</div>
               <div v-for="(c, i) in currentVersion.changelog" :key="i" class="log-item">
                 <span class="log-ver">{{ c.version }}</span>
@@ -606,7 +606,7 @@
             </div>
 
             <!-- 快照指纹 -->
-            <div class="digest-bar">
+            <div class="digest-bar" v-if="currentVersion">
               <i class="el-icon-key"></i>
               <span class="digest-label">版本指纹</span>
               <code class="digest-val">{{ currentVersion.digest }}</code>
