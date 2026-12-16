@@ -1338,36 +1338,6 @@ export default {
       const source = this.objectTypes.find(t => t.objectTypeCode === type.objectTypeCode)
       return (source && source.name) || type.name || '当前对象类型'
     },
-    /** 表达式辅助：向目标输入框插入符号/运算符（refName 为 el-input ref） */
-    exprInsert(refName, text, target) {
-      const el = this.$refs[refName] && this.$refs[refName][0]
-      const input = el && (el.$el.querySelector('textarea, input') || el.$el.querySelector('input'))
-      if (!input) {
-        // 兜底：直接追加
-        this[target] = (this[target] || '') + text
-        return
-      }
-      const start = input.selectionStart != null ? input.selectionStart : (this[target] || '').length
-      const end = input.selectionEnd != null ? input.selectionEnd : start
-      const cur = this[target] || ''
-      this[target] = cur.slice(0, start) + text + cur.slice(end)
-      this.$nextTick(() => { input.focus(); input.setSelectionRange(start + text.length, start + text.length) })
-    },
-    /** 表达式引用即时校验：返回 {missing:[], known:[]}（known 为本类型已登记参数符号） */
-    exprCheck(expr, scopeSymbols) {
-      const used = Array.from(new Set(String(expr || '').match(/[A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*/g) || []))
-      const known = new Set(scopeSymbols || [])
-      const missing = used.filter(sym => !known.has(sym))
-      const hit = used.filter(sym => known.has(sym))
-      return { used, missing, hit }
-    },
-    /** 参数弹窗的计算式校验提示（computed 不可传参，用方法） */
-    paramCalcCheck() {
-      const symbols = this.paramGroups.filter(g => g.fields && g.fields[0] && g.fields[0].symbol).map(g => g.fields[0].symbol)
-      const self = this.paramGroupForm.fields && this.paramGroupForm.fields[0] && this.paramGroupForm.fields[0].symbol
-      if (self) { const i = symbols.indexOf(self); if (i > -1) symbols.splice(i, 1) }
-      return this.exprCheck(this.paramGroupForm.calcExpr, symbols)
-    },
     /** 可引用参数符号列表（全部已登记参数，排除当前编辑中参数自身） */
     availableParamSymbols() {
       const selfCode = this.paramGroupForm.paramGroupCode
@@ -1479,6 +1449,36 @@ export default {
     this.load()
   },
   methods: {
+    /** 表达式辅助：向目标输入框插入符号/运算符（refName 为 el-input ref） */
+    exprInsert(refName, text, target) {
+      const el = this.$refs[refName] && this.$refs[refName][0]
+      const input = el && (el.$el.querySelector('textarea, input') || el.$el.querySelector('input'))
+      if (!input) {
+        // 兜底：直接追加
+        this[target] = (this[target] || '') + text
+        return
+      }
+      const start = input.selectionStart != null ? input.selectionStart : (this[target] || '').length
+      const end = input.selectionEnd != null ? input.selectionEnd : start
+      const cur = this[target] || ''
+      this[target] = cur.slice(0, start) + text + cur.slice(end)
+      this.$nextTick(() => { input.focus(); input.setSelectionRange(start + text.length, start + text.length) })
+    },
+    /** 表达式引用即时校验：返回 {missing:[], known:[]}（known 为本类型已登记参数符号） */
+    exprCheck(expr, scopeSymbols) {
+      const used = Array.from(new Set(String(expr || '').match(/[A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*/g) || []))
+      const known = new Set(scopeSymbols || [])
+      const missing = used.filter(sym => !known.has(sym))
+      const hit = used.filter(sym => known.has(sym))
+      return { used, missing, hit }
+    },
+    /** 参数弹窗的计算式校验提示（computed 不可传参，用方法） */
+    paramCalcCheck() {
+      const symbols = this.paramGroups.filter(g => g.fields && g.fields[0] && g.fields[0].symbol).map(g => g.fields[0].symbol)
+      const self = this.paramGroupForm.fields && this.paramGroupForm.fields[0] && this.paramGroupForm.fields[0].symbol
+      if (self) { const i = symbols.indexOf(self); if (i > -1) symbols.splice(i, 1) }
+      return this.exprCheck(this.paramGroupForm.calcExpr, symbols)
+    },
     objectName, scenarioName, boundaryName, methodName, metricTypeName, metricTypeColor,
     /* ---------------- 数据 ---------------- */
     async load() {
