@@ -409,7 +409,7 @@
             <div class="panel-section-title">
               <i class="el-icon-document"></i> 变量契约
               <span class="pv-ver">{{ currentVersion.version }}</span>
-              <span class="panel-section-hint">输入单位、数据来源、是否必填 —— 引擎只认这份契约，不认参数名</span>
+              <span class="panel-section-hint">自动从参数库带出名称与单位 —— 公式库只管引用，数据源由场景任务侧对接</span>
             </div>
             <div class="pv-formula-box">
               <div class="pv-formula-row">
@@ -906,7 +906,7 @@
             <div class="ve-block">
               <div class="ve-block-title">
                 <i class="el-icon-connection"></i> 变量契约
-                <span class="ve-hint">引擎只认这份契约：每个变量必须有单位和来源</span>
+                <span class="ve-hint">只登记表达式引用的参数（名称/单位从参数库带出）</span>
                 <el-button type="text" size="mini" icon="el-icon-magic-stick" @click="autoAddSymbols">从表达式补全</el-button>
               </div>
               <el-table :data="verForm.inputs" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有变量">
@@ -919,9 +919,7 @@
                 <el-table-column label="单位" width="100">
                   <template slot-scope="{ row }"><el-input v-model="row.unit" size="mini" placeholder="t"></el-input></template>
                 </el-table-column>
-                <el-table-column label="数据来源（契约）">
-                  <template slot-scope="{ row }"><el-input v-model="row.source" size="mini" placeholder="METER.industrial_gas / 人工填报"></el-input></template>
-                </el-table-column>
+
                 <el-table-column label="必填" width="60" align="center">
                   <template slot-scope="{ row }"><el-checkbox v-model="row.required"></el-checkbox></template>
                 </el-table-column>
@@ -2499,8 +2497,8 @@ export default {
         }
       })
       this.$message.success(fromLib === missing.length
-        ? `已补入 ${missing.length} 个变量（单位/名称已从参数库带出，补选数据来源即可）`
-        : `已补入 ${missing.length} 个变量（其中 ${fromLib} 个从参数库带出，其余请补齐单位与来源）`)
+        ? `已补入 ${missing.length} 个变量（名称/单位已从参数库带出）`
+        : `已补入 ${missing.length} 个变量（其中 ${fromLib} 个从参数库带出，其余符号未在参数库登记，请先建参数）`)
     },
     addStdRef() {
       this.verForm.standardRefs.push({ code: '', clause: '', formulaCode: '', verified: false })
