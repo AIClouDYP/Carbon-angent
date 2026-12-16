@@ -475,7 +475,7 @@
             <div v-if="currentVersion && currentVersion.inputMetrics && currentVersion.inputMetrics.length" class="ref-block">
               <div class="ref-block-title"><i class="el-icon-connection"></i> 引用指标 inputMetrics</div>
               <div
-                v-for="(m, i) in currentVersion.inputMetrics"
+                v-for="(m, i) in ((currentVersion && currentVersion.inputMetrics) || [])"
                 :key="i"
                 class="ref-item"
                 :class="{ 'is-missing': m.missing }"
@@ -515,7 +515,7 @@
             <div class="ref-block" v-if="currentVersion && currentVersion.standardRefs && currentVersion.standardRefs.length">
               <div class="ref-block-title"><i class="el-icon-reading"></i> 标准条款溯源</div>
               <div
-                v-for="(r, i) in currentVersion.standardRefs"
+                v-for="(r, i) in ((currentVersion && currentVersion.standardRefs) || [])"
                 :key="i"
                 class="std-item"
                 :class="{ 'is-unverified': !r.verified }"
@@ -598,7 +598,7 @@
             <!-- 变更记录 -->
             <div class="ref-block" v-if="currentVersion && currentVersion.changelog && currentVersion.changelog.length">
               <div class="ref-block-title"><i class="el-icon-notebook-2"></i> 变更记录</div>
-              <div v-for="(c, i) in currentVersion.changelog" :key="i" class="log-item">
+              <div v-for="(c, i) in ((currentVersion && currentVersion.changelog) || [])" :key="i" class="log-item">
                 <span class="log-ver">{{ c.version }}</span>
                 <span class="log-date">{{ c.date }}</span>
                 <span class="log-note">{{ c.note }}</span>
