@@ -2727,8 +2727,14 @@ export default {
 
 .uo-chip { display: inline-block; margin-left: 6px; padding: 0 6px; background: #fff4e0; color: #b07a1a; border: 1px solid #f0d9a8; border-radius: 8px; font-size: 10px; line-height: 16px; }
 
-.obj-tabs .el-tabs__header { margin-bottom: 8px; }
+.obj-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.obj-tabs .el-tabs__header { margin-bottom: 8px; flex-shrink: 0; }
 .obj-tabs .el-tabs__item { font-size: 13px; }
+.obj-tabs .el-tabs__content { flex: 1; min-height: 0; overflow: auto; }
+/* 非对象类型工作区（公式族详情/空态/缺口）保持整块滚动 */
+.catalog-right > * { flex-shrink: 0; }
+.catalog-right > .object-type-panel { flex-shrink: 1; }
+.catalog-right > .empty-state, .catalog-right > .placeholder-panel, .catalog-right > .family-panel { flex: 1; min-height: 0; overflow: auto; }
 .obj-stat.is-active { border-color: #2b5fad; background: #eef3fa; }
 .obj-stat.is-active b { color: #2b5fad; }
 
@@ -2887,11 +2893,13 @@ export default {
 .catalog-right {
   flex: 1;
   min-width: 0;
-  overflow: auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background: #fff;
   border: 1px solid #e6ebf2;
   border-radius: 6px;
-  padding: 0 0 22px;
+  padding: 0 0 12px;
 }
 
 
@@ -2938,7 +2946,14 @@ export default {
 .mono { font-family: 'Exo 2', monospace; font-size: 12px; color: #475569; word-break: break-all; }
 
 /* 对象类型总览 */
-.object-type-panel { padding: 16px 18px 0; }
+.object-type-panel {
+  padding: 12px 18px 0;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .obj-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px; border: 1px solid #d9e9ff; border-radius: 10px; background: linear-gradient(135deg, #f0f7ff, #fbfdff); }
 .obj-hero-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .obj-icon { width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 9px; color: #0067FE; background: #fff; box-shadow: 0 2px 6px rgba(0,103,254,.12); }
