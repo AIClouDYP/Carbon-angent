@@ -23,6 +23,13 @@ if (USE_MOCK) {
 
 Vue.use(ElementUI, { size: 'small' })
 Vue.config.productionTip = false
+
+// 渲染错误完整堆栈（定位 renderList 类崩溃的精确位置）
+Vue.config.errorHandler = function (err, vm, info) {
+  console.error("[VueErrorHandler]", info)
+  console.error(err && err.stack ? err.stack : err)
+  if (vm && vm.$options && vm.$options.name) console.error("组件:", vm.$options.name)
+}
 Vue.config.errorHandler = function(err, vm, info) {
   console.error('[Vue Error]', err, info)
   var errDiv = document.createElement('div')
