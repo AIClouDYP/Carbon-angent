@@ -196,7 +196,7 @@ function runGate(ver, families, versions) {
   validateUnits(ver).forEach(i => { if (i.level === 'error') blockers.push(i.msg) })
 
   ;(ver.inputs || []).forEach(inp => {
-    if (inp.required && !inp.source) blockers.push('必填变量 ' + inp.symbol + ' 未声明数据来源')
+    // 数据来源（采集对接）不在公式库管理：契约只登记引用，取值映射由场景任务侧负责
   })
 
   if (ver.metricType === 'derived') {
