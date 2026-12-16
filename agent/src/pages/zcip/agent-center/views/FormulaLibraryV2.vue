@@ -363,7 +363,7 @@
                     <span class="tl-grain">{{ v.grain }}</span>
                     <span v-if="v.status === 'retired'" class="tl-lock"><i class="el-icon-lock"></i> 只读</span>
                   </div>
-                  <code class="tl-formula">{{ v.display }}</code>
+                  <code v-if="v.display" class="tl-formula">{{ v.display }}</code>
                   <div class="tl-range">
                     <i class="el-icon-date"></i>
                     {{ v.effectiveFrom || '未生效' }} ~ {{ v.effectiveTo || '至今' }}
