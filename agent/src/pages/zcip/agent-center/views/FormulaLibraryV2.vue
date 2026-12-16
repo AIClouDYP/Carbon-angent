@@ -865,7 +865,7 @@
                     <div class="eh-row">
                       <span class="eh-label">运算</span>
                       <span v-for="op in [' + ', ' - ', ' * ', ' / ', '( ', ' )']" :key="op" class="eh-chip eh-op" @click="exprInsert('verExprInput', op, 'verForm.expr')">{{ op.trim() }}</span>
-                      <el-button type="text" size="mini" icon="el-icon-magic-stick" style="margin-left: auto;" @click="autoAddSymbols">从表达式补全契约</el-button>
+
                     </div>
                   </div>
                   <el-input
@@ -905,31 +905,15 @@
 
             <div class="ve-block">
               <div class="ve-block-title">
-                <i class="el-icon-connection"></i> 变量契约
-                <span class="ve-hint">只登记表达式引用的参数（名称/单位从参数库带出）</span>
-                <el-button type="text" size="mini" icon="el-icon-magic-stick" @click="autoAddSymbols">从表达式补全</el-button>
+                <i class="el-icon-connection"></i> 引用参数
+                <span class="ve-hint">由表达式自动关联参数库——保存时自动生成，无需手填</span>
               </div>
-              <el-table :data="verForm && verForm.inputs ? verForm.inputs : []" size="mini" border :header-cell-style="headerCellStyle" empty-text="还没有变量">
-                <el-table-column label="符号" width="100">
-                  <template slot-scope="{ row }"><el-input v-model="row.symbol" size="mini" placeholder="AR"></el-input></template>
-                </el-table-column>
-                <el-table-column label="含义" width="130">
-                  <template slot-scope="{ row }"><el-input v-model="row.name" size="mini"></el-input></template>
-                </el-table-column>
-                <el-table-column label="单位" width="100">
-                  <template slot-scope="{ row }"><el-input v-model="row.unit" size="mini" placeholder="t"></el-input></template>
-                </el-table-column>
-
-                <el-table-column label="必填" width="60" align="center">
-                  <template slot-scope="{ row }"><el-checkbox v-model="row.required"></el-checkbox></template>
-                </el-table-column>
-                <el-table-column width="50" align="center">
-                  <template slot-scope="{ $index }">
-                    <el-button type="text" size="mini" icon="el-icon-delete" @click="removeInputRow($index)"></el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
-              <el-button size="mini" type="text" icon="el-icon-plus" style="margin-top: 6px;" @click="addInputRow">新增变量</el-button>
+              <div v-if="!(verForm && verForm.inputs ? verForm.inputs : []).length" class="ve-empty">表达式暂无引用参数</div>
+              <div v-for="inp in (verForm && verForm.inputs ? verForm.inputs : [])" :key="inp.symbol" class="ve-ref-readonly">
+                <code class="ref-code">{{ inp.symbol }}</code>
+                <span class="ref-note">{{ inp.name }}</span>
+                <span class="ref-unit">{{ inp.unit }}</span>
+              </div>
             </div>
 
             <div class="ve-block">
@@ -3229,6 +3213,10 @@ export default {
 .ve-hint { font-size: 11px; font-weight: 400; color: #94a3b8; }
 .ve-inline-hint { margin-left: 8px; font-size: 11px; color: #94a3b8; }
 .ve-empty { font-size: 11px; color: #a8b6c9; padding: 4px 0; }
+.ve-ref-readonly { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px dashed #edf1f7; }
+.ve-ref-readonly:last-child { border-bottom: none; }
+.ve-ref-readonly .ref-unit { color: #7a8ba0; font-size: 12px; }
+
 .ve-ref-row { display: flex; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
 .ve-expr-input .el-textarea__inner { font-family: 'Exo 2', Consolas, monospace; font-size: 13px; }
 .ve-check .check-ok, .ve-check .check-issues { font-size: 11px; }

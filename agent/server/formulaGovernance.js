@@ -86,11 +86,10 @@ function checkSymbols(ver) {
   if (!ver) return [{ level: 'error', msg: '缺少版本数据' }]
   const declared = (ver.inputs || []).map(i => i.symbol)
   const used = exprSymbols(ver.expr)
+  // 公式库职责收敛：契约由服务端自动生成（引用参数库），闸门只校验「表达式符号已登记」
+  // 未登记符号在此报错，指向参数库（用户先建参数）
   used.forEach(s => {
-    if (declared.indexOf(s) < 0) issues.push({ level: 'error', msg: '表达式用了 ' + s + '，但变量契约里没有声明' })
-  })
-  declared.forEach(s => {
-    if (used.indexOf(s) < 0) issues.push({ level: 'warn', msg: '契约声明了 ' + s + '，但表达式没有用到' })
+    if (declared.indexOf(s) < 0) issues.push({ level: 'error', msg: '表达式用了 ' + s + '，但参数库中没有该参数——请先创建参数' })
   })
   return issues
 }
