@@ -38,7 +38,10 @@ function main() {
 
     if (existingAgents > 0 && version === SEED_VERSION && !force) {
       const formulaCount = db.prepare('SELECT COUNT(*) AS c FROM formula_lib_family').get().c
-      if (formulaCount === 0) {
+      // 人工重建保护：清空过公式库（meta 标记）或显式关闭自动补种时，不再灌种子
+      const manualReset = db.prepare('SELECT value FROM meta WHERE key = ?').get('formula_lib_manual_reset')
+      const autoSeedOff = process.env.FORMULA_SEED_AUTO === 'off'
+      if (formulaCount === 0 && !manualReset && !autoSeedOff) {
         const formulas = db.transaction(() => seedFormulaLibrary(db))()
         console.log('[db] 数据库已存在，补种公式库: 公式族 ' + formulas.families + ' 条，版本 ' + formulas.versions + ' 条')
       } else {
