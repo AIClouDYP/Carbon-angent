@@ -742,12 +742,12 @@
           <el-input v-model="familyForm.name"></el-input>
         </el-form-item>
         <el-form-item label="场景">
-          <el-select v-model="familyForm.scenario" style="width: 100%;" :disabled="familyEditorMode">
+          <el-select v-model="familyForm.scenario" style="width: 100%;" :disabled="familyEditorMode || familyContextLocked">
             <el-option v-for="s in V2_SCENARIOS" :key="s.code" :label="s.name" :value="s.code"></el-option>
           </el-select>
         </el-form-item>
         <el-form-item label="核算对象">
-          <el-select v-model="familyForm.object" style="width: 100%;" filterable :disabled="familyEditorMode">
+          <el-select v-model="familyForm.object" style="width: 100%;" filterable :disabled="familyEditorMode || familyContextLocked">
             <el-option-group v-for="g in V2_OBJECTS" :key="g.code" :label="g.name">
               <el-option :label="g.name" :value="g.code"></el-option>
               <el-option v-for="c in (g.children || [])" :key="c.code" :label="'  ' + c.name" :value="c.code"></el-option>
@@ -1182,6 +1182,7 @@ export default {
       serverGaps: [],
       serverGapSummary: null,
       objActiveTab: 'families',
+      familyContextLocked: false,
       sourceEditorMode: false,
       unitOverrideRows: [],
       _unitOverrideOriginal: null,
@@ -2313,6 +2314,7 @@ export default {
     openFamilyEditorForObjectType() {
       if (!this.selectedObjectType) return
       this.familyEditorMode = false
+      this.familyContextLocked = true
       this.familyForm = {
         familyCode: '',
         name: '',
@@ -2329,10 +2331,12 @@ export default {
       const d = demand || (this.selectedFamily && this.selectedFamily.demand)
       if (!d) return
       this.familyEditorMode = false
+      this.familyContextLocked = true
       this.familyForm = familySeedFromDemand(d)
       this.familyEditorVisible = true
     },
     openFamilyEditor(family) {
+      this.familyContextLocked = true
       if (family) {
         this.familyEditorMode = true
         this.familyForm = {
