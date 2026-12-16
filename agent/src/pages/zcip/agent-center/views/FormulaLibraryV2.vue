@@ -551,17 +551,17 @@
                 <span class="ref-block-hint">代入样例值验证表达式与变量契约；结果仅用于设计校验，不进入任务快照</span>
               </div>
               <div class="trial-grid">
-                <div v-for="inp in (currentVersion.inputs || [])" :key="inp.symbol" class="trial-row">
+                <div v-for="inp in ((currentVersion && currentVersion.inputs) || [])" :key="inp.symbol" class="trial-row">
                   <span class="trial-symbol">{{ inp.symbol }}</span>
                   <span class="trial-name">{{ inp.name }}</span>
                   <el-input size="mini" class="trial-input" v-model="trialValues[inp.symbol]"
                     :placeholder="inp.defaultValue !== undefined && inp.defaultValue !== '' ? String(inp.defaultValue) : '样例值'"></el-input>
                   <span class="trial-unit">{{ inp.unit || '' }}</span>
                 </div>
-                <div v-if="!(currentVersion.inputs || []).length" class="trial-empty">变量契约为空，先补齐变量再试算。</div>
+                <div v-if="!((currentVersion && currentVersion.inputs) || []).length" class="trial-empty">变量契约为空，先补齐变量再试算。</div>
               </div>
               <div class="trial-actions">
-                <el-button size="mini" type="primary" plain icon="el-icon-cpu" :disabled="!(currentVersion.inputs || []).length" @click="runTrialCalc">试算</el-button>
+                <el-button size="mini" type="primary" plain icon="el-icon-cpu" :disabled="!((currentVersion && currentVersion.inputs) || []).length" @click="runTrialCalc">试算</el-button>
                 <el-button size="mini" icon="el-icon-refresh" @click="resetTrialValues">清空</el-button>
                 <span v-if="trialResult" class="trial-result" :class="trialResult.ok ? 'is-ok' : 'is-error'">
                   <template v-if="trialResult.ok">
