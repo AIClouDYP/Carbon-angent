@@ -479,6 +479,7 @@ export function toStandardConfig(std) {
   cfg.formulas = (std.structured && std.structured.formulas) || []
   cfg.parameters = structuredParams(std.structured)
   cfg.reportTemplateDetail = (std.structured && std.structured.reportTemplate) || null
+  cfg.runtimeProfile = (std.structured && std.structured.runtimeProfile) || null
   // 园区（PARK）专用字段
   cfg.applicability = p.applicability || null
   cfg.indicatorSystem = p.indicatorSystem || null
