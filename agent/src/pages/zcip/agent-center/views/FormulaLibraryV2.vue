@@ -1449,19 +1449,28 @@ export default {
     this.load()
   },
   methods: {
-    /** 表达式辅助：向目标输入框插入符号/运算符（refName 为 el-input ref） */
+    /** 表达式辅助：向目标输入框插入符号/运算符（refName 为 el-input ref；target 为点路径如 paramGroupForm.calcExpr） */
     exprInsert(refName, text, target) {
-      const el = this.$refs[refName] && this.$refs[refName][0]
-      const input = el && (el.$el.querySelector('textarea, input') || el.$el.querySelector('input'))
+      const segs = target.split('.')
+      const readCur = () => segs.reduce((o, k) => (o == null ? o : o[k]), this) || ''
+      const writeCur = (v) => {
+        const last = segs[segs.length - 1]
+        const parent = segs.slice(0, -1).reduce((o, k) => (o == null ? o : o[k]), this)
+        if (parent) this.$set ? this.$set(parent, last, v) : (parent[last] = v)
+        else this[target] = v
+      }
+      const el = this.$refs[refName]
+      const comp = Array.isArray(el) ? el[0] : el
+      const input = comp && comp.$el && (comp.$el.querySelector('textarea') || comp.$el.querySelector('input'))
       if (!input) {
         // 兜底：直接追加
-        this[target] = (this[target] || '') + text
+        writeCur(readCur() + text)
         return
       }
-      const start = input.selectionStart != null ? input.selectionStart : (this[target] || '').length
+      const start = input.selectionStart != null ? input.selectionStart : readCur().length
       const end = input.selectionEnd != null ? input.selectionEnd : start
-      const cur = this[target] || ''
-      this[target] = cur.slice(0, start) + text + cur.slice(end)
+      const cur = readCur()
+      writeCur(cur.slice(0, start) + text + cur.slice(end))
       this.$nextTick(() => { input.focus(); input.setSelectionRange(start + text.length, start + text.length) })
     },
     /** 表达式引用即时校验：返回 {missing:[], known:[]}（known 为本类型已登记参数符号） */
