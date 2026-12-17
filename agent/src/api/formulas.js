@@ -138,6 +138,10 @@ export async function updateFormulaParamGroup(code, version, payload) {
   return body.data
 }
 
+export async function createFormulaBinding(payload) {
+  const body = await http.post('/formulas/bindings', payload)
+  return body.data
+}
 export async function updateFormulaBinding(code, payload) {
   const body = await http.put('/formulas/bindings/' + encodeURIComponent(code), payload)
   return body.data

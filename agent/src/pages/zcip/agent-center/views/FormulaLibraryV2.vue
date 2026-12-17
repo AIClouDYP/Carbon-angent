@@ -660,6 +660,12 @@
         <el-form-item label="对象编码">
           <el-input v-model="objectForm.sourceObjectCode" disabled><template slot="append">自动生成</template></el-input>
         </el-form-item>
+        <el-form-item v-if="sourceEditorMode" label="绑定指标">
+          <el-select v-model="objectForm.familyCode" size="small" clearable filterable style="width: 100%;" placeholder="选择该排放源使用的计算指标（公式族）">
+            <el-option v-for="f in objectTypeFamilies" :key="f.familyCode" :label="f.name + '（' + (f.familyStatus || '') + '）'" :value="f.familyCode"></el-option>
+          </el-select>
+          <div class="bind-hint">绑定后该排放源的任务按所选公式族的已发布版本计算；留空 = 仅登记实例</div>
+        </el-form-item>
         <div v-if="sourceEditorMode && unitOverrideRows.length" class="unit-override-block" style="margin: 0 0 8px;">
             <div class="uo-title">单位覆盖（源级口径）</div>
             <div class="uo-hint">同一公式族服务多个排放源时，可为该源覆盖参数单位（如燃气 AD 用 Nm³）。留空 = 用版本声明单位。</div>
@@ -1955,14 +1961,32 @@ export default {
         activityBasis: '',
         factorMatch: '',
         standardCodes: '',
-        familyCode: '',
-        paramGroupCode: '',
-        paramGroupVersion: ''
+        familyCode: (bind && bind.familyCode) || '',
+        paramGroupCode: (bind && bind.paramGroupCode) || '',
+        paramGroupVersion: (bind && bind.paramGroupVersion) || '',
       }
       this.objectFormVisible = true
     },
     async saveSourceObjectEdit() {
       const form = this.objectForm
+      // 绑定同步：无→有（创建绑定），有→改（更新族）
+      const existingBind = this.objectBindings.find(b => b.sourceObjectCode === form.sourceObjectCode)
+      if (!existingBind && form.familyCode) {
+        const pg = (this.paramGroups || []).find(g => g.familyCode === form.familyCode) || (this.paramGroups || [])[0]
+        if (!pg) { this.$message.error('没有可绑定的参数组版本，请先建参数'); return }
+        const src = this.sourceObjects.find(o => o.sourceObjectCode === form.sourceObjectCode) || {}
+        const created = await createFormulaBinding({
+          objectTypeCode: src.objectTypeCode || (this.selectedObjectType || {}).objectTypeCode,
+          sourceObjectCode: form.sourceObjectCode,
+          familyCode: form.familyCode,
+          paramGroupCode: pg.paramGroupCode,
+          paramGroupVersion: pg.version
+        })
+        this.objectBindings.push(created)
+      } else if (existingBind && form.familyCode && form.familyCode !== existingBind.familyCode) {
+        await updateFormulaBinding(existingBind.bindingCode, { familyCode: form.familyCode })
+        existingBind.familyCode = form.familyCode
+      }
       // 单位覆盖：只提交相对声明单位有变化的项
       try {
         const overrides = {}
@@ -3224,6 +3248,8 @@ export default {
 .ve-hint { font-size: 11px; font-weight: 400; color: #94a3b8; }
 .ve-inline-hint { margin-left: 8px; font-size: 11px; color: #94a3b8; }
 .ve-empty { font-size: 11px; color: #a8b6c9; padding: 4px 0; }
+.bind-hint { font-size: 11px; color: #94a3b8; margin-top: 4px; line-height: 1.5; }
+
 .std-picked-name { font-size: 11px; color: #7a8ba0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .ve-ref-readonly { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px dashed #edf1f7; }
