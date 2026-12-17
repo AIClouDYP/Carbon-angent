@@ -1421,6 +1421,11 @@ export default {
       this.resetTrialValues()
     }
   },
+  mounted() {
+    this.load()
+    this.loadStandardsList()
+  },
+  methods: {
   /** 标准条款：标准库联动 */
   stdNameOf(code) {
     const st = this.standardsList.find(x => x.code === code)
@@ -1436,11 +1441,6 @@ export default {
       this.standardsList = r.data || []
     } catch (e) { this.standardsList = [] }
   },
-  mounted() {
-    this.load()
-    this.loadStandardsList()
-  },
-  methods: {
     /** 表达式辅助：向目标输入框插入符号/运算符（refName 为 el-input ref；target 为点路径如 paramGroupForm.calcExpr） */
     exprInsert(refName, text, target) {
       const segs = target.split('.')
