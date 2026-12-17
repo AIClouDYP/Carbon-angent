@@ -161,3 +161,9 @@ export async function restoreFormulaParamGroup(code, version) {
   const body = await http.post('/formulas/param-groups/' + encodeURIComponent(code) + '/' + encodeURIComponent(version) + '/restore')
   return body.data
 }
+
+export async function createFormulaVariant(payload) { const body = await http.post('/formulas/variants', payload); return body.data }
+export async function updateFormulaVariant(code, payload) { const body = await http.put('/formulas/variants/' + encodeURIComponent(code), payload); return body.data }
+export async function deleteFormulaVariant(code) { const body = await http.delete('/formulas/variants/' + encodeURIComponent(code)); return body.data }
+
+export async function createFormulaSourceGroup(payload) { const body = await http.post('/formulas/source-groups', payload); return body.data }
