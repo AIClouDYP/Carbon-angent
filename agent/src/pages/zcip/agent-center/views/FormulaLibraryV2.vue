@@ -1930,7 +1930,7 @@ export default {
         return
       }
       this.sourceObjects.push(result.sourceObject)
-      this.objectBindings.push(result.binding)
+      if (result.binding) this.objectBindings.push(result.binding)
       this.persist()
       this.objectFormVisible = false
       this.$message.success('已新增具体排放源对象，并复用现有公式族')
