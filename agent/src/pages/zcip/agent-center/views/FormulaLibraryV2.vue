@@ -910,10 +910,13 @@
                 <span class="ve-hint">至少核对一条，否则只能算「疑似对应」</span>
                 <el-button type="text" size="mini" icon="el-icon-plus" @click="addStdRef">新增条款</el-button>
               </div>
-              <div v-if="!verForm.standardRefs.length" class="ve-empty">尚未登记标准条款</div>
+              <div v-if="!verForm.standardRefs.length" class="ve-empty">尚未登记标准条款——从政策标准库选择标准，再填条款号</div>
               <div v-for="(r, i) in verForm.standardRefs" :key="i" class="ve-ref-row">
-                <el-input v-model="r.code" size="mini" style="width: 190px;" placeholder="标准号"></el-input>
-                <el-input v-model="r.clause" size="mini" style="width: 140px; margin-left: 6px;" placeholder="条款"></el-input>
+                <el-select v-model="r.code" size="mini" filterable allow-create default-first-option style="width: 260px;" placeholder="从标准库选择标准号" @change="onStdRefPick(r, $event)">
+                  <el-option v-for="st in standardsList" :key="st.code + (st.version || '')" :label="st.code + ' ' + (st.name || '')" :value="st.code"></el-option>
+                </el-select>
+                <span v-if="stdNameOf(r.code)" class="std-picked-name">{{ stdNameOf(r.code) }}</span>
+                <el-input v-model="r.clause" size="mini" style="width: 130px; margin-left: 6px;" placeholder="条款号"></el-input>
                 <el-input v-model="r.formulaCode" size="mini" style="width: 150px; margin-left: 6px;" placeholder="公式编号"></el-input>
                 <el-checkbox v-model="r.verified" size="mini" style="margin-left: 10px;">已逐字核对</el-checkbox>
                 <el-button type="text" size="mini" icon="el-icon-delete" @click="verForm.standardRefs.splice(i, 1)"></el-button>
@@ -988,6 +991,7 @@ import {
 } from '../data/formulaLibraryV2'
 import { evaluateExpression } from '../data/formulaEvaluate'
 import { getFormulaCatalog, createFormulaObjectType, updateFormulaObjectType, deleteFormulaObjectType, createFormulaSourceObject, createFormulaFamily, updateFormulaFamily, deleteFormulaFamily, createFormulaVersion, updateFormulaVersion, publishFormulaVersion, retireFormulaVersion, restoreFormulaVersion, getCoverageGap, updateFormulaSourceObject, deleteFormulaSourceObject, createFormulaParamGroup, updateFormulaParamGroup, deleteFormulaParamGroup, retireFormulaParamGroup, restoreFormulaParamGroup, updateFormulaBinding } from '@/api/formulas'
+import { listStandards } from '@/api/standards'
 
 
 function clone(o) {
@@ -1144,6 +1148,7 @@ export default {
   data() {
     return {
       V2_SCENARIOS, V2_BOUNDARIES, V2_OBJECTS, V2_METHODS, V2_METRIC_TYPES, V2_EXEC_MODES, V2_ENGINE_OPS, V2_STATUS, FIELD_LABELS,
+      standardsList: [],
       V2_TRANSITIONS, V2_KINDS,
       loading: false,
       loadError: '',
@@ -1416,8 +1421,24 @@ export default {
       this.resetTrialValues()
     }
   },
+  /** 标准条款：标准库联动 */
+  stdNameOf(code) {
+    const st = this.standardsList.find(x => x.code === code)
+    return st ? (st.name || '') : ''
+  },
+  onStdRefPick(row, code) {
+    if (!code) return
+    if (!row.clause) row.clause = ''
+  },
+  async loadStandardsList() {
+    try {
+      const r = await listStandards()
+      this.standardsList = r.data || []
+    } catch (e) { this.standardsList = [] }
+  },
   mounted() {
     this.load()
+    this.loadStandardsList()
   },
   methods: {
     /** 表达式辅助：向目标输入框插入符号/运算符（refName 为 el-input ref；target 为点路径如 paramGroupForm.calcExpr） */
@@ -3203,6 +3224,8 @@ export default {
 .ve-hint { font-size: 11px; font-weight: 400; color: #94a3b8; }
 .ve-inline-hint { margin-left: 8px; font-size: 11px; color: #94a3b8; }
 .ve-empty { font-size: 11px; color: #a8b6c9; padding: 4px 0; }
+.std-picked-name { font-size: 11px; color: #7a8ba0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .ve-ref-readonly { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px dashed #edf1f7; }
 .ve-ref-readonly:last-child { border-bottom: none; }
 .ve-ref-readonly .ref-unit { color: #7a8ba0; font-size: 12px; }
