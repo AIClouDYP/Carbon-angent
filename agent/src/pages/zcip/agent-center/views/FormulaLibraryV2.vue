@@ -427,11 +427,11 @@
               <el-table-column label="单位" width="120">
                 <template slot-scope="{ row }"><span class="unit-text">{{ row.unit }}</span></template>
               </el-table-column>
-              <el-table-column label="来源类型" width="130">
-                <template slot-scope="{ row }"><el-tag size="mini" effect="plain">{{ sourceTypeName(inputSourceType(row)) }}</el-tag></template>
+              <el-table-column label="取值方式" width="110">
+                <template slot-scope="{ row }"><el-tag size="mini" effect="plain" :type="row.calcExpr ? 'success' : 'info'">{{ row.calcExpr ? '计算生成' : '任务取值' }}</el-tag></template>
               </el-table-column>
               <el-table-column label="语义角色" min-width="150">
-                <template slot-scope="{ row }"><code class="src">{{ inputSourceRole(row) }}</code></template>
+                <template slot-scope="{ row }"><code class="src">{{ row.calcExpr ? 'calc-chain' : inputSourceRole(row) }}</code></template>
               </el-table-column>
               <el-table-column label="必填" width="70" align="center">
                 <template slot-scope="{ row }">
