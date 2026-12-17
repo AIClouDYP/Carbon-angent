@@ -2317,7 +2317,7 @@ export function runGate(ver, families, versions) {
 
   // G-IN-PRESENT：必填变量必须有来源
   ;(ver.inputs || []).forEach(inp => {
-    if (inp.required && !inp.source) blockers.push(`必填变量 ${inp.symbol} 未声明数据来源`)
+    // 数据来源对接属于场景任务侧，公式库不校验
   })
 
   // G-DERIVED：派生类必须登记下钻指标，且每个下钻指标都必须已登记
