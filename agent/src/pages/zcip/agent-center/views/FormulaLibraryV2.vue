@@ -906,18 +906,18 @@
 
             <div class="ve-block">
               <div class="ve-block-title">
-                <i class="el-icon-document-checked"></i> 标准条款来源
-                <span class="ve-hint">至少核对一条，否则只能算「疑似对应」</span>
-                <el-button type="text" size="mini" icon="el-icon-plus" @click="addStdRef">新增条款</el-button>
+                <i class="el-icon-document-checked"></i> 方法依据
+                <span class="ve-hint">绑定公式所依据的标准与条款；标准内无公式编号可留空（如 GB/T 32150 只给缺省因子表）</span>
+                <el-button type="text" size="mini" icon="el-icon-plus" @click="addStdRef">新增依据</el-button>
               </div>
-              <div v-if="!verForm.standardRefs.length" class="ve-empty">尚未登记标准条款——从政策标准库选择标准，再填条款号</div>
+              <div v-if="!verForm.standardRefs.length" class="ve-empty">尚未登记方法依据——从政策标准库选择标准号，填依据条款（公式编号可选）</div>
               <div v-for="(r, i) in verForm.standardRefs" :key="i" class="ve-ref-row">
                 <el-select v-model="r.code" size="mini" filterable allow-create default-first-option style="width: 260px;" placeholder="从标准库选择标准号" @change="onStdRefPick(r, $event)">
                   <el-option v-for="st in standardsList" :key="st.code + (st.version || '')" :label="st.code + ' ' + (st.name || '')" :value="st.code"></el-option>
                 </el-select>
                 <span v-if="stdNameOf(r.code)" class="std-picked-name">{{ stdNameOf(r.code) }}</span>
                 <el-input v-model="r.clause" size="mini" style="width: 130px; margin-left: 6px;" placeholder="条款号"></el-input>
-                <el-input v-model="r.formulaCode" size="mini" style="width: 150px; margin-left: 6px;" placeholder="公式编号"></el-input>
+                <el-input v-model="r.formulaCode" size="mini" style="width: 150px; margin-left: 6px;" placeholder="公式编号（可空）"></el-input>
                 <el-checkbox v-model="r.verified" size="mini" style="margin-left: 10px;">已逐字核对</el-checkbox>
                 <el-button type="text" size="mini" icon="el-icon-delete" @click="verForm.standardRefs.splice(i, 1)"></el-button>
               </div>
