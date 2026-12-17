@@ -2452,14 +2452,17 @@ export function createSourceObject(form, families, paramGroups, objectBindings) 
     paramGroupCode: data.paramGroupCode || inherited.paramGroupCode || '',
     paramGroupVersion: data.paramGroupVersion || inherited.paramGroupVersion || ''
   }
-  const required = ['sourceObjectCode', 'objectTypeCode', 'name', 'familyCode', 'paramGroupCode', 'paramGroupVersion']
+  // 绑定字段可选：排放源是实例清单，指标不依赖排放源；有绑定才校验族/参数组存在
+  const required = ['sourceObjectCode', 'objectTypeCode', 'name']
   const missing = required.filter(key => !String(resolved[key] || '').trim())
   if (missing.length) return { ok: false, reason: '缺少必填字段：' + missing.join('、') }
-  if (!(families || []).some(f => f.familyCode === resolved.familyCode)) {
+  if (resolved.familyCode && !(families || []).some(f => f.familyCode === resolved.familyCode)) {
     return { ok: false, reason: '绑定的公式族不存在' }
   }
-  const group = (paramGroups || []).find(g => g.paramGroupCode === resolved.paramGroupCode && g.version === resolved.paramGroupVersion)
-  if (!group) return { ok: false, reason: '参数组版本不存在' }
+  if (resolved.paramGroupCode && resolved.paramGroupVersion) {
+    const group = (paramGroups || []).find(g => g.paramGroupCode === resolved.paramGroupCode && g.version === resolved.paramGroupVersion)
+    if (!group) return { ok: false, reason: '参数组版本不存在' }
+  }
   return {
     ok: true,
     createdFamily: false,
@@ -2472,7 +2475,7 @@ export function createSourceObject(form, families, paramGroups, objectBindings) 
       standardCodes: data.standardCodes || '',
       status: 'active'
     },
-    binding: {
+    binding: resolved.familyCode ? {
       bindingCode: 'BIND-' + data.sourceObjectCode,
       objectTypeCode: data.objectTypeCode,
       sourceObjectCode: data.sourceObjectCode,
@@ -2481,7 +2484,7 @@ export function createSourceObject(form, families, paramGroups, objectBindings) 
       paramGroupCode: resolved.paramGroupCode,
       paramGroupVersion: resolved.paramGroupVersion,
       factorPolicy: 'pin'
-    }
+    } : null
   }
 }
 
