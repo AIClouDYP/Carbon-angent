@@ -2022,9 +2022,7 @@ export function checkSymbols(ver) {
   used.forEach(s => {
     if (declared.indexOf(s) < 0) issues.push({ level: 'error', msg: `表达式用了 ${s}，但变量契约里没有声明` })
   })
-  declared.forEach(s => {
-    if (used.indexOf(s) < 0) issues.push({ level: 'warn', msg: `契约声明了 ${s}，但表达式没有用到` })
-  })
+  // 闭包契约下契约包含间接依赖（不在主表达式）是正常状态，不做"声明未使用"警告
   return issues
 }
 
