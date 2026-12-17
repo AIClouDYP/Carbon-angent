@@ -71,9 +71,10 @@ function modelContract(family, version, unitOverrides) {
 const { validateParamCalc } = require('../paramCalc')
 
 module.exports = function createFormulaRouter(db) {
-  /** 契约自动生成：表达式符号 → 参数库引用清单（名称/单位/必填全部自动） */
+  /** 契约自动生成（含次级参数闭包展开）：
+   * 直接引用的符号 + 次级参数的传递依赖全部入契约；
+   * 次级参数带 calcExpr（由 computeVersion 展开求值），初级参数由场景任务提供取值。 */
   function autoContract(expr, currentInputs) {
-    const used = Array.from(new Set(String(expr || '').match(/[A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*/g) || []))
     const pgRows = db.prepare('SELECT payload FROM formula_lib_param_group').all()
     const lib = new Map()
     pgRows.forEach(r => {
@@ -85,13 +86,34 @@ module.exports = function createFormulaRouter(db) {
     })
     const prev = new Map()
     ;(currentInputs || []).forEach(i => { if (i.symbol) prev.set(i.symbol, i) })
-    return used.map(sym => {
+    const used = Array.from(new Set(String(expr || '').match(/[A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*/g) || []))
+    // 闭包展开：次级参数（有 calcExpr）的依赖递归入集
+    const all = new Set(used)
+    const queue = used.filter(sym => { const p = lib.get(sym); return p && p.calcExpr })
+    const guard = new Set()
+    while (queue.length) {
+      const sym = queue.shift()
+      if (guard.has(sym)) continue
+      guard.add(sym)
       const p = lib.get(sym)
+      if (!p || !p.calcExpr) continue
+      const deps = Array.from(new Set(String(p.calcExpr).match(/[A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*/g) || []))
+      deps.forEach(d => {
+        if (!all.has(d)) { all.add(d); const dp = lib.get(d); if (dp && dp.calcExpr) queue.push(d) }
+      })
+    }
+    return Array.from(all).map(sym => {
+      const p = lib.get(sym)
+      const direct = used.includes(sym)
       if (p) {
         const f0 = p.fields[0]
-        return { symbol: sym, name: f0.name || p.name || '', unit: f0.unit || '', required: f0.required !== false, defaultValue: f0.defaultValue || '', paramGroupCode: p.paramGroupCode, source: '' }
+        return {
+          symbol: sym, name: f0.name || p.name || '', unit: f0.unit || '',
+          required: f0.required !== false, defaultValue: f0.defaultValue || '',
+          paramGroupCode: p.paramGroupCode, calcExpr: p.calcExpr || '', source: '',
+          derived: !!p.calcExpr, indirect: !direct
+        }
       }
-      // 未登记参数：保留旧值（若曾手填）或空壳，闸门会拦截
       const old = prev.get(sym)
       return old || { symbol: sym, name: '', unit: '', required: true, defaultValue: '', source: '' }
     })

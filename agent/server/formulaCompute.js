@@ -209,7 +209,18 @@ function computeVersion(ver, rawVars) {
   const declared = ver.inputs || []
   const vars = {}
   const missing = []
+  // 第一轮：次级参数（inputs 携带 calcExpr）优先展开——其值由计算式从初级参数求出
   used.forEach(symbol => {
+    const contract = declared.find(i => i.symbol === symbol)
+    if (!contract || !contract.calcExpr) return
+    try {
+      const r = evalParamByExpr({ symbol: symbol, calcExpr: contract.calcExpr }, declared, rawVars || {})
+      if (r.ok) vars[symbol] = r.value
+    } catch (e) { /* 展开失败走诚实失败 */ }
+  })
+  // 第二轮：直接取值/默认值——次级参数已有值则跳过
+  used.forEach(symbol => {
+    if (vars[symbol] !== undefined) return
     const contract = declared.find(i => i.symbol === symbol)
     const provided = rawVars ? rawVars[symbol] : undefined
     let v = toNumber(provided)
@@ -217,27 +228,13 @@ function computeVersion(ver, rawVars) {
       const dv = toNumber(contract && contract.defaultValue)
       if (!isNaN(dv)) {
         v = dv
-      } else if (contract && contract.required) {
-        missing.push(symbol)
-        return
       } else {
-        // 可选变量无值：不阻塞，标记 NaN 由求值时报错（诚实失败，不静默取 0）
+        // 可选/必填无值：诚实失败，不静默取 0
         missing.push(symbol)
         return
       }
     }
     vars[symbol] = v
-  })
-  // 次级参数（inputs 携带 calcExpr）：无直接取值时按计算式展开求值
-  used.forEach(symbol => {
-    if (vars[symbol] !== undefined) return
-    const contract = declared.find(i => i.symbol === symbol)
-    const calcExpr = contract && contract.calcExpr
-    if (!calcExpr) return
-    try {
-      const r = evalParamByExpr({ symbol: symbol, calcExpr: calcExpr }, contract.calcDeps || [], rawVars || {})
-      if (r.ok) vars[symbol] = r.value
-    } catch (e) { /* 展开失败按缺值处理，走诚实失败 */ }
   })
 
   if (missing.length) return { ok: false, error: '缺少必填变量取值：' + missing.join('、'), missing, expr }
