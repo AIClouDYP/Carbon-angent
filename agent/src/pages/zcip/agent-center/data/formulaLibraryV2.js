@@ -2341,12 +2341,11 @@ export function runGate(ver, families, versions) {
   // G-DIGEST
   if (!ver.digest) blockers.push('缺少内容指纹 digest，无法判断是否需要新版本')
 
-  // G-STD-REF：未核对条款不能进入正式计算依据
+  // G-STD-REF（提示级）：标准溯源不阻断发布
   const refs = ver.standardRefs || []
-  if (!refs.length) blockers.push('缺少标准引用')
-  else if (!refs.some(r => r.verified)) blockers.push('全部标准条款均未逐字核对，不能发布')
+  if (!refs.length) warns.push('尚未登记方法依据（标准条款）——发布前建议补录')
   refs.filter(r => !r.verified).forEach(r => {
-    blockers.push(`条款 ${r.code} ${r.clause} 尚未逐字核对`)
+    warns.push(`依据 ${r.code} ${r.clause} 尚未逐字核对`)
   })
   // G-FACTOR-PIN（warn）
   ;(ver.factors || []).forEach(f => {

@@ -220,12 +220,11 @@ function runGate(ver, families, versions) {
     blockers.push('内容指纹与计算域不一致，请重新保存草稿')
   }
 
-  // G-STD-REF
+  // G-STD-REF（提示级）：标准溯源是使用侧的合规要求，公式库不阻断——未登记依据的公式可发布
   const refs = ver.standardRefs || []
-  if (!refs.length) blockers.push('缺少标准引用')
-  else if (!refs.some(r => r.verified)) blockers.push('全部标准条款均未逐字核对，不能发布')
+  if (!refs.length) warns.push('尚未登记方法依据（标准条款）——发布前建议补录，便于审计溯源')
   refs.filter(r => !r.verified).forEach(r => {
-    blockers.push('条款 ' + (r.code || r.standardCode || '') + ' ' + (r.clause || '') + ' 尚未逐字核对')
+    warns.push('依据 ' + (r.code || r.standardCode || '') + ' ' + (r.clause || '') + ' 尚未逐字核对')
   })
 
   // G-FACTOR-PIN（warn）
