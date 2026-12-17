@@ -389,6 +389,8 @@ CREATE TABLE IF NOT EXISTS formula_lib_source_object (
   source_object_code TEXT PRIMARY KEY,
   object_type_code   TEXT NOT NULL,
   name               TEXT NOT NULL,
+  group_code         TEXT DEFAULT '',
+  group_name         TEXT DEFAULT '',
   status             TEXT,
   payload            TEXT,
   created_at         TEXT,
@@ -439,3 +441,7 @@ CREATE TABLE IF NOT EXISTS formula_lib_audit (
 );
 CREATE INDEX IF NOT EXISTS idx_formula_audit_target ON formula_lib_audit(target_type, target_code);
 CREATE INDEX IF NOT EXISTS idx_formula_audit_time ON formula_lib_audit(created_at);
+
+CREATE TABLE IF NOT EXISTS formula_lib_calc_variant (variant_code TEXT PRIMARY KEY, object_code TEXT NOT NULL, name TEXT NOT NULL, status TEXT, payload TEXT, created_at TEXT, updated_at TEXT);
+
+CREATE TABLE IF NOT EXISTS formula_lib_source_group (group_code TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT, status TEXT, payload TEXT, created_at TEXT, updated_at TEXT);

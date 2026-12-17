@@ -31,6 +31,12 @@ function openDb(options) {
   if (opts.createIfMissing !== false) {
     db.exec(fs.readFileSync(SCHEMA_FILE, 'utf8'))
   }
+  // 旧库增量字段：SQLite 的 CREATE TABLE IF NOT EXISTS 不会补列
+  if (opts.createIfMissing !== false) {
+    const cols = db.prepare('PRAGMA table_info(formula_lib_source_object)').all().map(c => c.name)
+    if (cols.length && !cols.includes('group_code')) db.exec("ALTER TABLE formula_lib_source_object ADD COLUMN group_code TEXT DEFAULT ''")
+    if (cols.length && !cols.includes('group_name')) db.exec("ALTER TABLE formula_lib_source_object ADD COLUMN group_name TEXT DEFAULT ''")
+  }
   return db
 }
 
