@@ -317,6 +317,22 @@ module.exports = function createFormulaRouter(db) {
   router.get('/param-groups', function(req, res) {
     res.json(ok(db.prepare('SELECT * FROM formula_lib_param_group ORDER BY param_group_code, version').all().map(groupFromRow)))
   })
+  router.post('/bindings', function(req, res) {
+    const b = req.body || {}
+    if (!b.objectTypeCode || !b.sourceObjectCode || !b.familyCode || !b.paramGroupCode || !b.paramGroupVersion) return res.status(400).json(fail('objectTypeCode、sourceObjectCode、familyCode、paramGroupCode、paramGroupVersion 必填', 400))
+    if (db.prepare('SELECT 1 FROM formula_lib_binding WHERE source_object_code = ?').get(b.sourceObjectCode)) return res.status(409).json(fail('该排放源已存在绑定，请用编辑更新', 409))
+    const now = nowText()
+    const binding = {
+      bindingCode: 'BIND-' + b.sourceObjectCode,
+      objectTypeCode: b.objectTypeCode, sourceObjectCode: b.sourceObjectCode, familyCode: b.familyCode,
+      versionPolicy: b.versionPolicy || 'published', paramGroupCode: b.paramGroupCode, paramGroupVersion: b.paramGroupVersion,
+      factorPolicy: b.factorPolicy || 'pin', unitOverrides: b.unitOverrides || null
+    }
+    db.prepare('INSERT INTO formula_lib_binding (binding_code,object_type_code,source_object_code,family_code,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(binding.bindingCode, binding.objectTypeCode, binding.sourceObjectCode, binding.familyCode, toJson(binding), now, now)
+    appendAudit(db, { eventType: 'binding.create', targetType: 'binding', targetCode: binding.bindingCode, actor: b.actor || '', action: '排放源绑定计算指标', detail: { familyCode: binding.familyCode } })
+    res.json(ok(binding))
+  })
+
   router.put('/bindings/:code', function(req, res) {
     const row = db.prepare('SELECT * FROM formula_lib_binding WHERE binding_code = ?').get(req.params.code)
     if (!row) return res.status(404).json(fail('绑定不存在：' + req.params.code, 404))
