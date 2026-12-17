@@ -493,9 +493,106 @@
                 </div>
               </div>
             </el-tab-pane>
+            <!-- 页签 4：场景结构化配置（仅 GF） -->
+            <el-tab-pane v-if="(form.scenarios && form.scenarios.includes('GF')) || primaryScenario === 'GF' || (form.code && form.code.indexOf('36132') > -1)" name="scenarioConfig">
+              <span slot="label"><i class="el-icon-s-operation"></i> 场景结构化配置
+                <span class="tab-count">{{ scenarioIndustryConfigs.length }}</span>
+              </span>
+              <div class="tab-pane-body">
+                <div class="tab-desc">
+                  行业/地区差异作为本标准的场景结构化配置管理，不另建行业规则库。行业配置只保存差异项，通用标准正文和通用公式不重复复制。
+                </div>
+                <div class="scenario-config-toolbar">
+                  <el-button size="mini" plain icon="el-icon-refresh" @click="loadScenarioIndustryConfigs">刷新</el-button>
+                  <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openIndustryConfigEditor()">新增行业/地区配置</el-button>
+                  <span class="scenario-config-hint">共 {{ scenarioIndustryConfigs.length }} 个行业/地区配置</span>
+                </div>
+                <el-table :data="scenarioIndustryConfigs" border size="mini" empty-text="暂无行业/地区配置">
+                  <el-table-column label="行业编码" prop="industryCode" width="120"></el-table-column>
+                  <el-table-column label="行业名称" prop="industryName" min-width="150"></el-table-column>
+                  <el-table-column label="一级行业" prop="category" min-width="150"></el-table-column>
+                  <el-table-column label="申报层级" prop="level" width="100"></el-table-column>
+                  <el-table-column label="状态" prop="status" width="90"></el-table-column>
+                  <el-table-column label="规则概览" min-width="220" show-overflow-tooltip><template slot-scope="{ row }">{{ industryRuleSummary(row) }}</template></el-table-column>
+                  <el-table-column label="来源" prop="source" min-width="130" show-overflow-tooltip></el-table-column>
+                  <el-table-column label="更新时间" prop="updatedAt" width="150"></el-table-column>
+                  <el-table-column label="操作" width="190" align="center">
+                    <template slot-scope="{ row }">
+                      <el-button type="text" size="mini" @click="openIndustryRule(row)">规则</el-button>
+                      <el-button type="text" size="mini" @click="openIndustryConfigEditor(row)">编辑</el-button>
+                      <el-button type="text" size="mini" class="btn-danger" @click="removeIndustryConfig(row)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </el-tab-pane>
+
           </el-tabs>
         </div>
       </div>
+      <!-- 行业/地区配置编辑 -->
+      <el-dialog title="行业/地区配置" :visible.sync="showIndustryConfigDialog" width="560px" :close-on-click-modal="false">
+        <el-form v-if="editingIndustryConfig" :model="editingIndustryConfig" label-width="90px" size="small">
+          <el-form-item label="行业编码" required><el-input v-model="editingIndustryConfig.industryCode"></el-input></el-form-item>
+          <el-form-item label="行业名称" required><el-input v-model="editingIndustryConfig.industryName"></el-input></el-form-item>
+          <el-form-item label="一级行业"><el-input v-model="editingIndustryConfig.category"></el-input></el-form-item>
+          <el-form-item label="申报层级">
+            <el-select v-model="editingIndustryConfig.level" style="width:100%">
+              <el-option label="国家级" value="国家级"></el-option>
+              <el-option label="省级" value="省级"></el-option>
+              <el-option label="市级" value="市级"></el-option>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="适用范围"><el-input type="textarea" :rows="2" v-model="editingIndustryConfig.scope"></el-input></el-form-item>
+          <el-form-item label="产品/工艺"><el-input type="textarea" :rows="2" v-model="editingIndustryConfig.products"></el-input></el-form-item>
+          <el-form-item label="来源"><el-input v-model="editingIndustryConfig.source"></el-input></el-form-item>
+        </el-form>
+        <span slot="footer">
+          <el-button @click="showIndustryConfigDialog = false">取消</el-button>
+          <el-button type="primary" @click="saveIndustryConfig">保存到草稿</el-button>
+        </span>
+      </el-dialog>
+      <el-dialog title="行业规则" :visible.sync="showIndustryRuleDialog" width="92%" top="5vh">
+        <div v-if="activeIndustryRule">
+          <h3>{{ activeIndustryRule.industryName }} / {{ activeIndustryRule.category }}</h3>
+          <el-alert type="info" :closable="false" title="规则来自行业规则底稿；待确认字段在发布前应人工核对。" show-icon></el-alert>
+          <el-tabs v-model="industryRuleSection" style="margin-top:12px">
+            <el-tab-pane label="规则概览" name="overview"><el-descriptions :column="2" border size="small"><el-descriptions-item label="适用范围">{{ activeIndustryRule.scope }}</el-descriptions-item><el-descriptions-item label="产品/工艺">{{ activeIndustryRule.products }}</el-descriptions-item><el-descriptions-item label="规则文件">{{ activeIndustryRule.sourceFile }}</el-descriptions-item><el-descriptions-item label="规则版本">{{ activeIndustryRule.ruleVersion }}</el-descriptions-item></el-descriptions></el-tab-pane>
+            <el-tab-pane :label="'评价指标 ' + (activeIndustryRule.evaluationIndicators || []).length" name="indicators">
+          <el-button size="mini" type="primary" plain icon="el-icon-plus" @click="openIndustryIndicatorEditor(null)">新增指标规则</el-button>
+          <div class="industry-rule-overview"><el-alert type="info" :closable="false" title="行业规则由通用标准正文 + 本行业差异项组成；下列数据来自规则底稿，状态为待确认的字段发布前应人工核对。" show-icon></el-alert><el-descriptions :column="2" border size="small" style="margin-top:12px;"><el-descriptions-item label="适用范围">{{ activeIndustryRule.scope }}</el-descriptions-item><el-descriptions-item label="产品/工艺">{{ activeIndustryRule.products }}</el-descriptions-item><el-descriptions-item label="规则文件">{{ activeIndustryRule.sourceFile }}</el-descriptions-item><el-descriptions-item label="规则版本">{{ activeIndustryRule.ruleVersion }}</el-descriptions-item></el-descriptions></div>
+          <el-table :data="activeIndustryRule.evaluationIndicators" border size="mini" max-height="480" style="margin-top:12px">
+            <el-table-column label="编码" prop="code" width="150"></el-table-column>
+            <el-table-column label="指标名称" prop="name" min-width="160"></el-table-column>
+            <el-table-column label="一级指标" prop="category" min-width="120"></el-table-column>
+            <el-table-column label="单位" prop="unit" width="90"></el-table-column>
+            <el-table-column label="计算公式" prop="formula" min-width="180" show-overflow-tooltip></el-table-column>
+            <el-table-column label="基准值" prop="baseValue" width="100"></el-table-column>
+            <el-table-column label="标杆值" prop="targetValue" width="100"></el-table-column>
+            <el-table-column label="权重" prop="weight" width="80"></el-table-column>
+            <el-table-column label="状态" prop="status" width="80"></el-table-column>
+            <el-table-column label="操作" width="120" align="center"><template slot-scope="{ row }"><el-button type="text" size="mini" @click="openIndustryIndicatorEditor(null, row)">编辑</el-button><el-button type="text" size="mini" class="btn-danger" @click="removeIndustryIndicator(row)">删除</el-button></template></el-table-column>
+
+          </el-table>
+            </el-tab-pane>
+          </el-tabs>
+        </div>
+        <span slot="footer"><el-button @click="showIndustryRuleDialog = false">关闭</el-button></span>
+      </el-dialog>
+        <el-dialog title="指标规则" :visible.sync="showIndustryIndicatorDialog" width="760px" :close-on-click-modal="false">
+          <el-form v-if="editingIndustryIndicator" :model="editingIndustryIndicator" label-width="100px" size="small">
+            <el-row :gutter="12"><el-col :span="12"><el-form-item label="指标编码" required><el-input v-model="editingIndustryIndicator.code"></el-input></el-form-item></el-col><el-col :span="12"><el-form-item label="指标名称" required><el-input v-model="editingIndustryIndicator.name"></el-input></el-form-item></el-col></el-row>
+            <el-row :gutter="12"><el-col :span="12"><el-form-item label="一级指标"><el-input v-model="editingIndustryIndicator.category"></el-input></el-form-item></el-col><el-col :span="12"><el-form-item label="单位"><el-input v-model="editingIndustryIndicator.unit"></el-input></el-form-item></el-col></el-row>
+            <el-form-item label="计算公式"><el-input type="textarea" :rows="2" v-model="editingIndustryIndicator.formula"></el-input></el-form-item>
+            <el-form-item label="公式说明"><el-input type="textarea" :rows="2" v-model="editingIndustryIndicator.formulaDesc"></el-input></el-form-item>
+            <el-row :gutter="12"><el-col :span="8"><el-form-item label="基准值"><el-input v-model="editingIndustryIndicator.baseValue"></el-input></el-form-item></el-col><el-col :span="8"><el-form-item label="标杆值"><el-input v-model="editingIndustryIndicator.targetValue"></el-input></el-form-item></el-col><el-col :span="8"><el-form-item label="权重"><el-input v-model="editingIndustryIndicator.weight"></el-input></el-form-item></el-col></el-row>
+            <el-form-item label="对标标准"><el-input v-model="editingIndustryIndicator.benchmark"></el-input></el-form-item>
+            <el-form-item label="评分规则"><el-input type="textarea" :rows="2" v-model="editingIndustryIndicator.scoringRule"></el-input></el-form-item>
+            <el-form-item label="证明材料"><el-input type="textarea" :rows="2" v-model="editingIndustryIndicator.evidence"></el-input></el-form-item>
+            <el-form-item label="状态"><el-select v-model="editingIndustryIndicator.status" style="width:100%"><el-option label="已确认" value="已确认"></el-option><el-option label="待确认" value="待确认"></el-option></el-select></el-form-item>
+          </el-form>
+          <span slot="footer"><el-button @click="showIndustryIndicatorDialog = false">取消</el-button><el-button type="primary" @click="saveIndustryIndicator">保存到草稿</el-button></span>
+        </el-dialog>
     </template>
   </div>
 </template>
@@ -504,6 +601,8 @@
 import { SCENARIOS, recordDiffOnApprove, validateIndicatorsWeight } from '@/utils/policyStandardService'
 import { listStandards, updateStandard } from '@/api/standards'
 import { normalizeGroupsByTemplate, hasGroupTemplate, GROUP_TYPES } from '../data/skillGroupTemplates'
+import GF_INDUSTRY_CONFIGS from '@/data/gfIndustryConfigs.json'
+import GF_INDUSTRY_RULES from '@/data/gfIndustryRules.json'
 
 const STORE_KEY = 'carbon-library-standards-v2'
 
@@ -519,6 +618,14 @@ export default {
       expandedPoints: new Set(),
       form: null,            // 基本信息（可编辑）
       structured: null,      // 结构化内容（可编辑，与 form.structured 同步）
+      scenarioIndustryConfigs: [],
+      showIndustryConfigDialog: false,
+      editingIndustryConfig: null,
+      activeIndustryRule: null,
+      showIndustryRuleDialog: false,
+      industryRuleSection: 'overview',
+      showIndustryIndicatorDialog: false,
+      editingIndustryIndicator: null,
       typeOptions: ['国际标准', '国家标准', '行业标准', '规范/指南', '政策文件'],
       scenarioEnum: SCENARIOS,
       ruleTypeOptions: ['适用规则', '数据规则', '单位规则', '分配规则', '处理规则', '精度规则', '校验规则']
@@ -647,6 +754,7 @@ export default {
           // 结构化内容深拷贝，编辑不影响原数据，保存时再写回
           this.structured = item.structured ? JSON.parse(JSON.stringify(item.structured)) : {}
           this.ensureStructuredShape()
+          this.loadScenarioIndustryConfigs()
           this.normalizeDimensions(this.structured)
         } else {
           this.form = null
@@ -673,10 +781,102 @@ export default {
       if (!s.reportTemplate) this.$set(s, 'reportTemplate', { file: {}, sections: [] })
       if (!s.reportTemplate.file) this.$set(s.reportTemplate, 'file', {})
       if (!Array.isArray(s.reportTemplate.sections)) this.$set(s.reportTemplate, 'sections', [])
+      if (!s.scenarioConfigs) this.$set(s, 'scenarioConfigs', {})
+      if (!s.scenarioConfigs.GF) this.$set(s.scenarioConfigs, 'GF', { industryConfigs: GF_INDUSTRY_CONFIGS.industryConfigs || [] })
+      if (!Array.isArray(s.scenarioConfigs.GF.industryConfigs)) this.$set(s.scenarioConfigs.GF, 'industryConfigs', [])
       // 分组为空且有场景模板时，按模板生成骨架（存量分组保留原样，不强行套模板）
       if (!s.dimensions.length) {
         s.dimensions = normalizeGroupsByTemplate([], this.primaryScenario)
       }
+    },
+    loadScenarioIndustryConfigs() {
+      const configs = this.structured && this.structured.scenarioConfigs
+      const stored = Array.isArray(configs && configs.GF && configs.GF.industryConfigs) ? configs.GF.industryConfigs : []
+      const seed = GF_INDUSTRY_CONFIGS.industryConfigs || []
+      if (!stored.length) this.structured.scenarioConfigs.GF.industryConfigs = JSON.parse(JSON.stringify(seed))
+      this.scenarioIndustryConfigs = this.structured.scenarioConfigs.GF.industryConfigs
+    },
+    industryRuleFor(row) {
+      if (!row) return null
+      if (row.industryRule) return row.industryRule
+      const rules = (GF_INDUSTRY_RULES && GF_INDUSTRY_RULES.rules) || []
+      const key = (row.industryCode || '') + '@@' + (row.category || '')
+      return rules.find(r => r.id === key) || rules.find(r => r.category === row.category && (row.industryCode === '待映射' || r.industryCode === row.industryCode)) || null
+    },
+    openIndustryRule(row) {
+      const rule = this.industryRuleFor(row)
+      this.activeIndustryRule = rule ? JSON.parse(JSON.stringify(rule)) : null
+      this.industryRuleSection = 'overview'
+      this.showIndustryRuleDialog = true
+    },
+    industryRuleCount(row, key) {
+      const rule = this.industryRuleFor(row)
+      return rule && Array.isArray(rule[key]) ? rule[key].length : 0
+    },
+    openIndustryIndicatorEditor(row, item) {
+      this.editingIndustryIndicator = item ? JSON.parse(JSON.stringify(item)) : { code: '', officialNo: '', category: '', indicator: '', name: '', productScope: '', indicatorType: '', unit: '', formula: '', formulaDesc: '', benchmark: '', baseValue: '', targetValue: '', scoringRule: '', weight: '', evidence: '', sourceRef: '', status: '待确认', note: '' }
+      this.showIndustryIndicatorDialog = true
+    },
+    saveIndustryIndicator() {
+      const item = this.editingIndustryIndicator || {}
+      if (!item.code || !item.name) { this.$message.warning('指标编码和指标名称为必填项'); return }
+      if (!this.activeIndustryRule) return
+      const list = this.activeIndustryRule.evaluationIndicators || (this.activeIndustryRule.evaluationIndicators = [])
+      const idx = list.findIndex(x => x.code === item.code)
+      if (idx > -1) list.splice(idx, 1, item); else list.push(item)
+      const config = this.scenarioIndustryConfigs.find(x => x.industryCode === this.activeIndustryRule.industryCode && x.category === this.activeIndustryRule.category)
+      if (config) this.$set(config, 'industryRule', JSON.parse(JSON.stringify(this.activeIndustryRule)))
+      this.showIndustryIndicatorDialog = false
+      this.editingIndustryIndicator = null
+      this.$message.success('指标规则已更新到当前行业配置草稿')
+    },
+    removeIndustryIndicator(item) {
+      if (!this.activeIndustryRule) return
+      const list = this.activeIndustryRule.evaluationIndicators || []
+      const idx = list.indexOf(item)
+      if (idx > -1) list.splice(idx, 1)
+      this.$message.success('指标规则已删除')
+    },
+    industryRuleSummary(row) {
+      const rule = this.industryRuleFor(row)
+      if (!rule) return '未载入规则'
+      return (rule.evaluationIndicators || []).length + ' 指标 / ' + (rule.basicRequirements || []).length + ' 基本要求 / ' + (rule.enterpriseFields || []).length + ' 字段'
+    },
+    openIndustryConfigEditor(row) {
+      this.editingIndustryConfig = row
+        ? JSON.parse(JSON.stringify(row))
+        : { industryCode: '', industryName: '', category: '', scope: '', products: '', level: '国家级', status: '草稿', source: '' }
+      this.showIndustryConfigDialog = true
+    },
+    saveIndustryConfig() {
+      const item = this.editingIndustryConfig || {}
+      if (!item.industryCode || !item.industryName) {
+        this.$message.warning('行业编码和行业名称为必填项')
+        return
+      }
+      if (!this.structured.scenarioConfigs) this.$set(this.structured, 'scenarioConfigs', {})
+      if (!this.structured.scenarioConfigs.GF) this.$set(this.structured.scenarioConfigs, 'GF', { industryConfigs: [] })
+      if (!Array.isArray(this.structured.scenarioConfigs.GF.industryConfigs)) this.$set(this.structured.scenarioConfigs.GF, 'industryConfigs', [])
+      const list = this.structured.scenarioConfigs.GF.industryConfigs
+      const existing = list.findIndex(x => x.industryCode === item.industryCode && x.level === item.level)
+      const next = { ...item, updatedAt: new Date().toLocaleString('zh-CN', { hour12: false }) }
+      if (existing > -1) list.splice(existing, 1, next)
+      else list.push(next)
+      this.scenarioIndustryConfigs = list
+      this.showIndustryConfigDialog = false
+      this.editingIndustryConfig = null
+      this.$message.success('行业/地区配置已保存到标准草稿，保存并发布后生效')
+    },
+    removeIndustryConfig(row) {
+      this.$confirm(`确定删除行业/地区配置「${row.industryName || row.industryCode}」吗？`, '删除确认', {
+        confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning'
+      }).then(() => {
+        const list = this.structured.scenarioConfigs.GF.industryConfigs
+        const index = list.indexOf(row)
+        if (index > -1) list.splice(index, 1)
+        this.scenarioIndustryConfigs = list
+        this.$message.success('已删除，保存并发布后生效')
+      }).catch(() => {})
     },
     goBack() {
       this.$router.push('/agent-center/apps/standards-library')
@@ -1193,3 +1393,4 @@ export default {
 }
 .empty-hint { font-size: 13px; color: #a8abb2; margin-top: 6px; }
 </style>
+

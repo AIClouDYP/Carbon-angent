@@ -1,0 +1,1 @@
+import { Workbook } from '@oai/artifact-tool'; console.log(typeof Workbook.create)
