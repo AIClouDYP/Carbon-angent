@@ -17,7 +17,11 @@
     "db:init": "npm --prefix server run db:init",
     "db:reset": "npm --prefix server run db:reset",
     "smoke": "npm --prefix server run smoke",
-    "pack": "powershell -ExecutionPolicy Bypass -File scripts/pack.ps1"
+    "pack": "powershell -ExecutionPolicy Bypass -File scripts/pack.ps1",
+    "gf:petro:compare": "node scripts/gf_petrochemical_level_compare.cjs",
+    "gf:industries:auto": "node scripts/gf_industry_auto_queue.cjs",
+    "gf:industries:level-matrix": "node scripts/gf_industry_level_matrix.cjs",
+    "gf:industries:level-matrix-export": "node scripts/export_gf_level_matrix.cjs"
   },
   "dependencies": {
     "axios": "^0.27.2",
