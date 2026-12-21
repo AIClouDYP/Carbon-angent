@@ -12,6 +12,11 @@ export async function listStandards(filters) {
   return { data: body.data || [], total: body.total || (body.data || []).length }
 }
 
+export async function getStandardFormulaLinks(code, version) {
+  const body = await http.get('/standards/' + encodeURIComponent(code) + '/formula-links', { params: { version: version || '' } })
+  return body.data
+}
+
 export async function bulkUpsertStandards(items) {
   const body = await http.post('/standards/bulk', items)
   return body.data

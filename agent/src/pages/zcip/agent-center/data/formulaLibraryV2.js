@@ -7,7 +7,7 @@
  * ── 与 v1（formulaLibrary.js）的核心差异 ─────────────────────────────
  *  v1：一条记录 = 一个公式，既是「业务语义」又是「实现版本」，一改就覆盖历史。
  *  v2：拆成三层
- *       计算需求（场景 + 边界 + 对象 + 指标 + 方法 + 标准版本）
+ *       计算需求（场景 + 边界 + 对象 + 指标 + 标准版本）
  *         └── 公式族（稳定的业务语义，不含表达式）
  *               └── 公式版本（发布后不可变，含表达式 / 变量契约 / 因子依赖 / 舍入）
  *
@@ -60,6 +60,8 @@ export const V2_BOUNDARIES = [
  * 核算对象：层级 + 产品类层级（flow / process / product）
  * 层级只用于「目录展示」与「报告下钻」，不作为计算键——计算键见 demand.key。
  */
+/** 计算方法已从公式库解析键中移除，保留空导出兼容旧引用。 */
+export const V2_METHODS = []
 export const V2_OBJECTS = [
   { code: 'O-SRC', name: '排放源', level: 'source', children: [
     { code: 'O-SRC-FUEL', name: '燃料燃烧源' },
@@ -81,18 +83,6 @@ export const V2_OBJECTS = [
   { code: 'O-PROC', name: '单元过程', level: 'process', productLevel: 'process' },
   { code: 'O-PRODUCT', name: '产品', level: 'product', productLevel: 'product' },
   { code: 'O-FAC', name: '工厂整体', level: 'org' }
-]
-
-/** 计算方法（计算键的组成之一） */
-export const V2_METHODS = [
-  { code: 'M-EF', name: '排放因子法' },
-  { code: 'M-MASS', name: '质量平衡法' },
-  { code: 'M-MEAS', name: '实测法' },
-  { code: 'M-DEFAULT', name: '缺省值法' },
-  { code: 'M-FRACTION', name: '占比法' },
-  { code: 'M-ALLOC', name: '分配法' },
-  { code: 'M-BENCHMARK', name: '基准线法' },
-  { code: 'M-TIMESPACE', name: '分时分区因子法' }
 ]
 
 /** 结果用途，与 metricType 正交 */
@@ -155,23 +145,19 @@ export const V2_OBJECT_BINDINGS = [
   { bindingCode: 'BIND-FUEL-COMMON', objectTypeCode: 'OT-UTIL-FUEL', sourceObjectCode: '', familyCode: 'CALC-UTIL-FUEL-E',
     indicatorCode: 'I-E',
     kind: 'emission',
-    boundary: 'B-ORG-OPER',
-    method: 'M-EF', versionPolicy: 'published', paramGroupCode: 'PG-FUEL-COMBUSTION', paramGroupVersion: 'v1.0.0', factorPolicy: 'pin' },
+    boundary: 'B-ORG-OPER', versionPolicy: 'published', paramGroupCode: 'PG-FUEL-COMBUSTION', paramGroupVersion: 'v1.0.0', factorPolicy: 'pin' },
   { bindingCode: 'BIND-ELEC-COMMON', objectTypeCode: 'OT-UTIL-ELEC', sourceObjectCode: '', familyCode: 'CALC-UTIL-ELEC-E',
     indicatorCode: 'I-E',
     kind: 'emission',
-    boundary: 'B-ORG-OPER',
-    method: 'M-EF', versionPolicy: 'published', paramGroupCode: 'PG-ELEC-NET', paramGroupVersion: 'v1.0.0', factorPolicy: 'pin' },
+    boundary: 'B-ORG-OPER', versionPolicy: 'published', paramGroupCode: 'PG-ELEC-NET', paramGroupVersion: 'v1.0.0', factorPolicy: 'pin' },
   { bindingCode: 'BIND-HEAT-COMMON', objectTypeCode: 'OT-UTIL-HEAT', sourceObjectCode: '', familyCode: 'CALC-UTIL-HEAT-E',
     indicatorCode: 'I-E',
     kind: 'emission',
-    boundary: 'B-ORG-OPER',
-    method: 'M-EF', versionPolicy: 'published', paramGroupCode: 'PG-HEAT-NET', paramGroupVersion: 'v1.0.0', factorPolicy: 'pin' },
+    boundary: 'B-ORG-OPER', versionPolicy: 'published', paramGroupCode: 'PG-HEAT-NET', paramGroupVersion: 'v1.0.0', factorPolicy: 'pin' },
   { bindingCode: 'BIND-PROC-COMMON', objectTypeCode: 'OT-UTIL-PROC', sourceObjectCode: '', familyCode: 'CALC-UTIL-PROC-E',
     indicatorCode: 'I-E',
     kind: 'emission',
-    boundary: 'B-ORG-OPER',
-    method: 'M-EF', versionPolicy: 'published', paramGroupCode: 'PG-PROC-INPUT', paramGroupVersion: 'v1.0.0', factorPolicy: 'pin' },
+    boundary: 'B-ORG-OPER', versionPolicy: 'published', paramGroupCode: 'PG-PROC-INPUT', paramGroupVersion: 'v1.0.0', factorPolicy: 'pin' },
   { bindingCode: 'BIND-SRC-NATURAL-GAS', objectTypeCode: 'OT-UTIL-FUEL', sourceObjectCode: 'SRC-NATURAL-GAS', familyCode: 'CALC-UTIL-FUEL-E', versionPolicy: 'published', paramGroupCode: 'PG-FUEL-COMBUSTION', paramGroupVersion: 'v1.0.0', factorPolicy: 'pin' },
   { bindingCode: 'BIND-SRC-DIESEL', objectTypeCode: 'OT-UTIL-FUEL', sourceObjectCode: 'SRC-DIESEL', familyCode: 'CALC-UTIL-FUEL-E', versionPolicy: 'published', paramGroupCode: 'PG-FUEL-COMBUSTION', paramGroupVersion: 'v1.0.0', factorPolicy: 'pin' }
 ]
@@ -323,185 +309,185 @@ export const V2_TRANSITIONS = {
 
 /**
  * 计算需求（demand）
- * key 是真正的计算键：场景 + 边界 + 对象 + 指标 + 方法 + 标准版本
+ * key 是真正的计算键：场景 + 边界 + 对象 + 指标 + 标准版本
  * 「对象 × 指标」只是前台目录，不能当主键——同名指标在不同场景口径会冲突
  */
 export const V2_DEMANDS = [
   {
-    key: 'ORG|B-ORG-OPER|O-SRC-FUEL|I-E|M-EF|GHG-2004',
+    key: 'ORG|B-ORG-OPER|O-SRC-FUEL|I-E|GHG-2004',
     scenario: 'ORG', boundary: 'B-ORG-OPER', object: 'O-SRC-FUEL', indicator: 'I-E',
-    indicatorName: '排放量', indicatorUnit: 'tCO₂', method: 'M-EF',
+    indicatorName: '排放量', indicatorUnit: 'tCO₂',
     standardVersion: 'GHG Protocol-2004', demandStatus: '已覆盖'
   },
   {
-    key: 'ORG|B-ORG-OPER|O-SRC-ELEC|I-E|M-EF|GHG-2004',
+    key: 'ORG|B-ORG-OPER|O-SRC-ELEC|I-E|GHG-2004',
     scenario: 'ORG', boundary: 'B-ORG-OPER', object: 'O-SRC-ELEC', indicator: 'I-E',
-    indicatorName: '排放量', indicatorUnit: 'tCO₂', method: 'M-EF',
+    indicatorName: '排放量', indicatorUnit: 'tCO₂',
     standardVersion: 'GHG Protocol-2004', demandStatus: '已覆盖'
   },
   {
-    key: 'ORG|B-ORG-OPER|O-CAT|I-E-SCOPE1|M-EF|GHG-2004',
+    key: 'ORG|B-ORG-OPER|O-CAT|I-E-SCOPE1|GHG-2004',
     scenario: 'ORG', boundary: 'B-ORG-OPER', object: 'O-CAT', indicator: 'I-E-SCOPE1',
-    indicatorName: '范围一排放量', indicatorUnit: 'tCO₂e', method: 'M-EF',
+    indicatorName: '范围一排放量', indicatorUnit: 'tCO₂e',
     standardVersion: 'GHG Protocol-2004', demandStatus: '已覆盖'
   },
   {
-    key: 'ORG|B-ORG-OPER|O-ORG|I-E-TOTAL|M-EF|GHG-2004',
+    key: 'ORG|B-ORG-OPER|O-ORG|I-E-TOTAL|GHG-2004',
     scenario: 'ORG', boundary: 'B-ORG-OPER', object: 'O-ORG', indicator: 'I-E-TOTAL',
-    indicatorName: '组织总排放量', indicatorUnit: 'tCO₂e', method: 'M-EF',
+    indicatorName: '组织总排放量', indicatorUnit: 'tCO₂e',
     standardVersion: 'GHG Protocol-2004', demandStatus: '已覆盖'
   },
   {
-    key: 'ORG|B-ORG-OPER|O-ORG|I-INT-REV|M-FRACTION|GHG-2004',
+    key: 'ORG|B-ORG-OPER|O-ORG|I-INT-REV|GHG-2004',
     scenario: 'ORG', boundary: 'B-ORG-OPER', object: 'O-ORG', indicator: 'I-INT-REV',
-    indicatorName: '碳强度（单位产值）', indicatorUnit: 'tCO₂e/万元', method: 'M-FRACTION',
+    indicatorName: '碳强度（单位产值）', indicatorUnit: 'tCO₂e/万元',
     standardVersion: 'GHG Protocol-2004', demandStatus: '已覆盖'
   },
   {
-    key: 'ORG|B-ORG-OPER|O-ORG|I-INT-HEAD|M-FRACTION|GHG-2004',
+    key: 'ORG|B-ORG-OPER|O-ORG|I-INT-HEAD|GHG-2004',
     scenario: 'ORG', boundary: 'B-ORG-OPER', object: 'O-ORG', indicator: 'I-INT-HEAD',
-    indicatorName: '人均碳排放', indicatorUnit: 'tCO₂e/人', method: 'M-FRACTION',
+    indicatorName: '人均碳排放', indicatorUnit: 'tCO₂e/人',
     standardVersion: 'GHG Protocol-2004', demandStatus: '已覆盖'
   },
   {
-    key: 'PARK|B-PARK-ADMIN|O-PARK|I-E-TOTAL|M-EF|FGW-910',
+    key: 'PARK|B-PARK-ADMIN|O-PARK|I-E-TOTAL|FGW-910',
     scenario: 'PARK', boundary: 'B-PARK-ADMIN', object: 'O-PARK', indicator: 'I-E-TOTAL',
-    indicatorName: '园区排放总量', indicatorUnit: 'tCO₂', method: 'M-EF',
+    indicatorName: '园区排放总量', indicatorUnit: 'tCO₂',
     standardVersion: '发改环资〔2025〕910号', demandStatus: '已覆盖'
   },
   {
-    key: 'PARK|B-PARK-ADMIN|O-PARK|I-INT-TCE|M-FRACTION|FGW-910',
+    key: 'PARK|B-PARK-ADMIN|O-PARK|I-INT-TCE|FGW-910',
     scenario: 'PARK', boundary: 'B-PARK-ADMIN', object: 'O-PARK', indicator: 'I-INT-TCE',
-    indicatorName: '单位能耗碳排放', indicatorUnit: 'tCO₂/tce', method: 'M-FRACTION',
+    indicatorName: '单位能耗碳排放', indicatorUnit: 'tCO₂/tce',
     standardVersion: '发改环资〔2025〕910号', demandStatus: '已覆盖'
   },
   {
-    key: 'PARK|B-PARK-ADMIN|O-ENERGY|I-EC-TCE|M-DEFAULT|GB-2589',
+    key: 'PARK|B-PARK-ADMIN|O-ENERGY|I-EC-TCE|GB-2589',
     scenario: 'PARK', boundary: 'B-PARK-ADMIN', object: 'O-ENERGY', indicator: 'I-EC-TCE',
-    indicatorName: '综合能源消费量', indicatorUnit: 'tce', method: 'M-DEFAULT',
+    indicatorName: '综合能源消费量', indicatorUnit: 'tce',
     standardVersion: 'GB/T 2589-2020', demandStatus: '已覆盖'
   },
   {
-    key: 'PARK|B-PARK-ADMIN|O-PARK|I-SHARE-CLEAN|M-FRACTION|FGW-910',
+    key: 'PARK|B-PARK-ADMIN|O-PARK|I-SHARE-CLEAN|FGW-910',
     scenario: 'PARK', boundary: 'B-PARK-ADMIN', object: 'O-PARK', indicator: 'I-SHARE-CLEAN',
-    indicatorName: '清洁能源消费比重', indicatorUnit: '%', method: 'M-FRACTION',
+    indicatorName: '清洁能源消费比重', indicatorUnit: '%',
     standardVersion: '发改环资〔2025〕910号', demandStatus: '已覆盖'
   },
   {
-    key: 'PCF|B-PCF-CRADLE|O-FLOW|I-E-FLOW|M-EF|ISO-14067',
+    key: 'PCF|B-PCF-CRADLE|O-FLOW|I-E-FLOW|ISO-14067',
     scenario: 'PCF', boundary: 'B-PCF-CRADLE', object: 'O-FLOW', indicator: 'I-E-FLOW',
-    indicatorName: '产品流排放量', indicatorUnit: 'tCO₂e', method: 'M-EF',
+    indicatorName: '产品流排放量', indicatorUnit: 'tCO₂e',
     standardVersion: 'ISO 14067:2018', demandStatus: '已覆盖'
   },
   {
-    key: 'PCF|B-PCF-CRADLE|O-PROC|I-E-PROC|M-ALLOC|ISO-14067',
+    key: 'PCF|B-PCF-CRADLE|O-PROC|I-E-PROC|ISO-14067',
     scenario: 'PCF', boundary: 'B-PCF-CRADLE', object: 'O-PROC', indicator: 'I-E-PROC',
-    indicatorName: '单元过程排放总量', indicatorUnit: 'tCO₂e', method: 'M-ALLOC',
+    indicatorName: '单元过程排放总量', indicatorUnit: 'tCO₂e',
     standardVersion: 'ISO 14067:2018', demandStatus: '已覆盖'
   },
   {
-    key: 'PCF|B-PCF-CRADLE|O-PRODUCT|I-CFP|M-ALLOC|ISO-14067',
+    key: 'PCF|B-PCF-CRADLE|O-PRODUCT|I-CFP|ISO-14067',
     scenario: 'PCF', boundary: 'B-PCF-CRADLE', object: 'O-PRODUCT', indicator: 'I-CFP',
-    indicatorName: '产品碳足迹', indicatorUnit: 'kgCO₂e/{声明单位}', method: 'M-ALLOC',
+    indicatorName: '产品碳足迹', indicatorUnit: 'kgCO₂e/{声明单位}',
     standardVersion: 'ISO 14067:2018', demandStatus: '已覆盖'
   },
   {
-    key: 'PCF|B-PCF-CRADLE|O-PROC|I-ALLOC-COEF|M-ALLOC|ISO-14067',
+    key: 'PCF|B-PCF-CRADLE|O-PROC|I-ALLOC-COEF|ISO-14067',
     scenario: 'PCF', boundary: 'B-PCF-CRADLE', object: 'O-PROC', indicator: 'I-ALLOC-COEF',
-    indicatorName: '分配系数', indicatorUnit: '无量纲', method: 'M-ALLOC',
+    indicatorName: '分配系数', indicatorUnit: '无量纲',
     standardVersion: 'ISO 14067:2018', demandStatus: '已覆盖'
   },
   {
-    key: 'BJ|B-BJ-FAC|O-FAC|I-QUOTA|M-BENCHMARK|DB11-1787',
+    key: 'BJ|B-BJ-FAC|O-FAC|I-QUOTA|DB11-1787',
     scenario: 'BJ', boundary: 'B-BJ-FAC', object: 'O-FAC', indicator: 'I-QUOTA',
-    indicatorName: '基准线法配额量', indicatorUnit: 'tCO₂', method: 'M-BENCHMARK',
+    indicatorName: '基准线法配额量', indicatorUnit: 'tCO₂',
     standardVersion: 'DB11/T 1787-2020', demandStatus: '已覆盖'
   },
   {
-    key: 'BJ|B-BJ-FAC|O-FAC|I-SURPLUS|M-DEFAULT|DB11-1787',
+    key: 'BJ|B-BJ-FAC|O-FAC|I-SURPLUS|DB11-1787',
     scenario: 'BJ', boundary: 'B-BJ-FAC', object: 'O-FAC', indicator: 'I-SURPLUS',
-    indicatorName: '配额盈亏', indicatorUnit: 'tCO₂', method: 'M-DEFAULT',
+    indicatorName: '配额盈亏', indicatorUnit: 'tCO₂',
     standardVersion: 'DB11/T 1787-2020', demandStatus: '已覆盖'
   },
   {
-    key: 'BJ|B-BJ-FAC|O-FAC|I-NET|M-DEFAULT|DB11-1787',
+    key: 'BJ|B-BJ-FAC|O-FAC|I-NET|DB11-1787',
     scenario: 'BJ', boundary: 'B-BJ-FAC', object: 'O-FAC', indicator: 'I-NET',
-    indicatorName: 'CCER 抵消后净排放量', indicatorUnit: 'tCO₂', method: 'M-DEFAULT',
+    indicatorName: 'CCER 抵消后净排放量', indicatorUnit: 'tCO₂',
     standardVersion: 'DB11/T 1787-2020', demandStatus: '已覆盖'
   },
   {
-    key: 'ZCF|B-FAC-ALL|O-FAC|I-INT-TCE|M-FRACTION|GB-36132',
+    key: 'ZCF|B-FAC-ALL|O-FAC|I-INT-TCE|GB-36132',
     scenario: 'ZCF', boundary: 'B-FAC-ALL', object: 'O-FAC', indicator: 'I-INT-TCE',
-    indicatorName: '单位能耗碳排放', indicatorUnit: 'tCO₂/tce', method: 'M-FRACTION',
+    indicatorName: '单位能耗碳排放', indicatorUnit: 'tCO₂/tce',
     standardVersion: 'GB/T 36132-2025', demandStatus: '已覆盖'
   },
   {
-    key: 'ZCF|B-FAC-ALL|O-FAC|I-SHARE-NONFOSSIL|M-FRACTION|GB-36132',
+    key: 'ZCF|B-FAC-ALL|O-FAC|I-SHARE-NONFOSSIL|GB-36132',
     scenario: 'ZCF', boundary: 'B-FAC-ALL', object: 'O-FAC', indicator: 'I-SHARE-NONFOSSIL',
-    indicatorName: '非化石能源消费占比', indicatorUnit: '%', method: 'M-FRACTION',
+    indicatorName: '非化石能源消费占比', indicatorUnit: '%',
     standardVersion: 'GB/T 36132-2025', demandStatus: '已覆盖'
   },
   {
-    key: 'ZCF|B-FAC-ALL|O-FAC|I-CLEAR-RATE|M-DEFAULT|GB-36132',
+    key: 'ZCF|B-FAC-ALL|O-FAC|I-CLEAR-RATE|GB-36132',
     scenario: 'ZCF', boundary: 'B-FAC-ALL', object: 'O-FAC', indicator: 'I-CLEAR-RATE',
-    indicatorName: '碳清除率', indicatorUnit: '%', method: 'M-DEFAULT',
+    indicatorName: '碳清除率', indicatorUnit: '%',
     standardVersion: 'GB/T 36132-2025', demandStatus: '待实现'
   },
   {
-    key: 'GF|B-FAC-ALL|O-FAC|I-INT-REV|M-FRACTION|GB-36132',
+    key: 'GF|B-FAC-ALL|O-FAC|I-INT-REV|GB-36132',
     scenario: 'GF', boundary: 'B-FAC-ALL', object: 'O-FAC', indicator: 'I-INT-REV',
-    indicatorName: '碳排放强度', indicatorUnit: 'tCO₂e/万元', method: 'M-FRACTION',
+    indicatorName: '碳排放强度', indicatorUnit: 'tCO₂e/万元',
     standardVersion: 'GB/T 36132-2025', demandStatus: '已覆盖'
   },
   {
-    key: 'GF|B-FAC-ALL|O-FAC|I-WATER-REUSE|M-FRACTION|GB-36132',
+    key: 'GF|B-FAC-ALL|O-FAC|I-WATER-REUSE|GB-36132',
     scenario: 'GF', boundary: 'B-FAC-ALL', object: 'O-FAC', indicator: 'I-WATER-REUSE',
-    indicatorName: '工业用水重复利用率', indicatorUnit: '%', method: 'M-FRACTION',
+    indicatorName: '工业用水重复利用率', indicatorUnit: '%',
     standardVersion: 'GB/T 36132-2025', demandStatus: '已覆盖'
   },
   {
-    key: 'GF|B-FAC-ALL|O-FAC|I-SOLID-REUSE|M-FRACTION|GB-36132',
+    key: 'GF|B-FAC-ALL|O-FAC|I-SOLID-REUSE|GB-36132',
     scenario: 'GF', boundary: 'B-FAC-ALL', object: 'O-FAC', indicator: 'I-SOLID-REUSE',
-    indicatorName: '一般工业固废综合利用率', indicatorUnit: '%', method: 'M-FRACTION',
+    indicatorName: '一般工业固废综合利用率', indicatorUnit: '%',
     standardVersion: 'GB/T 36132-2025', demandStatus: '已覆盖'
   },
   // 通用口径：跨场景复用的稳定排放源口径，不作为报告场景本身
   {
-    key: 'UTIL|B-ORG-OPER|O-SRC-FUEL|I-E|M-EF|GHG-2004',
+    key: 'UTIL|B-ORG-OPER|O-SRC-FUEL|I-E|GHG-2004',
     scenario: 'UTIL', boundary: 'B-ORG-OPER', object: 'O-SRC-FUEL', indicator: 'I-E',
-    indicatorName: '燃料燃烧排放量', indicatorUnit: 'tCO₂', method: 'M-EF',
+    indicatorName: '燃料燃烧排放量', indicatorUnit: 'tCO₂',
     standardVersion: 'GHG Protocol-2004', demandStatus: '已覆盖'
   },
   {
-    key: 'UTIL|B-ORG-OPER|O-SRC-ELEC|I-E|M-EF|GHG-2004',
+    key: 'UTIL|B-ORG-OPER|O-SRC-ELEC|I-E|GHG-2004',
     scenario: 'UTIL', boundary: 'B-ORG-OPER', object: 'O-SRC-ELEC', indicator: 'I-E',
-    indicatorName: '外购电力间接排放', indicatorUnit: 'tCO₂', method: 'M-EF',
+    indicatorName: '外购电力间接排放', indicatorUnit: 'tCO₂',
     standardVersion: 'GHG Protocol-2004', demandStatus: '已覆盖'
   },
   {
-    key: 'UTIL|B-ORG-OPER|O-SRC-HEAT|I-E|M-EF|GHG-2004',
+    key: 'UTIL|B-ORG-OPER|O-SRC-HEAT|I-E|GHG-2004',
     scenario: 'UTIL', boundary: 'B-ORG-OPER', object: 'O-SRC-HEAT', indicator: 'I-E',
-    indicatorName: '外购热力/蒸汽间接排放', indicatorUnit: 'tCO₂', method: 'M-EF',
+    indicatorName: '外购热力/蒸汽间接排放', indicatorUnit: 'tCO₂',
     standardVersion: 'GHG Protocol-2004', demandStatus: '已覆盖'
   },
   {
-    key: 'UTIL|B-ORG-OPER|O-SRC-PROC|I-E|M-EF|GHG-2004',
+    key: 'UTIL|B-ORG-OPER|O-SRC-PROC|I-E|GHG-2004',
     scenario: 'UTIL', boundary: 'B-ORG-OPER', object: 'O-SRC-PROC', indicator: 'I-E',
-    indicatorName: '工业生产过程排放', indicatorUnit: 'tCO₂', method: 'M-EF',
+    indicatorName: '工业生产过程排放', indicatorUnit: 'tCO₂',
     standardVersion: 'GHG Protocol-2004', demandStatus: '已覆盖'
   },
 
   // —— 故意留出的缺口，用来演示「覆盖矩阵」和「人工确认项」 ——
   {
-    key: 'ZCF|B-FAC-ALL|O-FAC|I-GREEN-POWER|M-FRACTION|GB-36132',
+    key: 'ZCF|B-FAC-ALL|O-FAC|I-GREEN-POWER|GB-36132',
     scenario: 'ZCF', boundary: 'B-FAC-ALL', object: 'O-FAC', indicator: 'I-GREEN-POWER',
-    indicatorName: '绿电使用比例', indicatorUnit: '%', method: 'M-FRACTION',
+    indicatorName: '绿电使用比例', indicatorUnit: '%',
     standardVersion: 'GB/T 36132-2025', demandStatus: '人工确认'
   },
   {
-    key: 'PCF|B-PCF-GATE|O-PRODUCT|I-SCENARIO-REDUCE|M-DEFAULT|ISO-14067',
+    key: 'PCF|B-PCF-GATE|O-PRODUCT|I-SCENARIO-REDUCE|ISO-14067',
     scenario: 'PCF', boundary: 'B-PCF-GATE', object: 'O-PRODUCT', indicator: 'I-SCENARIO-REDUCE',
-    indicatorName: '减排情景贡献', indicatorUnit: 'kgCO₂e/{声明单位}', method: 'M-DEFAULT',
+    indicatorName: '减排情景贡献', indicatorUnit: 'kgCO₂e/{声明单位}',
     standardVersion: 'ISO 14067:2018', demandStatus: '待实现'
   }
 ]
@@ -516,7 +502,6 @@ export const V2_FAMILIES = [
     indicatorCode: 'I-E',
     kind: 'emission',
     boundary: 'B-ORG-OPER',
-    method: 'M-EF',
     name: '通用燃料燃烧排放量',
     scenario: 'UTIL', object: 'O-SRC-FUEL', indicator: '燃料燃烧排放量', unit: 'tCO₂',
     metricType: 'simple',
@@ -530,7 +515,6 @@ export const V2_FAMILIES = [
     indicatorCode: 'I-E',
     kind: 'emission',
     boundary: 'B-ORG-OPER',
-    method: 'M-EF',
     name: '通用外购电力间接排放',
     scenario: 'UTIL', object: 'O-SRC-ELEC', indicator: '外购电力间接排放', unit: 'tCO₂',
     metricType: 'simple',
@@ -544,7 +528,6 @@ export const V2_FAMILIES = [
     indicatorCode: 'I-E',
     kind: 'emission',
     boundary: 'B-ORG-OPER',
-    method: 'M-EF',
     name: '通用外购热力/蒸汽间接排放',
     scenario: 'UTIL', object: 'O-SRC-HEAT', indicator: '外购热力/蒸汽间接排放', unit: 'tCO₂',
     metricType: 'simple',
@@ -558,7 +541,6 @@ export const V2_FAMILIES = [
     indicatorCode: 'I-E',
     kind: 'emission',
     boundary: 'B-ORG-OPER',
-    method: 'M-EF',
     name: '通用工业生产过程排放',
     scenario: 'UTIL', object: 'O-SRC-PROC', indicator: '工业生产过程排放', unit: 'tCO₂',
     metricType: 'simple',
@@ -571,7 +553,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-UTIL-ELEC-TS-E',
     indicatorCode: 'I-E-TS',
     boundary: 'B-ORG-OPER',
-    method: 'M-TIMESPACE',
     name: '通用外购电力间接排放（分时分区）',
     scenario: 'UTIL', object: 'O-SRC-ELEC', indicator: '外购电力间接排放-分时分区', unit: 'tCO₂',
     metricType: 'derived',
@@ -584,7 +565,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ORG-FUEL-E',
     indicatorCode: 'I-E',
     boundary: 'B-ORG-OPER',
-    method: 'M-EF',
     reuseOf: 'CALC-UTIL-FUEL-E',
     name: '燃料燃烧排放量',
     scenario: 'ORG', object: 'O-SRC-FUEL', indicator: '排放量', unit: 'tCO₂',
@@ -598,7 +578,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ORG-ELEC-E',
     indicatorCode: 'I-E',
     boundary: 'B-ORG-OPER',
-    method: 'M-EF',
     reuseOf: 'CALC-UTIL-ELEC-E',
     name: '外购电力间接排放',
     scenario: 'ORG', object: 'O-SRC-ELEC', indicator: '排放量', unit: 'tCO₂',
@@ -612,7 +591,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ORG-ELEC-TS-E',
     indicatorCode: 'I-E-TS',
     boundary: 'B-ORG-OPER',
-    method: 'M-TIMESPACE',
     reuseOf: 'CALC-UTIL-ELEC-TS-E',
     name: '外购电力间接排放（分时分区）',
     scenario: 'ORG', object: 'O-SRC-ELEC', indicator: '排放量-分时分区', unit: 'tCO₂',
@@ -627,7 +605,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ORG-HEAT-E',
     indicatorCode: 'I-E',
     boundary: 'B-ORG-OPER',
-    method: 'M-EF',
     reuseOf: 'CALC-UTIL-HEAT-E',
     name: '外购热力/蒸汽间接排放',
     scenario: 'ORG', object: 'O-SRC-HEAT', indicator: '排放量', unit: 'tCO₂',
@@ -641,7 +618,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ORG-PROC-E',
     indicatorCode: 'I-E',
     boundary: 'B-ORG-OPER',
-    method: 'M-EF',
     reuseOf: 'CALC-UTIL-PROC-E',
     name: '工业生产过程排放',
     scenario: 'ORG', object: 'O-SRC-PROC', indicator: '排放量', unit: 'tCO₂',
@@ -655,7 +631,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ORG-SCOPE1-E',
     indicatorCode: 'I-E-SCOPE1',
     boundary: 'B-ORG-OPER',
-    method: 'M-EF',
     name: '范围一排放量',
     scenario: 'ORG', object: 'O-CAT', indicator: '范围一排放量', unit: 'tCO₂e',
     metricType: 'derived',
@@ -668,7 +643,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ORG-TOTAL-E',
     indicatorCode: 'I-E-TOTAL',
     boundary: 'B-ORG-OPER',
-    method: 'M-EF',
     name: '组织总排放量',
     scenario: 'ORG', object: 'O-ORG', indicator: '总排放量', unit: 'tCO₂e',
     metricType: 'derived',
@@ -681,7 +655,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ORG-REV-INT',
     indicatorCode: 'I-INT-REV',
     boundary: 'B-ORG-OPER',
-    method: 'M-FRACTION',
     name: '碳强度（单位产值）',
     scenario: 'ORG', object: 'O-ORG', indicator: '碳强度', unit: 'tCO₂e/万元',
     metricType: 'ratio',
@@ -695,7 +668,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ORG-HEAD-INT',
     indicatorCode: 'I-INT-HEAD',
     boundary: 'B-ORG-OPER',
-    method: 'M-FRACTION',
     name: '人均碳排放',
     scenario: 'ORG', object: 'O-ORG', indicator: '人均碳排放', unit: 'tCO₂e/人',
     metricType: 'ratio',
@@ -709,7 +681,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-PARK-ENERGY-INTENSITY',
     indicatorCode: 'I-INT-TCE',
     boundary: 'B-PARK-ADMIN',
-    method: 'M-FRACTION',
     name: '单位能耗碳排放',
     scenario: 'PARK', object: 'O-PARK', indicator: '单位能耗碳排放', unit: 'tCO₂/tce',
     metricType: 'ratio',
@@ -722,7 +693,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-PARK-TOTAL-E',
     indicatorCode: 'I-E-TOTAL',
     boundary: 'B-PARK-ADMIN',
-    method: 'M-EF',
     name: '园区排放总量',
     scenario: 'PARK', object: 'O-PARK', indicator: '园区排放总量', unit: 'tCO₂',
     metricType: 'derived',
@@ -735,7 +705,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-PARK-ENERGY-TOTAL',
     indicatorCode: 'I-EC-TCE',
     boundary: 'B-PARK-ADMIN',
-    method: 'M-DEFAULT',
     name: '综合能源消费量',
     scenario: 'PARK', object: 'O-ENERGY', indicator: '综合能源消费量', unit: 'tce',
     metricType: 'simple',
@@ -748,7 +717,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-PARK-CLEAN-SHARE',
     indicatorCode: 'I-SHARE-CLEAN',
     boundary: 'B-PARK-ADMIN',
-    method: 'M-FRACTION',
     name: '清洁能源消费比重',
     scenario: 'PARK', object: 'O-PARK', indicator: '清洁能源比重', unit: '%',
     metricType: 'ratio',
@@ -764,7 +732,6 @@ export const V2_FAMILIES = [
     layer: 'flow',
     indicatorCode: 'I-E-FLOW',
     boundary: 'B-PCF-CRADLE',
-    method: 'M-EF',
     name: '产品流排放量',
     scenario: 'PCF', object: 'O-FLOW', indicator: '流排放量', unit: 'tCO₂e',
     metricType: 'simple',
@@ -779,7 +746,6 @@ export const V2_FAMILIES = [
     layer: 'process',
     indicatorCode: 'I-E-PROC',
     boundary: 'B-PCF-CRADLE',
-    method: 'M-ALLOC',
     name: '单元过程排放总量',
     scenario: 'PCF', object: 'O-PROC', indicator: '过程排放总量', unit: 'tCO₂e',
     metricType: 'derived',
@@ -794,7 +760,6 @@ export const V2_FAMILIES = [
     layer: 'process',
     indicatorCode: 'I-ALLOC-COEF',
     boundary: 'B-PCF-CRADLE',
-    method: 'M-ALLOC',
     name: '共产品分配系数',
     scenario: 'PCF', object: 'O-PROC', indicator: '分配系数', unit: '无量纲',
     metricType: 'ratio',
@@ -809,7 +774,6 @@ export const V2_FAMILIES = [
     layer: 'process',
     indicatorCode: 'I-E-ALLOC',
     boundary: 'B-PCF-CRADLE',
-    method: 'M-ALLOC',
     name: '分配后产品承担排放',
     scenario: 'PCF', object: 'O-PROC', indicator: '产品承担排放量', unit: 'tCO₂e',
     metricType: 'derived',
@@ -824,7 +788,6 @@ export const V2_FAMILIES = [
     layer: 'product',
     indicatorCode: 'I-CFP',
     boundary: 'B-PCF-CRADLE',
-    method: 'M-ALLOC',
     name: '产品碳足迹',
     scenario: 'PCF', object: 'O-PRODUCT', indicator: '产品碳足迹', unit: 'kgCO₂e/{声明单位}',
     metricType: 'ratio',
@@ -837,7 +800,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-BJ-QUOTA',
     indicatorCode: 'I-QUOTA',
     boundary: 'B-BJ-FAC',
-    method: 'M-BENCHMARK',
     name: '基准线法配额量',
     scenario: 'BJ', object: 'O-FAC', indicator: '配额量', unit: 'tCO₂',
     metricType: 'simple',
@@ -850,7 +812,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-BJ-NET-E',
     indicatorCode: 'I-NET',
     boundary: 'B-BJ-FAC',
-    method: 'M-DEFAULT',
     name: 'CCER 抵消后净排放量',
     scenario: 'BJ', object: 'O-FAC', indicator: '净排放量', unit: 'tCO₂',
     metricType: 'derived',
@@ -863,7 +824,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ZCF-ENERGY-INTENSITY',
     indicatorCode: 'I-INT-TCE',
     boundary: 'B-FAC-ALL',
-    method: 'M-FRACTION',
     name: '单位能耗碳排放（工厂）',
     scenario: 'ZCF', object: 'O-FAC', indicator: '单位能耗碳排放', unit: 'tCO₂/tce',
     metricType: 'ratio',
@@ -876,7 +836,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-ZCF-NONFOSSIL-SHARE',
     indicatorCode: 'I-SHARE-NONFOSSIL',
     boundary: 'B-FAC-ALL',
-    method: 'M-FRACTION',
     name: '非化石能源消费占比',
     scenario: 'ZCF', object: 'O-FAC', indicator: '非化石能源占比', unit: '%',
     metricType: 'ratio',
@@ -889,7 +848,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-GF-REV-INT',
     indicatorCode: 'I-INT-REV',
     boundary: 'B-FAC-ALL',
-    method: 'M-FRACTION',
     name: '碳排放强度（绿色工厂）',
     scenario: 'GF', object: 'O-FAC', indicator: '碳排放强度', unit: 'tCO₂e/万元',
     metricType: 'ratio',
@@ -902,7 +860,6 @@ export const V2_FAMILIES = [
     familyCode: 'CALC-GF-WATER-REUSE',
     indicatorCode: 'I-WATER-REUSE',
     boundary: 'B-FAC-ALL',
-    method: 'M-FRACTION',
     name: '工业用水重复利用率',
     scenario: 'GF', object: 'O-FAC', indicator: '重复利用率', unit: '%',
     metricType: 'ratio',
@@ -917,7 +874,6 @@ export const V2_FAMILIES = [
     indicatorCode: 'I-SOLID-REUSE',
     kind: 'indicator',
     boundary: 'B-FAC-ALL',
-    method: 'M-FRACTION',
     name: '一般工业固废综合利用率',
     scenario: 'GF', object: 'O-FAC', indicator: '固废综合利用率', unit: '%',
     metricType: 'ratio',
@@ -2120,7 +2076,6 @@ export function familySeedFromDemand(d) {
     scenario: d.scenario,
     boundary: codeOf(V2_BOUNDARIES, d.boundary),
     object: codeOf(flatObjects, d.object),
-    method: codeOf(V2_METHODS, d.method),
     indicator: d.indicatorName,
     unit: d.indicatorUnit,
     meaning: d.note || '',
@@ -2444,25 +2399,39 @@ export function matchesFamilySearch(family, versions, query) {
 
 export function createSourceObject(form, families, paramGroups, objectBindings) {
   const data = form || {}
-  const inherited = (objectBindings || []).find(b => b.objectTypeCode === data.objectTypeCode && !b.sourceObjectCode) ||
-    (objectBindings || []).find(b => b.objectTypeCode === data.objectTypeCode) || {}
+  const inheritedBindings = (objectBindings || []).filter(b => b.objectTypeCode === data.objectTypeCode && !b.sourceObjectCode)
+  const fallbackBinding = inheritedBindings[0] || (objectBindings || []).find(b => b.objectTypeCode === data.objectTypeCode) || {}
   const resolved = {
     ...data,
-    familyCode: data.familyCode || inherited.familyCode || '',
-    paramGroupCode: data.paramGroupCode || inherited.paramGroupCode || '',
-    paramGroupVersion: data.paramGroupVersion || inherited.paramGroupVersion || ''
+    familyCode: data.familyCode || fallbackBinding.familyCode || '',
+    paramGroupCode: data.paramGroupCode || fallbackBinding.paramGroupCode || '',
+    paramGroupVersion: data.paramGroupVersion || fallbackBinding.paramGroupVersion || ''
   }
-  // 绑定字段可选：排放源是实例清单，指标不依赖排放源；有绑定才校验族/参数组存在
   const required = ['sourceObjectCode', 'objectTypeCode', 'name']
   const missing = required.filter(key => !String(resolved[key] || '').trim())
   if (missing.length) return { ok: false, reason: '缺少必填字段：' + missing.join('、') }
-  if (resolved.familyCode && !(families || []).some(f => f.familyCode === resolved.familyCode)) {
-    return { ok: false, reason: '绑定的公式族不存在' }
+  const bindingSpecs = inheritedBindings.length ? inheritedBindings : (resolved.familyCode ? [{
+    familyCode: resolved.familyCode,
+    paramGroupCode: resolved.paramGroupCode,
+    paramGroupVersion: resolved.paramGroupVersion
+  }] : [])
+  for (const spec of bindingSpecs) {
+    if (spec.familyCode && !(families || []).some(f => f.familyCode === spec.familyCode)) return { ok: false, reason: '绑定的公式族不存在' }
+    if (spec.paramGroupCode && spec.paramGroupVersion) {
+      const group = (paramGroups || []).find(g => g.paramGroupCode === spec.paramGroupCode && g.version === spec.paramGroupVersion)
+      if (!group) return { ok: false, reason: '参数组版本不存在' }
+    }
   }
-  if (resolved.paramGroupCode && resolved.paramGroupVersion) {
-    const group = (paramGroups || []).find(g => g.paramGroupCode === resolved.paramGroupCode && g.version === resolved.paramGroupVersion)
-    if (!group) return { ok: false, reason: '参数组版本不存在' }
-  }
+  const bindings = bindingSpecs.map(spec => ({
+    bindingCode: 'BIND-' + data.sourceObjectCode + '__' + spec.familyCode,
+    objectTypeCode: data.objectTypeCode,
+    sourceObjectCode: data.sourceObjectCode,
+    familyCode: spec.familyCode,
+    versionPolicy: 'published',
+    paramGroupCode: spec.paramGroupCode || '',
+    paramGroupVersion: spec.paramGroupVersion || '',
+    factorPolicy: 'pin'
+  }))
   return {
     ok: true,
     createdFamily: false,
@@ -2475,16 +2444,8 @@ export function createSourceObject(form, families, paramGroups, objectBindings) 
       standardCodes: data.standardCodes || '',
       status: 'active'
     },
-    binding: resolved.familyCode ? {
-      bindingCode: 'BIND-' + data.sourceObjectCode,
-      objectTypeCode: data.objectTypeCode,
-      sourceObjectCode: data.sourceObjectCode,
-      familyCode: resolved.familyCode,
-      versionPolicy: 'published',
-      paramGroupCode: resolved.paramGroupCode,
-      paramGroupVersion: resolved.paramGroupVersion,
-      factorPolicy: 'pin'
-    } : null
+    binding: bindings[0] || null,
+    bindings: bindings
   }
 }
 
@@ -2603,6 +2564,7 @@ export function boundaryName(code) {
   return b ? b.name : code
 }
 export function methodName(code) {
+  if (!code) return '未设置'
   const m = V2_METHODS.find(x => x.code === code)
   return m ? m.name : code
 }

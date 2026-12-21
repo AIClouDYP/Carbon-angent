@@ -12,6 +12,34 @@ function toStandard(row) {
 
 module.exports = function createStandardsRouter(db) {
   const router = express.Router()
+  function formulaLinksFor(standard) {
+    const formulas = (standard.structured && Array.isArray(standard.structured.formulas)) ? standard.structured.formulas : []
+    const families = db.prepare('SELECT * FROM formula_lib_family ORDER BY family_code').all()
+    const versions = db.prepare('SELECT * FROM formula_lib_version ORDER BY version_code').all()
+    const familyByCode = {}
+    families.forEach(row => {
+      const payload = parseJson(row.payload, {}) || {}
+      familyByCode[row.family_code] = { familyCode: row.family_code, name: payload.name || row.name || '', indicator: payload.indicator || '', status: payload.familyStatus || row.status || '' }
+    })
+    const versionsByFormula = {}
+    versions.forEach(row => {
+      const payload = parseJson(row.payload, {}) || {}
+      ;(payload.standardRefs || []).forEach(ref => {
+        const formulaCode = ref && (ref.formulaCode || ref.standardFormulaCode)
+        if (!formulaCode) return
+        if (!versionsByFormula[formulaCode]) versionsByFormula[formulaCode] = []
+        versionsByFormula[formulaCode].push({ versionCode: row.version_code, status: payload.status || row.status || '', familyCode: row.family_code })
+      })
+    })
+    return formulas.map(formula => {
+      const formulaCode = formula.code || formula.formulaCode || ''
+      const linkedVersions = formulaCode ? (versionsByFormula[formulaCode] || []) : []
+      const published = linkedVersions.find(v => v.status === 'published') || linkedVersions[0] || null
+      return {
+        formulaCode, name: formula.name || '', expression: formula.expression || '', clause: formula.clauseRef || formula.clause || '', resultIndicator: formula.resultIndicator || '', resultUnit: formula.resultUnit || '', linked: !!linkedVersions.length, familyCode: published ? published.familyCode : '', familyName: published && familyByCode[published.familyCode] ? familyByCode[published.familyCode].name : '', versionCode: published ? published.versionCode : '', versionStatus: published ? published.status : '', candidates: linkedVersions.map(v => ({ familyCode: v.familyCode, familyName: familyByCode[v.familyCode] ? familyByCode[v.familyCode].name : '', versionCode: v.versionCode, status: v.status }))
+      }
+    })
+  }
 
   router.get('/', (req, res) => {
     const where = []
@@ -21,6 +49,15 @@ module.exports = function createStandardsRouter(db) {
     if (req.query.keyword) { where.push('(code LIKE ? OR name LIKE ?)'); const kw = '%' + req.query.keyword + '%'; params.push(kw, kw) }
     const rows = db.prepare('SELECT * FROM policy_standard' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY updated_at DESC').all(params)
     res.json(ok(rows.map(toStandard), { total: rows.length }))
+  })
+
+  router.get('/:code/formula-links', (req, res) => {
+    const version = req.query.version || ''
+    const row = db.prepare('SELECT * FROM policy_standard WHERE code = ? AND version = ?').get(req.params.code, version)
+    if (!row) return res.status(404).json(fail('标准不存在', 404))
+    const standard = toStandard(row)
+    const links = formulaLinksFor(standard)
+    res.json(ok({ standardCode: standard.code, standardVersion: standard.version, formulas: links, summary: { total: links.length, linked: links.filter(x => x.linked).length, missing: links.filter(x => !x.linked).length } }))
   })
 
   router.post('/bulk', (req, res) => {

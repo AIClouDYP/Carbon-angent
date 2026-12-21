@@ -1,6 +1,9 @@
 const express = require('express')
 const { ok, fail, parseJson, toJson, nowText } = require('../db')
 
+function normalizeUnitText(value) {
+  return String(value || '').replace(/CO2/g, 'CO₂').replace(/Nm3/g, 'Nm³').replace(/m3/g, 'm³')
+}
 function fromPayload(row, extra) {
   return Object.assign({}, parseJson(row.payload, {}) || {}, extra || {})
 }
@@ -63,7 +66,8 @@ function modelContract(family, version, unitOverrides) {
     parameters: (version.inputs || []).map(function(input) {
       const type = sourceTypeOf(input)
       const override = unitOverrides && unitOverrides[input.symbol]
-      return { symbol: input.symbol, name: input.name, meaning: input.meaning || input.name, unit: override || input.unit || '', declaredUnit: input.unit || '', unitOverridden: !!(override && override !== input.unit), dimension: input.dimension || '', required: !!input.required, defaultValue: input.defaultValue, sourceType: type, sourceRole: sourceRoleOf(input), selectionHint: type === 'factorLibrary' ? '由因子匹配 Skill 结合场景和活动数据选择实际因子' : '' }
+      const normalizedOverride = override ? normalizeUnitText(override) : ''
+      return { symbol: input.symbol, name: input.name, meaning: input.meaning || input.name, unit: normalizedOverride || normalizeUnitText(input.unit || ''), declaredUnit: normalizeUnitText(input.unit || ''), unitOverridden: !!(normalizedOverride && normalizedOverride !== normalizeUnitText(input.unit || '')), dimension: input.dimension || '', required: !!input.required, defaultValue: input.defaultValue, sourceType: type, sourceRole: sourceRoleOf(input), selectionHint: type === 'factorLibrary' ? '由因子匹配 Skill 结合场景和活动数据选择实际因子' : '' }
     }),
     inputMetrics: (version.inputMetrics || []).map(function(m) { return { ref: m.ref || m, note: m.note || '', missing: !!m.missing } }),
     aggregation: aggregation ? { operator: version.agg || 'sum', inputs: (version.inputMetrics || []).map(function(m) { return m.ref || m }), groupBy: version.grain || '', scopeSource: 'scenarioModel' } : null,
@@ -183,16 +187,22 @@ module.exports = function createFormulaRouter(db) {
     const b = req.body || {}
     if (!b.sourceObjectCode || !b.objectTypeCode || !b.name) return res.status(400).json(fail('sourceObjectCode、objectTypeCode、name 必填', 400))
     if (db.prepare('SELECT 1 FROM formula_lib_source_object WHERE source_object_code = ?').get(b.sourceObjectCode)) return res.status(409).json(fail('具体排放源编码已存在', 409))
-    const inheritedRow = db.prepare("SELECT * FROM formula_lib_binding WHERE object_type_code = ? AND source_object_code = '' LIMIT 1").get(b.objectTypeCode)
-    const inherited = inheritedRow ? bindingFromRow(inheritedRow) : null
-    const source = Object.assign({}, b, { status: 'active', groupCode: b.groupCode || '', groupName: b.groupName || '' })
-    const binding = inherited ? Object.assign({}, inherited, { bindingCode: 'BIND-' + b.sourceObjectCode, sourceObjectCode: b.sourceObjectCode }) : null
+    const inheritedRows = db.prepare("SELECT * FROM formula_lib_binding WHERE object_type_code = ? AND source_object_code = '' ORDER BY binding_code").all(b.objectTypeCode)
+    const inherited = inheritedRows.map(bindingFromRow)
+    const source = Object.assign({}, b, { status: 'active' })
+    delete source.groupCode
+    delete source.groupName
+    const bindings = inherited.map(item => Object.assign({}, item, {
+      bindingCode: 'BIND-' + b.sourceObjectCode + '__' + item.familyCode,
+      sourceObjectCode: b.sourceObjectCode,
+      variantCode: ''
+    }))
     const now = nowText()
     db.transaction(function() {
-      db.prepare('INSERT INTO formula_lib_source_object (source_object_code,object_type_code,name,group_code,group_name,status,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(source.sourceObjectCode, source.objectTypeCode, source.name, source.groupCode, source.groupName, 'active', toJson(source), now, now)
-      if (binding) db.prepare('INSERT INTO formula_lib_binding (binding_code,object_type_code,source_object_code,family_code,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(binding.bindingCode, binding.objectTypeCode, binding.variantCode || binding.sourceObjectCode, binding.familyCode, toJson(binding), now, now)
+      db.prepare('INSERT INTO formula_lib_source_object (source_object_code,object_type_code,name,status,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(source.sourceObjectCode, source.objectTypeCode, source.name, 'active', toJson(source), now, now)
+      bindings.forEach(binding => db.prepare('INSERT INTO formula_lib_binding (binding_code,object_type_code,source_object_code,family_code,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(binding.bindingCode, binding.objectTypeCode, binding.sourceObjectCode, binding.familyCode, toJson(binding), now, now))
     })()
-    res.json(ok({ sourceObject: source, binding: binding }))
+    res.json(ok({ sourceObject: source, binding: bindings[0] || null, bindings: bindings }))
   })
   router.put('/source-objects/:code', function(req, res) {
     const row = db.prepare('SELECT * FROM formula_lib_source_object WHERE source_object_code = ?').get(req.params.code)
@@ -204,14 +214,12 @@ module.exports = function createFormulaRouter(db) {
       activityBasis: b.activityBasis !== undefined ? b.activityBasis : current.activityBasis,
       factorMatch: b.factorMatch !== undefined ? b.factorMatch : current.factorMatch,
       standardCodes: b.standardCodes !== undefined ? b.standardCodes : current.standardCodes,
-      groupCode: b.groupCode !== undefined ? b.groupCode : current.groupCode,
-      groupName: b.groupName !== undefined ? b.groupName : current.groupName,
       status: b.status !== undefined ? b.status : current.status
     })
     next.sourceObjectCode = current.sourceObjectCode
     next.objectTypeCode = current.objectTypeCode
-    db.prepare('UPDATE formula_lib_source_object SET name=?,group_code=?,group_name=?,status=?,payload=?,updated_at=? WHERE source_object_code=?')
-      .run(next.name, next.groupCode || '', next.groupName || '', next.status, toJson(next), nowText(), current.sourceObjectCode)
+    db.prepare('UPDATE formula_lib_source_object SET name=?,status=?,payload=?,updated_at=? WHERE source_object_code=?')
+      .run(next.name, next.status, toJson(next), nowText(), current.sourceObjectCode)
     appendAudit(db, { eventType: 'source.update', targetType: 'source', targetCode: current.sourceObjectCode, actor: b.actor || '', action: '修改具体排放源' })
     res.json(ok(next))
   })
@@ -220,8 +228,6 @@ module.exports = function createFormulaRouter(db) {
     const code = req.params.code
     const row = db.prepare('SELECT * FROM formula_lib_source_object WHERE source_object_code = ?').get(code)
     if (!row) return res.status(404).json(fail('具体排放源不存在', 404))
-    const bindingCount = db.prepare('SELECT COUNT(*) AS c FROM formula_lib_binding WHERE source_object_code = ?').get(code).c
-    if (bindingCount > 1) return res.status(409).json(fail('该排放源存在多条绑定，请先确认绑定用途', 409))
     const del = db.transaction(function() {
       db.prepare('DELETE FROM formula_lib_binding WHERE source_object_code = ?').run(code)
       db.prepare('DELETE FROM formula_lib_source_object WHERE source_object_code = ?').run(code)
@@ -247,7 +253,7 @@ module.exports = function createFormulaRouter(db) {
     const item = {
       paramGroupCode: b.paramGroupCode, version: b.version, name: b.name, calcExpr: b.calcExpr || '',
       dimension: b.dimension || '', status: b.status || 'draft',
-      effectiveFrom: b.effectiveFrom || '', fields: b.fields || []
+      effectiveFrom: b.effectiveFrom || '', objectTypeCode: b.objectTypeCode || '', fields: b.fields || []
     }
     db.prepare('INSERT INTO formula_lib_param_group (param_group_code,version,name,status,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?)')
       .run(item.paramGroupCode, item.version, item.name, item.status, toJson(item), now, now)
@@ -267,7 +273,8 @@ module.exports = function createFormulaRouter(db) {
       status: b.status !== undefined ? b.status : current.status,
       effectiveFrom: b.effectiveFrom !== undefined ? b.effectiveFrom : current.effectiveFrom,
       fields: b.fields !== undefined ? b.fields : current.fields,
-      calcExpr: b.calcExpr !== undefined ? b.calcExpr : current.calcExpr
+      calcExpr: b.calcExpr !== undefined ? b.calcExpr : current.calcExpr,
+      objectTypeCode: b.objectTypeCode !== undefined ? b.objectTypeCode : current.objectTypeCode
     })
     next.paramGroupCode = current.paramGroupCode
     next.version = current.version
@@ -329,17 +336,28 @@ module.exports = function createFormulaRouter(db) {
     const targetCode = b.variantCode || b.sourceObjectCode
     if (!b.objectTypeCode || !targetCode || !b.familyCode || !b.paramGroupCode || !b.paramGroupVersion) return res.status(400).json(fail('objectTypeCode、sourceObjectCode/variantCode、familyCode、paramGroupCode、paramGroupVersion 必填', 400))
     if (b.variantCode && !db.prepare('SELECT 1 FROM formula_lib_calc_variant WHERE variant_code = ?').get(b.variantCode)) return res.status(400).json(fail('计算变体不存在', 400))
-    if (db.prepare('SELECT 1 FROM formula_lib_binding WHERE source_object_code = ?').get(targetCode)) return res.status(409).json(fail('该排放源或计算变体已存在绑定，请用编辑更新', 409))
+    const duplicate = b.variantCode
+      ? db.prepare("SELECT 1 FROM formula_lib_binding WHERE json_extract(payload, '$.variantCode') = ? AND family_code = ?").get(b.variantCode, b.familyCode)
+      : db.prepare('SELECT 1 FROM formula_lib_binding WHERE source_object_code = ? AND family_code = ?').get(b.sourceObjectCode, b.familyCode)
+    if (duplicate) return res.status(409).json(fail('该排放源或计算变体已绑定该指标，请用编辑更新', 409))
     const now = nowText()
     const binding = {
-      bindingCode: 'BIND-' + targetCode,
+      bindingCode: 'BIND-' + targetCode + '__' + b.familyCode,
       objectTypeCode: b.objectTypeCode, sourceObjectCode: b.variantCode ? '' : b.sourceObjectCode, variantCode: b.variantCode || '', targetType: b.variantCode ? 'variant' : 'source', familyCode: b.familyCode,
       versionPolicy: b.versionPolicy || 'published', paramGroupCode: b.paramGroupCode, paramGroupVersion: b.paramGroupVersion,
       factorPolicy: b.factorPolicy || 'pin', unitOverrides: b.unitOverrides || null
     }
-    db.prepare('INSERT INTO formula_lib_binding (binding_code,object_type_code,source_object_code,family_code,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(binding.bindingCode, binding.objectTypeCode, targetCode, binding.familyCode, toJson(binding), now, now)
+    db.prepare('INSERT INTO formula_lib_binding (binding_code,object_type_code,source_object_code,family_code,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(binding.bindingCode, binding.objectTypeCode, binding.sourceObjectCode, binding.familyCode, toJson(binding), now, now)
     appendAudit(db, { eventType: 'binding.create', targetType: 'binding', targetCode: binding.bindingCode, actor: b.actor || '', action: '排放源绑定计算指标', detail: { familyCode: binding.familyCode } })
     res.json(ok(binding))
+  })
+
+  router.delete('/bindings/:code', function(req, res) {
+    const row = db.prepare('SELECT * FROM formula_lib_binding WHERE binding_code = ?').get(req.params.code)
+    if (!row) return res.status(404).json(fail('绑定不存在：' + req.params.code, 404))
+    db.prepare('DELETE FROM formula_lib_binding WHERE binding_code = ?').run(req.params.code)
+    appendAudit(db, { eventType: 'binding.delete', targetType: 'binding', targetCode: req.params.code, actor: (req.body || {}).actor || '', action: '解除排放源指标绑定' })
+    res.json(ok({ bindingCode: req.params.code }))
   })
 
   router.put('/bindings/:code', function(req, res) {
@@ -404,18 +422,19 @@ module.exports = function createFormulaRouter(db) {
   // ── 公式族 CRUD ──────────────────────────────────────────────
   router.post('/families', function(req, res) {
     const b = req.body || {}
-    if (!b.familyCode || !b.name || !b.scenario || !b.object || !b.indicator) return res.status(400).json(fail('familyCode、name、scenario、object、indicator 必填', 400))
+    if (!b.familyCode || !b.name || !b.scenario || !b.object) return res.status(400).json(fail('familyCode、name、scenario、object 必填', 400))
+    const indicator = b.indicator || b.name
     if (db.prepare('SELECT 1 FROM formula_lib_family WHERE family_code = ?').get(b.familyCode)) return res.status(409).json(fail('公式族编码已存在', 409))
     const now = nowText()
     const item = {
       familyCode: b.familyCode, indicatorCode: b.indicatorCode || '', name: b.name, scenario: b.scenario,
-      boundary: b.boundary || '', object: b.object, indicator: b.indicator, unit: b.unit || '',
-      metricType: b.metricType || 'simple', kind: b.kind || '', layer: b.layer || '', method: b.method || '',
+      boundary: b.boundary || '', object: b.object, indicator: indicator, unit: b.unit || '',
+      metricType: b.metricType || 'simple', kind: b.kind || '', layer: b.layer || '',
       meaning: b.meaning || '', owner: b.owner || '', reuseOf: b.reuseOf || '',
       familyStatus: '草稿', versionCodes: []
     }
-    db.prepare('INSERT INTO formula_lib_family (family_code,indicator_code,name,scenario,boundary_code,object_code,indicator,unit,kind,metric_type,method_code,layer,reuse_of,status,owner,meaning,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(item.familyCode, item.indicatorCode, item.name, item.scenario, item.boundary, item.object, item.indicator, item.unit, item.kind, item.metricType, item.method, item.layer, item.reuseOf, '草稿', item.owner, item.meaning, toJson(item), now, now)
+    db.prepare('INSERT INTO formula_lib_family (family_code,indicator_code,name,scenario,boundary_code,object_code,indicator,unit,kind,metric_type,layer,reuse_of,status,owner,meaning,payload,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(item.familyCode, item.indicatorCode, item.name, item.scenario, item.boundary, item.object, item.indicator, item.unit, item.kind, item.metricType, item.layer, item.reuseOf, '草稿', item.owner, item.meaning, toJson(item), now, now)
     appendAudit(db, { eventType: 'family.create', targetType: 'family', targetCode: item.familyCode, actor: b.actor || '', action: '创建公式族', detail: { scenario: item.scenario, indicator: item.indicator } })
     res.json(ok(item))
   })
@@ -427,7 +446,7 @@ module.exports = function createFormulaRouter(db) {
     const b = req.body || {}
     const next = Object.assign({}, current, {
       name: b.name !== undefined ? b.name : current.name,
-      indicator: b.indicator !== undefined ? b.indicator : current.indicator,
+      indicator: b.name !== undefined ? b.name : (b.indicator !== undefined ? b.indicator : current.indicator),
       unit: b.unit !== undefined ? b.unit : current.unit,
       meaning: b.meaning !== undefined ? b.meaning : current.meaning,
       owner: b.owner !== undefined ? b.owner : current.owner,
@@ -565,7 +584,7 @@ module.exports = function createFormulaRouter(db) {
       }
       return res.json(ok({ status: 'not_found', reason: '计算变体未绑定公式', variantCode: q.variantCode }))
     }
-    const required = ['scenario', 'object', 'indicatorCode', 'method']
+    const required = ['scenario', 'object', 'indicatorCode']
     const missing = required.filter(k => !q[k])
     if (missing.length) return res.status(400).json(fail('解析键缺少字段：' + missing.join('、'), 400))
     const families = loadFamilyRows(db)
@@ -574,11 +593,11 @@ module.exports = function createFormulaRouter(db) {
       f.scenario === q.scenario &&
       f.object === q.object &&
       (f.indicatorCode || '') === (q.indicatorCode || '') &&
-      (f.method || '') === (q.method || '') &&
+
       (!q.layer || (f.layer || '') === q.layer) &&
       (!q.boundary || (f.boundary || '') === q.boundary)
     )
-    if (!hits.length) return res.json(ok({ status: 'not_found', reason: '解析键无命中公式族', key: { scenario: q.scenario, object: q.object, indicatorCode: q.indicatorCode, method: q.method, boundary: q.boundary || '', layer: q.layer || '' } }))
+    if (!hits.length) return res.json(ok({ status: 'not_found', reason: '解析键无命中公式族', key: { scenario: q.scenario, object: q.object, indicatorCode: q.indicatorCode, boundary: q.boundary || '', layer: q.layer || '' } }))
     if (hits.length > 1) return res.json(ok({ status: 'conflict', reason: '解析键命中 ' + hits.length + ' 个公式族：' + hits.map(h => h.familyCode).join('、'), families: hits.map(h => h.familyCode) }))
     const fam = hits[0]
     const famVersions = versions.filter(v => v.familyCode === fam.familyCode)
@@ -601,54 +620,11 @@ module.exports = function createFormulaRouter(db) {
       expr: ver.expr || '',
       display: ver.display || '',
       paramGroupVersion: ver.paramGroupVersion || (ver.inputs && ver.inputs.paramGroupVersion) || '',
-      resolutionKey: { scenario: q.scenario, boundary: q.boundary || '', object: q.object, indicatorCode: q.indicatorCode, method: q.method, layer: q.layer || '' }
+      resolutionKey: { scenario: q.scenario, boundary: q.boundary || '', object: q.object, indicatorCode: q.indicatorCode, layer: q.layer || '' }
     })))
   })
 
   // ── 审计事件查询 ────────────────────────────────────────────
-  // ── P1：标准库公式缺口对比（structured.formulas ↔ 公式库 standardRefs.formulaCode）──
-  router.get('/coverage-gap', function(req, res) {
-    const stdRows = db.prepare('SELECT code, version, name, parse_status, payload FROM policy_standard').all()
-    const standardFormulas = []
-    for (const r of stdRows) {
-      const p = parseJson(r.payload, {}) || {}
-      const formulas = (p.structured && p.structured.formulas) ? p.structured.formulas : (p.formulas || [])
-      formulas.forEach(f => {
-        if (f && f.code) {
-          standardFormulas.push({
-            formulaCode: f.code, name: f.name || '', expression: f.expression || '',
-            standardCode: r.code, standardVersion: r.version, standardName: r.name,
-            parseStatus: r.parse_status, clause: f.clause || f.clauseRef || '',
-            resultIndicator: f.resultIndicator || '', resultUnit: f.resultUnit || ''
-          })
-        }
-      })
-    }
-    const coveredCodes = new Set()
-    const verRows = db.prepare('SELECT payload FROM formula_lib_version').all()
-    for (const v of verRows) {
-      const p = parseJson(v.payload, {}) || {}
-      ;(p.standardRefs || []).forEach(r => { if (r && r.formulaCode) coveredCodes.add(r.formulaCode) })
-    }
-    const gaps = []
-    const covered = []
-    standardFormulas.forEach(sf => {
-      if (coveredCodes.has(sf.formulaCode)) covered.push(sf)
-      else gaps.push(Object.assign(sf, { gapReason: '公式库无引用该标准公式编号的版本' }))
-    })
-    const byStandard = {}
-    gaps.forEach(g => {
-      if (!byStandard[g.standardCode]) byStandard[g.standardCode] = { standardCode: g.standardCode, standardVersion: g.standardVersion, standardName: g.standardName, parseStatus: g.parseStatus, total: 0, gaps: [] }
-      byStandard[g.standardCode].total++
-      byStandard[g.standardCode].gaps.push({ formulaCode: g.formulaCode, name: g.name, expression: g.expression, clause: g.clause, resultIndicator: g.resultIndicator, resultUnit: g.resultUnit })
-    })
-    res.json(ok({
-      summary: { totalStandardFormulas: standardFormulas.length, covered: covered.length, gap: gaps.length },
-      gaps: gaps,
-      byStandard: Object.values(byStandard)
-    }))
-  })
-
   // ── P3：阶段7 确定性计算 ──
   router.post('/compute', function(req, res) {
     const b = req.body || {}
@@ -725,7 +701,6 @@ function familyPayload(f) {
     metricType: f.metricType || 'simple',
     kind: f.kind || '',
     layer: f.layer || '',
-    method: f.method || '',
     meaning: f.meaning || '',
     owner: f.owner || '',
     reuseOf: f.reuseOf || '',

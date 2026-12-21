@@ -31,6 +31,11 @@ function openDb(options) {
   if (opts.createIfMissing !== false) {
     db.exec(fs.readFileSync(SCHEMA_FILE, 'utf8'))
   }
+  // 旧库清理：method_code 已废弃，保留旧库时不再使用该列
+  if (opts.createIfMissing !== false) {
+    const familyCols = db.prepare('PRAGMA table_info(formula_lib_family)').all().map(c => c.name)
+    if (familyCols.length && familyCols.includes('method_code')) db.exec('UPDATE formula_lib_family SET method_code = NULL')
+  }
   // 旧库增量字段：SQLite 的 CREATE TABLE IF NOT EXISTS 不会补列
   if (opts.createIfMissing !== false) {
     const cols = db.prepare('PRAGMA table_info(formula_lib_source_object)').all().map(c => c.name)

@@ -35,7 +35,7 @@ test('seed contains explicit object types, source objects, parameter groups and 
 
 test('formula families carry stable semantic fields required by the business contract', () => {
   const fuel = lib.V2_FAMILIES.find(f => f.familyCode === 'CALC-UTIL-FUEL-E')
-  for (const key of ['indicatorCode', 'kind', 'boundary', 'method']) {
+  for (const key of ['indicatorCode', 'kind', 'boundary']) {
     assert.ok(fuel[key], `公式族缺少 ${key}`)
   }
   const pcf = lib.V2_FAMILIES.find(f => f.familyCode === 'CALC-PCF-CFP')

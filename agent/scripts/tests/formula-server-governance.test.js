@@ -47,7 +47,7 @@ async function main() {
   // ── 1. 公式族创建 ──
   const f1 = await api('POST', '/families', {
     familyCode: 'TEST-CALC-A-E', name: '测试族A', scenario: 'ORG', object: 'O-SRC-FUEL',
-    indicator: '排放量', indicatorCode: 'I-E-TESTA', unit: 'tCO2e', method: 'M-EF', kind: 'emission'
+    indicator: '排放量', indicatorCode: 'I-E-TESTA', unit: 'tCO2e', kind: 'emission'
   })
   assert('创建公式族', f1.httpOk && f1.data.familyStatus === '草稿', JSON.stringify(f1))
 
@@ -101,12 +101,12 @@ async function main() {
   assert('已发布版本计算域不可修改', editPub.status === 409, String(editPub.status))
 
   // ── 5. 解析服务 ──
-  const key = '/resolve?scenario=ORG&object=O-SRC-FUEL&indicatorCode=I-E-TESTA&method=M-EF'
+  const key = '/resolve?scenario=ORG&object=O-SRC-FUEL&indicatorCode=I-E-TESTA'
   const r1 = await api('GET', key)
   assert('解析命中 resolved', r1.data.status === 'resolved' && r1.data.versionCode === d1.data.versionCode, JSON.stringify(r1.data))
   assert('解析返回模型契约', r1.data.parameters && r1.data.parameters.length === 2 && r1.data.digest === digestBefore)
 
-  const r2 = await api('GET', '/resolve?scenario=ORG&object=O-SRC-FUEL&indicatorCode=I-E-NOTEXIST&method=M-EF')
+  const r2 = await api('GET', '/resolve?scenario=ORG&object=O-SRC-FUEL&indicatorCode=I-E-NOTEXIST')
   assert('无命中返回 not_found', r2.data.status === 'not_found', JSON.stringify(r2.data && r2.data.status))
 
   const r3 = await api('GET', '/resolve?scenario=ORG')
@@ -134,26 +134,9 @@ async function main() {
   const types = (audit.data || []).map(a => a.eventType)
   assert('审计记录完整', types.includes('family.create') && types.includes('version.publish') && types.includes('version.retire') && types.includes('version.restore'), types.join(','))
 
-  await testCoverageGap()
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed')
   process.exit(failed ? 1 : 0)
 }
 
 main().catch(e => { console.error(e); process.exit(1) })
-
-// ── P1：标准库缺口对比 ──
-async function testCoverageGap() {
-  console.log('== P1 标准库缺口对比 ==')
-  const gap = await api('GET', '/coverage-gap')
-  assert('coverage-gap 接口可用', gap.httpOk && gap.data.summary, JSON.stringify(gap.message))
-  assert('标准公式总数 > 0', gap.data.summary.totalStandardFormulas > 0, String(gap.data.summary.totalStandardFormulas))
-  assert('缺口数 = 总数 - 已覆盖', gap.data.summary.gap === gap.data.summary.totalStandardFormulas - gap.data.summary.covered,
-    'gap=' + gap.data.summary.gap + ' total=' + gap.data.summary.totalStandardFormulas + ' covered=' + gap.data.summary.covered)
-  assert('按标准分组返回', Array.isArray(gap.data.byStandard) && gap.data.byStandard.length > 0, String(gap.data.byStandard && gap.data.byStandard.length))
-  const ghg = gap.data.byStandard.find(s => s.standardCode === 'GHG Protocol')
-  assert('GHG Protocol 分组存在且 gap 数一致', ghg && ghg.total === ghg.gaps.length && ghg.total > 0, JSON.stringify(ghg && ghg.total))
-  const ghgGap = ghg.gaps[0]
-  assert('缺口条目含公式原文和条款', ghgGap && ghgGap.formulaCode && typeof ghgGap.expression === 'string', JSON.stringify(ghgGap && ghgGap.formulaCode))
-}
-

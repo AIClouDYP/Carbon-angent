@@ -180,7 +180,7 @@
                             <el-input size="mini" v-model="row[ci]" :placeholder="col"></el-input>
                           </template>
                         </el-table-column>
-                        <el-table-column width="60" align="center">
+<el-table-column width="60" align="center">
                           <template slot-scope="{ $index }">
                             <el-button size="mini" type="text" class="btn-danger" @click="dim.rows.splice($index, 1)">删</el-button>
                           </template>
@@ -269,6 +269,19 @@
                         <el-table-column label="引用参数" min-width="140">
                           <template slot-scope="{ row }"><el-input size="mini" v-model="row.paramRefsText" placeholder="如 A, EF（逗号分隔）"></el-input></template>
                         </el-table-column>
+                        <el-table-column label="公式库关联" min-width="210">
+                          <template slot-scope="{ row }">
+                            <template v-if="formulaLinkOf(row) && formulaLinkOf(row).linked">
+                              <el-tag size="mini" type="success" effect="plain">已关联</el-tag>
+                              <div class="formula-link-code">{{ formulaLinkOf(row).familyCode }}</div>
+                              <div class="formula-link-name">{{ formulaLinkOf(row).familyName }} · {{ formulaLinkOf(row).versionCode }}</div>
+                            </template>
+                            <template v-else>
+                              <el-tag size="mini" type="warning" effect="plain">公式库暂无对应公式</el-tag>
+                              <div class="formula-link-name">请确认公式编码，或在公式库补充对应公式族</div>
+                            </template>
+                          </template>
+                        </el-table-column>
                         <el-table-column label="来源条款" min-width="130">
                           <template slot-scope="{ row }"><el-input size="mini" v-model="row.clauseRef" placeholder="如 第7.2条"></el-input></template>
                         </el-table-column>
@@ -278,6 +291,11 @@
                           </template>
                         </el-table-column>
                       </el-table>
+                      <div class="formula-link-summary">
+                        <el-tag size="mini" type="success" effect="plain">公式库已关联 {{ formulaLinks.filter(x => x.linked).length }}</el-tag>
+                        <el-tag size="mini" type="warning" effect="plain">待关联 {{ formulaLinks.filter(x => !x.linked).length }}</el-tag>
+                        <span class="sub-tab-hint">关联依据：标准公式编码与公式库版本方法依据中的公式编号精确匹配。</span>
+                      </div>
                       <el-button size="mini" plain icon="el-icon-plus" style="margin-top:6px;" @click="addFormula">添加公式</el-button>
                       <div class="sub-tab-hint">表达式建议结构化存储，便于计算引擎解析；标准未给出具体数值时不得自行生成。</div>
                     </div>
@@ -599,7 +617,7 @@
 
 <script>
 import { SCENARIOS, recordDiffOnApprove, validateIndicatorsWeight } from '@/utils/policyStandardService'
-import { listStandards, updateStandard } from '@/api/standards'
+import { listStandards, updateStandard, getStandardFormulaLinks } from '@/api/standards'
 import { normalizeGroupsByTemplate, hasGroupTemplate, GROUP_TYPES } from '../data/skillGroupTemplates'
 import GF_INDUSTRY_CONFIGS from '@/data/gfIndustryConfigs.json'
 import GF_INDUSTRY_RULES from '@/data/gfIndustryRules.json'
@@ -614,6 +632,7 @@ export default {
       saving: false,
       activeTab: 'knowledge',
       formulaSubTab: 'formulas',
+      formulaLinks: [],
       baseInfoCollapsed: false,  // 基本信息卡片折叠状态
       expandedPoints: new Set(),
       form: null,            // 基本信息（可编辑）
@@ -723,6 +742,11 @@ export default {
     this.loadDetail()
   },
   methods: {
+    formulaLinkOf(row) {
+      const code = row && (row.code || row.formulaCode) || ''
+      return this.formulaLinks.find(x => x.formulaCode === code) || null
+    },
+
     // 从数据源（localStorage）按唯一标识定位并加载单条详情
     async loadDetail() {
       this.loading = true
@@ -756,6 +780,8 @@ export default {
           this.ensureStructuredShape()
           this.loadScenarioIndustryConfigs()
           this.normalizeDimensions(this.structured)
+          this.loadFormulaLinks(item.code, item.version, item.structured)
+
         } else {
           this.form = null
           this.structured = null
@@ -765,6 +791,17 @@ export default {
         this.structured = null
       }
       this.loading = false
+    },
+    async loadFormulaLinks(code, version, structured) {
+      try {
+        const data = await getStandardFormulaLinks(code, version)
+        this.formulaLinks = (data && data.formulas) || []
+        return
+      } catch (e) {
+        // 后端不可用时保留当前公式列表，关联状态按待关联提示。
+        const formulas = (structured && structured.formulas) || []
+        this.formulaLinks = formulas.map(row => ({ formulaCode: row.code || '', linked: false }))
+      }
     },
     /** 补齐结构化字段，保证三页签可编辑 */
     ensureStructuredShape() {
@@ -1342,6 +1379,26 @@ export default {
 .dim-ref-icon { color: #94a3b8; font-size: 13px; flex-shrink: 0; }
 .dim-item-refs .el-button--text { font-size: 13px; color: #94a3b8; padding: 2px 0; }
 .dim-item-refs .el-button--text:hover { color: #0067FE; }
+
+.formula-link-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.formula-link-code {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #2563eb;
+  font-family: Consolas, Monaco, "Courier New", monospace;
+}
+.formula-link-name {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #64748b;
+}
 
 /* 表格型分组 */
 .table-group { padding: 4px 0; }

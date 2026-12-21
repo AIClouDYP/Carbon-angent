@@ -342,7 +342,6 @@ CREATE TABLE IF NOT EXISTS formula_lib_family (
   unit              TEXT,
   kind              TEXT,
   metric_type       TEXT,
-  method_code       TEXT,
   layer             TEXT,
   reuse_of          TEXT,
   status            TEXT,
@@ -389,8 +388,6 @@ CREATE TABLE IF NOT EXISTS formula_lib_source_object (
   source_object_code TEXT PRIMARY KEY,
   object_type_code   TEXT NOT NULL,
   name               TEXT NOT NULL,
-  group_code         TEXT DEFAULT '',
-  group_name         TEXT DEFAULT '',
   status             TEXT,
   payload            TEXT,
   created_at         TEXT,
@@ -421,6 +418,7 @@ CREATE TABLE IF NOT EXISTS formula_lib_binding (
   FOREIGN KEY(family_code) REFERENCES formula_lib_family(family_code)
 );
 CREATE INDEX IF NOT EXISTS idx_formula_binding_object ON formula_lib_binding(object_type_code, source_object_code);
+CREATE INDEX IF NOT EXISTS idx_formula_binding_source_family ON formula_lib_binding(source_object_code, family_code);
 
 CREATE TABLE IF NOT EXISTS formula_lib_snapshot (
   id         TEXT PRIMARY KEY,

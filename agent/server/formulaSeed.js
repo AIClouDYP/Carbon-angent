@@ -26,7 +26,7 @@ function loadFormulaModule() {
 function seedFormulaLibrary(db) {
   const data = loadFormulaModule()
   const now = nowText()
-  const familyStmt = db.prepare('INSERT OR IGNORE INTO formula_lib_family (family_code,indicator_code,name,scenario,boundary_code,object_code,indicator,unit,kind,metric_type,method_code,layer,reuse_of,status,owner,meaning,payload,created_at,updated_at) VALUES (@family_code,@indicator_code,@name,@scenario,@boundary_code,@object_code,@indicator,@unit,@kind,@metric_type,@method_code,@layer,@reuse_of,@status,@owner,@meaning,@payload,@created_at,@updated_at)')
+  const familyStmt = db.prepare('INSERT OR IGNORE INTO formula_lib_family (family_code,indicator_code,name,scenario,boundary_code,object_code,indicator,unit,kind,metric_type,layer,reuse_of,status,owner,meaning,payload,created_at,updated_at) VALUES (@family_code,@indicator_code,@name,@scenario,@boundary_code,@object_code,@indicator,@unit,@kind,@metric_type,@layer,@reuse_of,@status,@owner,@meaning,@payload,@created_at,@updated_at)')
   ;(data.V2_FAMILIES || []).forEach(f => familyStmt.run({
     family_code: f.familyCode,
     indicator_code: f.indicatorCode || '',
@@ -38,7 +38,6 @@ function seedFormulaLibrary(db) {
     unit: f.unit || '',
     kind: f.kind || '',
     metric_type: f.metricType || '',
-    method_code: f.method || '',
     layer: f.layer || '',
     reuse_of: f.reuseOf || '',
     status: f.familyStatus || '',
