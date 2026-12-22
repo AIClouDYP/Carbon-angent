@@ -1,0 +1,1657 @@
+{
+  "code": "ISO 14067:2018",
+  "name": "ISO 14067:2018 温室气体 产品碳足迹 量化要求和指南",
+  "type": "国际标准",
+  "issuer": "国际标准化组织（ISO）",
+  "year": "2018",
+  "yearNum": 2018,
+  "version": "2018",
+  "scenarios": [
+    "PCF"
+  ],
+  "scope": "规定了产品碳足迹（CFP）及产品部分碳足迹（部分CFP）量化和通报的原则、要求和指南；仅涉及气候变化单一影响类别，适用于商品和服务。",
+  "scopeExcluded": "不评估社会或经济方面及其他生命周期环境影响；碳抵消相关内容不属于本文件范围，CFP量化阶段不得纳入碳抵消。",
+  "status": "现行",
+  "parseStatus": "effective",
+  "desc": "ISO 14067:2018 产品碳足迹量化通用国际标准中文版。核心包括CFP/部分CFP、功能单位与声明单位、PCR/CFP-PCR优先级、系统边界与截止、数据质量与时间边界、分配和循环利用、电力/土地利用/飞机等特殊处理、GWP100及生物碳特征化、研究报告与关键审查。本次按「标准解析」Skill 对43页原文进行页面OCR与结构化解析，已完成入库登记。",
+  "sourceFile": "ISO_14067-2018.pdf",
+  "sourcePath": "98输出材料/10政策标准库/标准文件/ISO_14067-2018.pdf",
+  "structured": {
+    "kind": "accounting",
+    "scenarioKind": "PCF",
+    "parseMeta": {
+      "source": "standard-parsing-ai-assisted",
+      "skillId": "standard-parsing",
+      "skillName": "标准解析",
+      "fileName": "ISO_14067-2018.pdf",
+      "sourceFiles": [
+        {
+          "name": "ISO_14067-2018.pdf",
+          "role": "main",
+          "size": 402616
+        }
+      ],
+      "parsedAt": "2026-12-21T00:00:00.000Z",
+      "extraction": "PDF 中文嵌入字体编码损坏，采用页面 OCR 恢复正文；按目录、章节、条款和附录校核。",
+      "editionNote": "第一版，2018-08；取消并替代 ISO/TS 14067:2013；正文覆盖第1~8章及附录A~D。"
+    },
+    "params": [
+      {
+        "key": "lifecycleScope",
+        "value": "产品生命周期（原材料获取、设计、生产、运输/交付、使用、寿命终止处理）；可选择部分CFP的选定阶段或过程",
+        "clauseRefs": [
+          "3.1.4.2",
+          "5.2",
+          "6.1"
+        ]
+      },
+      {
+        "key": "unitType",
+        "value": "功能单元（CFP）或声明单元（部分CFP）",
+        "clauseRefs": [
+          "6.3.3"
+        ]
+      },
+      {
+        "key": "unitDetail",
+        "value": "功能或声明单元应明确、可量化；采用CFP-PCR时使用其规定单位；声明单位只能用于部分CFP",
+        "clauseRefs": [
+          "6.3.3"
+        ]
+      },
+      {
+        "key": "allowedScopes",
+        "value": [
+          "cradle-to-grave",
+          "cradle-to-gate",
+          "partial-cfp"
+        ],
+        "clauseRefs": [
+          "5.2",
+          "6.1",
+          "6.3.4"
+        ]
+      },
+      {
+        "key": "modelStages",
+        "value": [
+          "原材料获取",
+          "设计",
+          "生产",
+          "运输/交付",
+          "使用",
+          "寿命终止处理"
+        ],
+        "clauseRefs": [
+          "3.1.4.2",
+          "5.2"
+        ]
+      },
+      {
+        "key": "factorPriority",
+        "value": [
+          "现场特定数据",
+          "经第三方审查的非现场特定主要数据",
+          "有依据的次级数据"
+        ],
+        "clauseRefs": [
+          "6.3.5"
+        ]
+      },
+      {
+        "key": "dqrDimensions",
+        "value": [
+          "时间范围",
+          "地理覆盖",
+          "技术范围",
+          "精度",
+          "完整性",
+          "代表性",
+          "一致性",
+          "再现性",
+          "数据来源",
+          "不确定性"
+        ],
+        "clauseRefs": [
+          "6.3.5"
+        ]
+      },
+      {
+        "key": "gwpTimeHorizon",
+        "value": 100,
+        "clauseRefs": [
+          "6.5.1"
+        ]
+      },
+      {
+        "key": "gwpSource",
+        "value": "最新IPCC全球变暖潜势（含碳反馈）",
+        "clauseRefs": [
+          "6.5.1"
+        ]
+      },
+      {
+        "key": "cutoffThreshold",
+        "value": "标准未规定统一数值；在目标和范围阶段定义一致的截止标准并说明理由",
+        "clauseRefs": [
+          "6.3.4.1",
+          "6.3.4.3"
+        ]
+      },
+      {
+        "key": "allocationRule",
+        "value": "优先避免分配；无法避免时优先按物理关系，其次按经济价值等其他关系；回收按闭环/开环区分",
+        "clauseRefs": [
+          "6.4.6.1",
+          "6.4.6.2",
+          "6.4.6.3"
+        ]
+      },
+      {
+        "key": "timeBoundary",
+        "value": "应规定并证明CFP量化值具有代表性的时段，考虑年度内和年度间变化",
+        "clauseRefs": [
+          "6.3.6"
+        ]
+      },
+      {
+        "key": "biogenicFactor",
+        "value": {
+          "removal": -1,
+          "emission": 1,
+          "unit": "kgCO2e/kgCO2"
+        },
+        "clauseRefs": [
+          "6.5.2"
+        ]
+      },
+      {
+        "key": "reportTemplate",
+        "value": "ISO-14067-CFP-REPORT",
+        "clauseRefs": [
+          "7.1",
+          "7.3"
+        ]
+      }
+    ],
+    "mappings": [
+      {
+        "indicator": "CFP",
+        "dataSource": "产品生命周期温室气体清单",
+        "factorCategory": "GWP100/特征化因子",
+        "formula": "Σ(温室气体质量 × GWP100)",
+        "clauseRef": "6.5.1"
+      },
+      {
+        "indicator": "化石与生物温室气体排放/清除",
+        "dataSource": "生命周期清单",
+        "factorCategory": "化石/生物碳源与汇",
+        "formula": "按GWP/特征因子换算",
+        "clauseRef": "6.4.9.2、6.5.1"
+      },
+      {
+        "indicator": "电力排放",
+        "dataSource": "电力供应、合同工具或电网组合",
+        "factorCategory": "供应商特定电力或相关电网排放因子",
+        "formula": "电力活动数据 × 相应生命周期排放因子",
+        "clauseRef": "6.4.9.4"
+      },
+      {
+        "indicator": "直接土地利用变化",
+        "dataSource": "土地利用变化活动与碳储量数据",
+        "factorCategory": "IPCC/国际公认方法",
+        "formula": "按DLUC方法核算净排放/清除",
+        "clauseRef": "6.4.9.5"
+      },
+      {
+        "indicator": "飞机运输排放",
+        "dataSource": "航空运输活动数据",
+        "factorCategory": "飞机GHG排放因子",
+        "formula": "航空活动 × 排放因子；航空倍增器单独报告",
+        "clauseRef": "6.4.9.7"
+      }
+    ],
+    "dimensions": [
+      {
+        "key": "principle",
+        "name": "基本原则与术语",
+        "label": "基本原则与术语",
+        "desc": "核算原则/术语定义/适用范围",
+        "type": "list",
+        "points": [
+          {
+            "text": "本文件规定了量化和通报产品碳足迹（CFP）的原则、要求和指南，也规定了产品部分碳足迹（部分CFP）量化的要求和指南；仅阐明气候变化一个影响类别，不涵盖碳抵消、社会或经济方面及其他生命周期影响。、",
+            "clauseRefs": [
+              "1 范围",
+              "6.3.4.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "产品碳足迹（CFP）是产品系统中温室气体排放量与清除量之和，以二氧化碳当量表示，基于使用气候变化单一影响类别的生命周期评价。",
+            "clauseRefs": [
+              "3.1.1.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "产品部分碳足迹（部分CFP）是产品系统中一个或多个选定过程的温室气体排放量与清除量之和，以二氧化碳当量表示，并基于生命周期中选定的阶段或过程。",
+            "clauseRefs": [
+              "3.1.1.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "产品碳足迹研究包括CFP或部分CFP的量化和报告；CFP研究报告记录研究、提出结果并说明研究中所作决定，且应证明符合本文件规定。、、",
+            "clauseRefs": [
+              "3.1.1.4",
+              "3.1.1.5",
+              "7.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "温室气体指大气中吸收并发出特定波长红外辐射的气体；CFP或部分CFP不包括水蒸气和臭氧，也不包括反照率和黑碳、气溶胶等短寿命辐射强迫因子。",
+            "clauseRefs": [
+              "3.1.2.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "二氧化碳当量通过将温室气体质量乘以相应GWP或GTP换算；本文件默认用100年GWP表征气候变化影响，其他时间范围应单独报告。、、、",
+            "clauseRefs": [
+              "3.1.2.2",
+              "3.1.2.3",
+              "3.1.2.4",
+              "6.5.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "生命周期覆盖原材料获取、设计、生产、运输/交付、使用和寿命终止处理；产品系统的单元过程应按生命周期阶段划分，排放和清除应分配到其发生的阶段。、、",
+            "clauseRefs": [
+              "3.1.4.2",
+              "5.2",
+              "6.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "生命周期评价包括目标与范围定义、生命周期清单分析、生命周期影响评价和生命周期解释四阶段，CFP研究应按迭代方式实施。、、~",
+            "clauseRefs": [
+              "5.4",
+              "6.1",
+              "6.3",
+              "6.6"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP研究遵循相关性、完整性、一致性、连贯性、精确度、透明度和避免重复计算等原则，并采用生命周期视角、相对方法和功能/申报单位。~",
+            "clauseRefs": [
+              "5.1",
+              "5.12"
+            ],
+            "verified": false
+          },
+          {
+            "text": "相关性要求选择与预期应用和目标受众相关的数据和方法；完整性要求纳入所有对CFP有重大贡献的排放和清除；一致性要求研究全过程以相同方式应用假设、方法和数据。、、",
+            "clauseRefs": [
+              "5.6",
+              "5.7",
+              "5.8"
+            ],
+            "verified": false
+          },
+          {
+            "text": "连贯性要求采用产品类别公认的方法、标准和指南；精确度要求量化结果准确、可验证、相关、不误导并尽量减少偏差和不确定性；透明度要求披露假设、方法和数据来源。、、",
+            "clauseRefs": [
+              "5.9",
+              "5.10",
+              "5.11"
+            ],
+            "verified": false
+          },
+          {
+            "text": "避免重复计算要求在产品系统内避免重复计算温室气体排放量和清除量，尤其应遵循电力合同工具和电网组合的防重复计算要求。、",
+            "clauseRefs": [
+              "5.12",
+              "6.4.9.4"
+            ],
+            "verified": false
+          },
+          {
+            "text": "初始数据是通过直接测量或基于直接测量值计算得到的量化值；现场特定数据是在产品系统中获得的主要数据；次级数据是不符合初始数据要求的数据，可来自数据库、文献、默认因子或估计。~",
+            "clauseRefs": [
+              "3.1.6.1",
+              "3.1.6.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "不确定性包括参数不确定性、情景不确定性和模型不确定性；CFP解释应评估并披露不确定性。、",
+            "clauseRefs": [
+              "3.1.6.4",
+              "6.6"
+            ],
+            "verified": false
+          },
+          {
+            "text": "生物质不包括埋在地质构造中的材料和转化为化石材料的材料，本文件中的生物质不包括泥炭；生物碳来自生物质，化石碳存在于煤、石油、天然气和泥炭等化石材料中。~",
+            "clauseRefs": [
+              "3.1.7.1",
+              "3.1.7.3"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "objective",
+        "name": "研究目的与核算对象",
+        "label": "研究目的与核算对象",
+        "desc": "研究目的/产品描述/功能单位/声明单位/参考流",
+        "type": "list",
+        "points": [
+          {
+            "text": "开展CFP研究的总体目标是根据截止标准量化产品生命周期或选定过程中所有重要温室气体排放和清除，计算产品对全球变暖的潜在贡献并以二氧化碳当量表示。",
+            "clauseRefs": [
+              "6.3.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "确定CFP研究目标时应明确预期应用、开展研究的原因、目标受众，以及符合ISO 14026的CFP或部分CFP信息预期通信。",
+            "clauseRefs": [
+              "6.3.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP研究范围应与目标一致，并描述拟研究系统及其功能、功能/声明单元、系统边界与地理范围、数据与数据质量、时间界限、使用与寿命终止假设、分配程序、特定温室气体处理、研究报告、关键审查类型和研究局限性。",
+            "clauseRefs": [
+              "6.3.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "比较研究应遵循附件B；如因不可预见限制而修改范围，应记录修改及解释。、",
+            "clauseRefs": [
+              "6.3.2",
+              "附件B"
+            ],
+            "verified": false
+          },
+          {
+            "text": "功能单元或声明单元应明确、可量化，并与CFP研究的目标和范围一致；功能单元用于CFP，声明单位只能用于部分CFP。",
+            "clauseRefs": [
+              "6.3.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "采用CFP-PCR时，功能/声明单位应使用CFP-PCR规定的单位；选定功能/声明单位后应定义相关基准流。",
+            "clauseRefs": [
+              "6.3.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "产品系统比较应以相同功能单元为基础；如省略的生命周期阶段相同，允许基于部分CFP（声明单位）比较，且声明单位比较只能用于企业对企业的目的。、",
+            "clauseRefs": [
+              "6.3.3",
+              "附件B"
+            ],
+            "verified": false
+          },
+          {
+            "text": "如果比较功能单元时未考虑任何产品系统的附加功能，应解释和记录这些遗漏，或将相关附加功能加入其他产品系统边界。",
+            "clauseRefs": [
+              "6.3.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "一吨钢等功能不足以唯一确定的产品可使用声明单位；功能单元和基准流选择应避免比较偏差。",
+            "clauseRefs": [
+              "6.3.3 实例1、实例2"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "pcr",
+        "name": "产品类别规则与行业要求",
+        "label": "产品类别规则与行业要求",
+        "desc": "PCR/行业核算规则/产品特定要求/标准优先级",
+        "type": "list",
+        "points": [
+          {
+            "text": "存在相关PCR或CFP-PCR时，应采用符合ISO/TS 14027或相关行业国际标准、符合本文件第6.3~6.5条并适合应用组织的PCR或CFP-PCR。",
+            "clauseRefs": [
+              "6.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "如果存在多套相关PCR或CFP-PCR，应用本文件的组织应审查系统边界、模块化、分配和数据质量等并合理选择采用哪一套。",
+            "clauseRefs": [
+              "6.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "满足本文件全部相关要求的PCR等同于CFP-PCR；CFP研究使用CFP-PCR时，应按其要求进行量化。",
+            "clauseRefs": [
+              "6.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "不存在相关CFP-PCR时，可采用与特定产品或材料类别相关的国际商定行业文件，前提是文件符合本文件要求且被应用组织认为适当。",
+            "clauseRefs": [
+              "6.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "本文件可能与ISO 14026、ISO/TS 14027、ISO 14064-3、ISO 14065、ISO 14066及ISO/TR 14049等文件配套使用，分别涉及足迹沟通、PCR、核查、验证机构/团队和回收分配示例。、、、、",
+            "clauseRefs": [
+              "引言",
+              "2",
+              "6.2",
+              "8",
+              "附录D"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "boundary",
+        "name": "系统边界与生命周期",
+        "label": "系统边界与生命周期",
+        "desc": "生命周期阶段/系统边界/过程识别/截断原则/排除条件",
+        "type": "list",
+        "points": [
+          {
+            "text": "系统边界确定哪些单元过程纳入CFP研究；边界选择应符合研究目标，并识别和解释建立边界的标准，如截止标准。",
+            "clauseRefs": [
+              "6.3.4.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "只有当生命周期阶段、过程、输入或输出不会显著改变CFP研究总体结论时才允许排除；应明确说明排除决定、原因和影响，并说明重要性阈值。",
+            "clauseRefs": [
+              "6.3.4.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP和部分CFP不包括碳抵消；与碳抵消无关的温室气体清除可以计入系统边界。",
+            "clauseRefs": [
+              "6.3.4.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "量化应纳入对CFP有显著贡献的单元过程的所有排放和清除；目标与范围阶段应确定哪些过程需详细评估、哪些过程可用次级数据、哪些过程可以合并。",
+            "clauseRefs": [
+              "6.3.4.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "原则上应包括分析系统所有过程和流程；个别材料或能量流对碳足迹不重要时可按一致截止标准排除，并作为数据排除报告；截止标准的影响应评估并描述。",
+            "clauseRefs": [
+              "6.3.4.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "使用阶段从指定用户拥有成品开始，到产品准备处理、再利用、回收或能量回收结束；使用概况应代表选定市场的实际使用模式，使用寿命信息应可验证。",
+            "clauseRefs": [
+              "6.3.7"
+            ],
+            "verified": false
+          },
+          {
+            "text": "使用概况无其他依据时，可依据CFP-PCR、国际/国家/行业指南或选定市场的记录使用模式确定；无法确定时应说明假设，重要假设需开展敏感性分析。",
+            "clauseRefs": [
+              "6.3.7"
+            ],
+            "verified": false
+          },
+          {
+            "text": "报废阶段从产品准备处理、回收、不同用途再利用或能量回收时开始；报废过程可包括收集运输、回收准备、拆解、粉碎分类、材料回收、有机回收、能量回收、焚烧和填埋维护等。",
+            "clauseRefs": [
+              "6.3.8"
+            ],
+            "verified": false
+          },
+          {
+            "text": "报废情景应基于最佳可用信息和现有技术、反映当前市场并代表最可能的备选方案之一，或评估多个情景；所有相关假设应记录在CFP研究报告。",
+            "clauseRefs": [
+              "6.3.8"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "data",
+        "name": "数据收集与质量管理",
+        "label": "数据收集与质量管理",
+        "desc": "初级数据/次级数据/数据来源/时间地域技术代表性/数据质量评价",
+        "type": "list",
+        "points": [
+          {
+            "text": "对组织具有财务或运营控制的单个过程应收集现场特定数据，数据应代表收集数据的过程；最重要且不受控制的单元流程也应使用现场特定数据。",
+            "clauseRefs": [
+              "6.3.5"
+            ],
+            "verified": false
+          },
+          {
+            "text": "本文件注中，最重要的过程指共同贡献至少80%CFP的过程（从截止后最大到最小贡献排序）。",
+            "clauseRefs": [
+              "6.3.5 注1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "现场特定数据不可行时，应使用已接受第三方审查的非现场特定主要数据；次级数据只能用于主要数据不可行的输入输出或次要过程，并应证明和记录理由。",
+            "clauseRefs": [
+              "6.3.5"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP研究应使用尽可能减少偏差和不确定性的最佳质量数据；数据质量应同时具有定量和定性特征，包括时间、地理、技术、精度、完整性、代表性、一致性、再现性、来源和不确定性。",
+            "clauseRefs": [
+              "6.3.5"
+            ],
+            "verified": false
+          },
+          {
+            "text": "数据质量评估应采用两步法：按数据质量要求描述CFP研究，并依据时间、地理、技术和精度等要求评估数据。",
+            "clauseRefs": [
+              "6.3.5"
+            ],
+            "verified": false
+          },
+          {
+            "text": "开展CFP研究的组织应有管理和保留数据的系统，持续改进数据一致性和质量，并控制文件化信息。",
+            "clauseRefs": [
+              "6.3.5"
+            ],
+            "verified": false
+          },
+          {
+            "text": "数据时间边界是CFP量化值具有代表性的时段，应规定和证明；收集数据应考虑年度内和年度间变化，使用能代表所选时段趋势的值。",
+            "clauseRefs": [
+              "6.3.6"
+            ],
+            "verified": false
+          },
+          {
+            "text": "与季节或特定时段相关的过程应涵盖产品生命周期中的特定时段；该时段之外发生的相关活动也应纳入产品系统。",
+            "clauseRefs": [
+              "6.3.6"
+            ],
+            "verified": false
+          },
+          {
+            "text": "LCI数据收集应覆盖系统边界内所有单元过程，并收集纳入清单的定性和定量数据；重要单元过程应记录在CFP研究报告。",
+            "clauseRefs": [
+              "6.4.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "数据验证应通过质量平衡、能量平衡和/或排放因子比较等方法确认满足数据质量要求；各单元过程应进行数据有效性检查。",
+            "clauseRefs": [
+              "6.4.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "每个单元过程应确定适当流量，将输入输出数据与基准流、功能单位或声明单位关联，并在汇总系统输入输出时保持与CFP研究目标一致。",
+            "clauseRefs": [
+              "6.4.4"
+            ],
+            "verified": false
+          },
+          {
+            "text": "应基于敏感性分析细化系统边界，记录细化过程和结果，以纳入重要输入输出并排除不显著过程。",
+            "clauseRefs": [
+              "6.4.5"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "allocation",
+        "name": "分配原则与特殊处理",
+        "label": "分配原则与特殊处理",
+        "desc": "多产品分配/联产品/回收利用/生物源碳/土地利用变化/电力处理",
+        "type": "list",
+        "points": [
+          {
+            "text": "输入输出应按明确规定且合理的分配程序分配给不同产品；单元过程分配后的输入输出之和应等于分配前之和，存在多个备选程序时应开展敏感性分析。",
+            "clauseRefs": [
+              "6.4.6.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "分配应优先尽可能避免：分离共享单元过程并分别收集数据，或扩展产品系统以包含协同产品的附加功能；步骤1不是分配过程的一部分。",
+            "clauseRefs": [
+              "6.4.6.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "无法避免分配时，应优先按反映产品和功能间潜在物理关系的方式分配；物理关系不能单独建立时，可按反映其他关系的方式分配，例如按经济价值比例，并仅将投入和产出分配给副产品。",
+            "clauseRefs": [
+              "6.4.6.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "分配程序应统一适用于研究产品的类似输入输出；当产出既有副产品又有废物时，应确定二者比例并仅向副产品分配。",
+            "clauseRefs": [
+              "6.4.6.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "再利用和循环利用适用6.4.6.1和6.4.6.2的分配原则，并应考虑材料固有特性变化以及原产品系统与后续产品系统之间的共享过程。",
+            "clauseRefs": [
+              "6.4.6.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "闭环分配适用于闭环系统，也适用于回收材料固有特性未改变的开环系统；材料固有特性改变的开环系统适用开环分配程序。",
+            "clauseRefs": [
+              "6.4.6.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "开环共享过程的分配基础可行时依次考虑物理性质（如质量）、经济价值（如回收材料与原材料市场价值关系）和回收材料后续使用数量。",
+            "clauseRefs": [
+              "6.4.6.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP用于绩效跟踪时，应在不同时间点评估；对功能或声明单位相同的产品计算随时间变化，并保持系统边界、分配、数据管理方法和PCR等一致；两次评估间隔不应短于数据时间边界。",
+            "clauseRefs": [
+              "6.4.7"
+            ],
+            "verified": false
+          },
+          {
+            "text": "使用阶段和/或寿命终止阶段的温室气体排放或清除超过10年（相关PCR另有规定除外）时，应说明其相对于产品生产年份的时间，并在CFP研究报告中单独记录；计算时间效应的方法应说明并证明。",
+            "clauseRefs": [
+              "6.4.8"
+            ],
+            "verified": false
+          },
+          {
+            "text": "化石碳源和生物碳源的温室气体排放与清除均须纳入清单，并分别记录在CFP研究报告中。",
+            "clauseRefs": [
+              "6.4.9.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "从摇篮到大门研究应提供产品生物碳含量信息，因其可能与剩余价值链相关。",
+            "clauseRefs": [
+              "6.4.9.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "用电相关排放应包括电力供应系统生命周期排放（上游、发电、输配电损失和下游废物处理等）；同一方法适用于购买和销售的加热、冷却能源及压缩空气。",
+            "clauseRefs": [
+              "6.4.9.4.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "内部生产并提供给研究产品使用的电力，其生命周期数据应归于该产品；能提供特定电力产品且保证不重复计算的供应商，应使用该电力数据，否则使用国家电网相关排放数据。、",
+            "clauseRefs": [
+              "6.4.9.4.2",
+              "6.4.9.4.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "供应商能通过合同工具保证电力产品时，应使用供应商特定电力生命周期数据；合同工具需传递发电机信息、采用独特索赔、由报告实体追踪/赎回/注销、时间匹配并位于相关国家或互联市场边界内。",
+            "clauseRefs": [
+              "6.4.9.4.4"
+            ],
+            "verified": false
+          },
+          {
+            "text": "没有供应商特定电力信息时，应使用相关电网温室气体排放，电网应反映地区用电并排除先前已归属电力；合同工具可包括能源属性证书、REC、GO或绿色能源证书。",
+            "clauseRefs": [
+              "6.4.9.4.4"
+            ],
+            "verified": false
+          },
+          {
+            "text": "过去几十年内因直接土地利用变化（DLUC）产生的温室气体排放和清除应按国际公认方法（如IPCC国家温室气体清单指南）评估并纳入CFP，净DLUC排放和清除应单独记录。",
+            "clauseRefs": [
+              "6.4.9.5"
+            ],
+            "verified": false
+          },
+          {
+            "text": "土地利用变化评估应记录基准土地利用选择、选定时间段和假设；涉及作物或树木种植的过程至少应包括一个完整轮作周期；一旦存在国际商定程序，间接土地利用变化（ILUC）应纳入CFP。",
+            "clauseRefs": [
+              "6.4.9.5"
+            ],
+            "verified": false
+          },
+          {
+            "text": "通过土壤和生物量碳储量变化导致的土地利用排放和清除应评估并纳入CFP；未评估土壤和生物量碳储量变化时应说明理由；土地管理变化应与参考土地利用比较并单独记录。",
+            "clauseRefs": [
+              "6.4.9.6"
+            ],
+            "verified": false
+          },
+          {
+            "text": "改良土地利用做法导致土壤或生物量碳净增加时，在解决其永久性的前提下可纳入CFP和部分CFP；涉及种植作物或树木的过程至少应包括一个完整轮作周期。",
+            "clauseRefs": [
+              "6.4.9.6"
+            ],
+            "verified": false
+          },
+          {
+            "text": "飞机运输温室气体排放应纳入CFP并单独记录；使用航空倍增器时，其效果不应纳入CFP，应与来源一起单独报告。",
+            "clauseRefs": [
+              "6.4.9.7"
+            ],
+            "verified": false
+          },
+          {
+            "text": "表1和图3汇总化石与生物温室气体排放/清除、直接和间接土地利用变化、土地利用、产品生物碳、飞机排放等特定组分的纳入与单独记录要求。",
+            "clauseRefs": [
+              "6.4.9.8 表1、图3"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "method",
+        "name": "核算方法与结果评价",
+        "label": "核算方法与结果评价",
+        "desc": "核算方法/量化要求/GWP/结果解释/不确定性分析",
+        "type": "list",
+        "points": [
+          {
+            "text": "CFP影响评估应通过将温室气体质量乘以IPCC给出的100年GWP（含碳反馈）计算，单位kgCO₂e/kg；CFP是各项计算影响之和。",
+            "clauseRefs": [
+              "6.5.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "如果IPCC修改GWP值，应在计算CFP时使用最新值，除非另有说明并证明；其他时间范围GWP和GTP可用于GWP100之外，但应单独报告。",
+            "clauseRefs": [
+              "6.5.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "生物碳影响评估中，进入产品系统的二氧化碳移除在LCIA中应表征为-1 kgCO₂e/kgCO₂；生物CO₂排放表征为+1 kgCO₂e/kgCO₂；化石和生物甲烷应使用符合最新IPCC报告的特征因子。",
+            "clauseRefs": [
+              "6.5.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP解释应识别重大生命周期阶段、单元过程或流程，考虑完整性、一致性和敏感性分析，并形成结论、限制和建议。",
+            "clauseRefs": [
+              "6.6"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP解释应评估不确定性、记录所选分配程序、确定研究局限，并开展重要输入输出和方法选择的敏感性分析，包括替代使用概况和寿命终止情景影响。",
+            "clauseRefs": [
+              "6.6"
+            ],
+            "verified": false
+          },
+          {
+            "text": "解释应根据CFP研究目标和范围进行，说明所选分配程序、局限和对最终结果的建议及其后果。",
+            "clauseRefs": [
+              "6.6"
+            ],
+            "verified": false
+          },
+          {
+            "text": "回收处理附录D说明闭环和开环分配的可能程序，包括闭环公式D.1、开环公式D.2~D.6，以及循环利用信用额和回收率/分配因子A的处理。",
+            "clauseRefs": [
+              "附录D"
+            ],
+            "verified": false
+          }
+        ]
+      },
+      {
+        "key": "report",
+        "name": "报告披露与核查要求",
+        "label": "报告披露与核查要求",
+        "desc": "报告内容/信息披露/第三方核查/结果声明",
+        "type": "list",
+        "points": [
+          {
+            "text": "CFP研究报告应描述CFP或部分CFP研究，并证明已满足本文件规定；结果和结论应无偏见记录，结果、数据、方法、假设和生命周期解释应透明并足够详细。",
+            "clauseRefs": [
+              "7.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP研究报告的类型和格式应在目标与范围定义阶段确定，报告应允许以符合研究目标的方式使用结果和解释。",
+            "clauseRefs": [
+              "7.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP或部分CFP量化结果应按每个功能或申报单位记录CO₂e质量；以下GHG值应单独记录：主要生命周期阶段排放/清除及相对贡献、化石净排放/清除、生物排放/清除、DLUC排放/清除、飞机运输排放。",
+            "clauseRefs": [
+              "7.2"
+            ],
+            "verified": false
+          },
+          {
+            "text": "如计算，还应单独记录ILUC排放/清除、土地利用排放/清除、适用时的电网敏感性结果、产品生物碳含量和GTP100计算CFP；小岛屿发展中国家合同工具情形应报告附加信息。、",
+            "clauseRefs": [
+              "7.2",
+              "6.4.9.4.4"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP研究报告必含：功能/声明单位与基准流、系统边界及基本流、单元过程处理标准、重要单元过程清单、数据源、温室气体清单、特征化因素、截止标准、分配程序、排放/清除时间、数据说明、敏感性/不确定性、电力处理、解释结论和局限。",
+            "clauseRefs": [
+              "7.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP研究报告还应披露价值选择理由、范围修改及排除、生命周期阶段描述、使用概况和寿命终止情景、替代情景影响、代表时段、PCR/补充要求及绩效跟踪说明（如适用）。",
+            "clauseRefs": [
+              "7.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP研究报告可选信息包括符合附件B的信息和CFP研究结果的图示。",
+            "clauseRefs": [
+              "7.4"
+            ],
+            "verified": false
+          },
+          {
+            "text": "编制CFP研究报告时，关键审查有助于理解和提高CFP可信度；关键审查应按第8章及ISO/TS 14071等相关要求实施。",
+            "clauseRefs": [
+              "8"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP局限性主要包括仅关注气候变化单一影响类别以及LCA方法相关限制；这些局限的后果应反映在CFP研究报告。",
+            "clauseRefs": [
+              "附录A.1"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP结果通常不是比较的可靠依据；只有至少满足附件B要求并符合相关足迹沟通方案要求时，才可用于比较。、",
+            "clauseRefs": [
+              "附录A.3",
+              "附件B"
+            ],
+            "verified": false
+          },
+          {
+            "text": "不同产品CFP比较应采用相同产品类别、功能单元、等效系统边界、数据描述、输入输出纳入标准、数据质量要求、使用与寿命终止假设、特定温室气体处理、单位和GWP等。",
+            "clauseRefs": [
+              "附件B"
+            ],
+            "verified": false
+          },
+          {
+            "text": "组织制定CFP系统方法时应描述活动顺序及相互作用，明确职责权限、资源和能力，建立程序确保运行、控制和监控有效，并识别方法过时或代表性风险。、",
+            "clauseRefs": [
+              "附录C.2",
+              "附录C.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP系统方法说明应包括数据收集、数据信息管理、系统方法验证和使用系统方法对产品执行CFP；系统方法应在正确性和代表性方面验证，并按计划间隔内部评估。",
+            "clauseRefs": [
+              "附录C.3"
+            ],
+            "verified": false
+          },
+          {
+            "text": "CFP系统方法程序应规定PCR来源和版本、项目运营者附加要求、具体活动（数据收集、量化、关键审查或外部CFP验证）及保持CFP有效性和代表性的方式。",
+            "clauseRefs": [
+              "附录C.4"
+            ],
+            "verified": false
+          },
+          {
+            "text": "附件D给出回收处理示例：闭环分配程序在材料特性未变时避免分配；开环程序按物理性质、经济价值或后续使用数量处理，并讨论回收率、分配因子A及循环信用额。~",
+            "clauseRefs": [
+              "附录D.2",
+              "D.4"
+            ],
+            "verified": false
+          }
+        ]
+      }
+    ],
+    "formulas": [
+      {
+        "code": "ISO-14067-01",
+        "name": "产品碳足迹影响总量",
+        "expression": "CFP = Σ(温室气体质量_i × GWP100_i)",
+        "resultIndicator": "产品碳足迹",
+        "resultUnit": "kgCO₂e/功能单位",
+        "paramRefs": [],
+        "paramRefsText": "",
+        "clauseRef": "6.5.1",
+        "verified": false
+      },
+      {
+        "code": "ISO-14067-02",
+        "name": "化石/生物甲烷影响",
+        "expression": "影响 = 质量 × 最新IPCC特征因子",
+        "resultIndicator": "化石/生物甲烷排放影响",
+        "resultUnit": "kgCO₂e/kg",
+        "paramRefs": [],
+        "paramRefsText": "",
+        "clauseRef": "6.5.2",
+        "verified": false
+      },
+      {
+        "code": "ISO-14067-03",
+        "name": "生物CO₂移除特征化",
+        "expression": "影响 = -1 × 生物CO₂移除量",
+        "resultIndicator": "生物碳移除",
+        "resultUnit": "kgCO₂e/kgCO₂",
+        "paramRefs": [],
+        "paramRefsText": "",
+        "clauseRef": "6.5.2",
+        "verified": false
+      },
+      {
+        "code": "ISO-14067-04",
+        "name": "生物CO₂排放特征化",
+        "expression": "影响 = +1 × 生物CO₂排放量",
+        "resultIndicator": "生物碳排放",
+        "resultUnit": "kgCO₂e/kgCO₂",
+        "paramRefs": [],
+        "paramRefsText": "",
+        "clauseRef": "6.5.2",
+        "verified": false
+      },
+      {
+        "code": "ISO-14067-05",
+        "name": "闭环回收分配（D.1）",
+        "expression": "E_M = E_V + E_EoL - R × E_V",
+        "resultIndicator": "原材料获取和寿命终止相关排放",
+        "resultUnit": "kgCO₂e",
+        "paramRefs": [],
+        "paramRefsText": "",
+        "clauseRef": "附录D.3 D.1",
+        "verified": false
+      },
+      {
+        "code": "ISO-14067-06",
+        "name": "开环回收分配（D.2）",
+        "expression": "E_M = E_V + E_EoL - R × A × E_V",
+        "resultIndicator": "开环回收相关排放",
+        "resultUnit": "kgCO₂e",
+        "paramRefs": [],
+        "paramRefsText": "",
+        "clauseRef": "附录D.4 D.2",
+        "verified": false
+      },
+      {
+        "code": "ISO-14067-07",
+        "name": "100%回收材料开环（D.3）",
+        "expression": "E_M = E_PP + E_EoL + (1 - R) × A × E_V",
+        "resultIndicator": "100%回收材料开环排放",
+        "resultUnit": "kgCO₂e",
+        "paramRefs": [],
+        "paramRefsText": "",
+        "clauseRef": "附录D.4 D.3",
+        "verified": false
+      },
+      {
+        "code": "ISO-14067-08",
+        "name": "100%回收材料开环（D.4）",
+        "expression": "E_M = E_PP + E_EoL + (1 - R) × A × E_V",
+        "resultIndicator": "100%回收材料开环排放",
+        "resultUnit": "kgCO₂e",
+        "paramRefs": [],
+        "paramRefsText": "",
+        "clauseRef": "附录D.4 D.4",
+        "verified": false
+      },
+      {
+        "code": "ISO-14067-09",
+        "name": "混合材料开环（D.5/D.6）",
+        "expression": "E_M = ...`（原PDF公式图层缺失，无法可靠恢复）",
+        "resultIndicator": "混合材料开环排放",
+        "resultUnit": "kgCO₂e",
+        "paramRefs": [],
+        "paramRefsText": "",
+        "clauseRef": "附录D.4 D.5、D.6",
+        "verified": false
+      }
+    ],
+    "parameters": [
+      {
+        "key": "GHG_i",
+        "name": "温室气体质量",
+        "definition": "产品系统中释放或移除的第i种温室气体质量。",
+        "unit": "kg",
+        "source": "清单数据",
+        "value": "未规定",
+        "clauseRef": "6.5.1",
+        "verified": false
+      },
+      {
+        "key": "GWP100_i",
+        "name": "100年全球变暖潜势",
+        "definition": "将温室气体质量换算为二氧化碳当量的IPCC 100年GWP，含碳反馈。",
+        "unit": "kgCO₂e/kg",
+        "source": "最新IPCC报告",
+        "value": "未规定（使用最新IPCC值）",
+        "clauseRef": "6.5.1",
+        "verified": false
+      },
+      {
+        "key": "CFP",
+        "name": "产品碳足迹",
+        "definition": "产品系统中温室气体排放量与清除量之和，以CO₂e表示。",
+        "unit": "kgCO₂e/功能单位",
+        "source": "按6.5.1计算",
+        "value": "未规定",
+        "clauseRef": "3.1.1.1、6.5.1",
+        "verified": false
+      },
+      {
+        "key": "E_M",
+        "name": "回收相关排放",
+        "definition": "与原材料获取和报废回收相关的温室气体排放量。",
+        "unit": "kgCO₂e",
+        "source": "按附录D公式",
+        "value": "未规定",
+        "clauseRef": "附录D.3、D.4",
+        "verified": false
+      },
+      {
+        "key": "E_V",
+        "name": "原生材料排放",
+        "definition": "从自然资源提取或生产产品所需原材料产生的温室气体排放，视作全部为初级材料。",
+        "unit": "kgCO₂e",
+        "source": "生命周期清单",
+        "value": "未规定",
+        "clauseRef": "附录D.3、D.4",
+        "verified": false
+      },
+      {
+        "key": "E_EoL",
+        "name": "寿命终止运营排放",
+        "definition": "与寿命终止运营相关的温室气体排放，作为提供回收材料产品系统的一部分。",
+        "unit": "kgCO₂e",
+        "source": "生命周期清单",
+        "value": "未规定",
+        "clauseRef": "附录D.3、D.4",
+        "verified": false
+      },
+      {
+        "key": "R",
+        "name": "材料回收率",
+        "definition": "回收材料在材料流中的回收比例。",
+        "unit": "%",
+        "source": "企业/供应链数据",
+        "value": "未规定",
+        "clauseRef": "附录D.3、D.4",
+        "verified": false
+      },
+      {
+        "key": "A",
+        "name": "开环分配因子",
+        "definition": "按回收材料全球市场价格与原材料全球市场价格之比确定，通常取较长时期（如5年）平均值；免费回收材料A=0，价格相同A=1。",
+        "unit": "无量纲",
+        "source": "全球市场价格或企业记录",
+        "value": "未规定（示例0、0.5、1）",
+        "clauseRef": "附录D.4",
+        "verified": false
+      },
+      {
+        "key": "C",
+        "name": "产品中回收部分",
+        "definition": "产品中回收材料的比例或部分。",
+        "unit": "%",
+        "source": "产品组成数据",
+        "value": "未规定",
+        "clauseRef": "附录D.4",
+        "verified": false
+      },
+      {
+        "key": "E_PP",
+        "name": "回收材料预处理排放",
+        "definition": "为满足替代原材料质量要求而对回收材料进行预处理的温室气体排放。",
+        "unit": "kgCO₂e",
+        "source": "生命周期清单",
+        "value": "未规定",
+        "clauseRef": "附录D.4",
+        "verified": false
+      },
+      {
+        "key": "截止阈值",
+        "name": "截止标准",
+        "definition": "允许排除次要过程或流的一致性标准；标准未规定统一数值。",
+        "unit": "%或按研究定义",
+        "source": "目标和范围阶段定义",
+        "value": "未规定",
+        "clauseRef": "6.3.4.3",
+        "verified": false
+      },
+      {
+        "key": "重要过程阈值",
+        "name": "最重要过程判定",
+        "definition": "共同贡献至少80%CFP的过程，从截止后最大到最小贡献排序。",
+        "unit": "%",
+        "source": "敏感性/清单结果",
+        "value": "80%",
+        "clauseRef": "6.3.5 注1",
+        "verified": false
+      },
+      {
+        "key": "时间边界",
+        "name": "数据代表性时段",
+        "definition": "CFP量化值具有代表性的时段，应规定并证明。",
+        "unit": "年/时段",
+        "source": "产品生命周期与数据",
+        "value": "未规定",
+        "clauseRef": "6.3.6",
+        "verified": false
+      },
+      {
+        "key": "排放/清除时间阈值",
+        "name": "长时滞报告阈值",
+        "definition": "使用和/或寿命终止阶段排放/清除超过10年（PCR另有规定除外）时应说明时间并单独记录。",
+        "unit": "年",
+        "source": "PCR或CFP研究",
+        "value": "10年（PCR另有规定除外）",
+        "clauseRef": "6.4.8",
+        "verified": false
+      },
+      {
+        "key": "GWP时间范围",
+        "name": "GWP时间范围",
+        "definition": "本文件用100年GWP作为默认影响表征，其他时间范围单独报告。",
+        "unit": "年",
+        "source": "IPCC",
+        "value": "100年",
+        "clauseRef": "6.5.1",
+        "verified": false
+      },
+      {
+        "key": "特征化因子",
+        "name": "生物CO₂特征化因子",
+        "definition": "生物碳移除为-1 kgCO₂e/kgCO₂，生物CO₂排放为+1 kgCO₂e/kgCO₂。",
+        "unit": "kgCO₂e/kgCO₂",
+        "source": "本文件规定",
+        "value": "-1/+1",
+        "clauseRef": "6.5.2",
+        "verified": false
+      },
+      {
+        "key": "生物碳含量",
+        "name": "产品中生物碳",
+        "definition": "植物生长期间固定的碳去除量，可能在寿命终止阶段释放。",
+        "unit": "kgC或kgCO₂e",
+        "source": "产品/供应链数据",
+        "value": "未规定",
+        "clauseRef": "6.4.9.3 注2",
+        "verified": false
+      },
+      {
+        "key": "PCR优先级",
+        "name": "PCR/CFP-PCR适用性",
+        "definition": "有相关PCR或CFP-PCR时应采用；多套时审查并合理选择；无CFP-PCR时可采用相关行业国际文件。",
+        "unit": "规则",
+        "source": "产品类别规则库",
+        "value": "未规定",
+        "clauseRef": "6.2",
+        "verified": false
+      }
+    ],
+    "calcRules": [
+      {
+        "type": "适用规则",
+        "content": "CFP研究应以气候变化单一影响类别评价，系统边界和生命周期阶段应符合目标和范围；部分CFP仅适用于选定阶段或过程。",
+        "target": "全部公式",
+        "clauseRef": "1、6.1、6.3.2",
+        "verified": false
+      },
+      {
+        "type": "数据规则",
+        "content": "对财务或运营控制的过程及最重要过程优先使用现场特定数据；数据不可行时使用经第三方审查的主要数据，次级数据需证明并记录。",
+        "target": "数据输入",
+        "clauseRef": "6.3.5",
+        "verified": false
+      },
+      {
+        "type": "数据规则",
+        "content": "数据质量需同时评价时间、地理、技术、精度、完整性、代表性、一致性、再现性、来源和不确定性；数据时间边界应可代表研究时段。",
+        "target": "数据输入",
+        "clauseRef": "6.3.5、6.3.6",
+        "verified": false
+      },
+      {
+        "type": "边界规则",
+        "content": "仅当生命周期阶段、过程、输入或输出不会显著改变总体结论时可排除；应定义并证明截止标准，评估并报告截止影响。",
+        "target": "系统边界",
+        "clauseRef": "6.3.4.1、6.3.4.3",
+        "verified": false
+      },
+      {
+        "type": "分配规则",
+        "content": "优先避免分配；无法避免时优先按物理关系，不能建立时按经济价值等其他关系；分配应保持投入输出总量平衡，并开展敏感性分析。",
+        "target": "分配公式",
+        "clauseRef": "6.4.6.1、6.4.6.2",
+        "verified": false
+      },
+      {
+        "type": "分配规则",
+        "content": "回收分配应按闭环/开环区分；开环可行时依次采用物理性质、经济价值、后续使用数量，并保持方法一致。",
+        "target": "公式 ISO-14067-05~09",
+        "clauseRef": "6.4.6.3、附录D",
+        "verified": false
+      },
+      {
+        "type": "处理规则",
+        "content": "化石碳和生物碳排放/清除应纳入并分别记录；DLUC净排放/清除单独记录，ILUC一旦有国际商定程序应纳入。",
+        "target": "特殊排放",
+        "clauseRef": "6.4.9.2、6.4.9.5",
+        "verified": false
+      },
+      {
+        "type": "处理规则",
+        "content": "电力应覆盖供应系统生命周期排放并避免重复计算；合同工具满足追踪、独特索赔、时间匹配和市场边界条件时使用供应商特定数据，否则使用相关电网排放。",
+        "target": "电力排放",
+        "clauseRef": "6.4.9.4",
+        "verified": false
+      },
+      {
+        "type": "单位规则",
+        "content": "温室气体质量按IPCC 100年GWP换算为CO₂e；生物CO₂移除为负、排放为正；其他时间范围GWP/GTP单独报告。",
+        "target": "公式 ISO-14067-01~04",
+        "clauseRef": "6.5.1、6.5.2",
+        "verified": false
+      },
+      {
+        "type": "校验规则",
+        "content": "应开展敏感性分析、不确定性评估和完整性/一致性检查；关键假设、分配、替代使用和寿命终止情景应披露。",
+        "target": "结果解释",
+        "clauseRef": "6.6、7.3",
+        "verified": false
+      }
+    ],
+    "reportTemplate": {
+      "file": {
+        "name": "ISO_14067-2018.pdf（第7章）",
+        "pages": "43",
+        "uploadedAt": "2026-12-21"
+      },
+      "sections": [
+        {
+          "name": "一、研究目标、范围与报告基本信息",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "研究名称/产品名称",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "预期应用与开展研究的原因",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "目标受众与预期通信",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "报告期/研究日期",
+              "type": "date",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "系统功能与产品描述",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "功能单位或声明单位",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "基准流",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "研究范围与修改说明",
+              "type": "text",
+              "unit": "—",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "研究局限性",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "二、系统边界、生命周期与PCR",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "系统边界及地理范围",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "基本流类型",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "重要单元过程清单",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "单元过程处理/合并决策标准",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "截止标准及排除项",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "生命周期阶段描述",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "PCR/CFP-PCR及其他补充要求",
+              "type": "text",
+              "unit": "—",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "绩效跟踪说明",
+              "type": "text",
+              "unit": "—",
+              "required": false,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "三、数据、分配与温室气体清单",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "数据收集与数据源",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "数据质量评估",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "温室气体清单",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "特征化因素/GWP",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "分配程序及理由",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "排放/清除时间信息",
+              "type": "text",
+              "unit": "—",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "电力处理与电网因子",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "敏感性分析与不确定性评估",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "四、CFP结果与生命周期解释",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "生命周期阶段排放/清除及相对贡献",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "化石温室气体净排放/清除",
+              "type": "number",
+              "unit": "kgCO₂e",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "生物温室气体排放/清除",
+              "type": "number",
+              "unit": "kgCO₂e",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "直接土地利用变化（DLUC）排放/清除",
+              "type": "number",
+              "unit": "kgCO₂e",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "飞机运输排放",
+              "type": "number",
+              "unit": "kgCO₂e",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "产品碳足迹或部分碳足迹",
+              "type": "calc",
+              "unit": "kgCO₂e/功能单位或声明单位",
+              "required": true,
+              "calcRule": "Σ(温室气体质量×GWP100)；生物CO₂移除为-1、排放为+1"
+            },
+            {
+              "name": "生命周期解释结论与限制",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            },
+            {
+              "name": "价值选择及证明",
+              "type": "text",
+              "unit": "—",
+              "required": true,
+              "calcRule": ""
+            }
+          ]
+        },
+        {
+          "name": "五、可选披露与审查",
+          "type": "table",
+          "verified": false,
+          "fields": [
+            {
+              "name": "ILUC排放/清除",
+              "type": "number",
+              "unit": "kgCO₂e",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "土地利用排放/清除",
+              "type": "number",
+              "unit": "kgCO₂e",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "产品生物碳含量",
+              "type": "number",
+              "unit": "kgC或kgCO₂e",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "GTP100计算CFP",
+              "type": "number",
+              "unit": "kgCO₂e",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "电网敏感性分析结果",
+              "type": "text",
+              "unit": "—",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "CFP结果图示",
+              "type": "text",
+              "unit": "—",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "关键审查类型/结果",
+              "type": "text",
+              "unit": "—",
+              "required": false,
+              "calcRule": ""
+            },
+            {
+              "name": "比较研究符合附件B的说明",
+              "type": "text",
+              "unit": "—",
+              "required": false,
+              "calcRule": ""
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

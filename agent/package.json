@@ -21,7 +21,9 @@
     "gf:petro:compare": "node scripts/gf_petrochemical_level_compare.cjs",
     "gf:industries:auto": "node scripts/gf_industry_auto_queue.cjs",
     "gf:industries:level-matrix": "node scripts/gf_industry_level_matrix.cjs",
-    "gf:industries:level-matrix-export": "node scripts/export_gf_level_matrix.cjs"
+    "gf:industries:level-matrix-export": "node scripts/export_gf_level_matrix.cjs",
+    "gf:eligibility:test": "node scripts/tests/green-factory-eligibility.test.js",
+    "gf:eligibility:api-test": "node scripts/tests/green-factory-level-api.test.js"
   },
   "dependencies": {
     "axios": "^0.27.2",

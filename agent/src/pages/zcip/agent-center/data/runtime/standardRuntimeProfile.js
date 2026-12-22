@@ -30,9 +30,9 @@ function inferFieldType(field, def) {
   if (def && def.type) return def.type
   if (field && field.type) return field.type
   const key = typeof field === 'string' ? field : (field && field.key) || ''
-  if (/timeBoundary|period|date/i.test(key)) return 'dateRange'
+  if (/timeBoundary|period|date/i.test(key)) return 'text'
   if (/includedLifecycleStages|impactCategories|availableFactorLibraries|allowedScopes|allowedUnitTypes/i.test(key)) return 'multiselect'
-  if (/cutoff|energy|mass|quantity|capacity|rated|cycle|year|life/i.test(key)) return 'number'
+  if (/cutoff|energy|mass|quantity|capacity|rated|cycle|year|life/i.test(key)) return 'text'
   if (/lifecycleScope|unitType|allocationRule|aggregationRule/i.test(key)) return 'select'
   return 'text'
 }
@@ -75,6 +75,18 @@ function normalizeLockedFields(value) {
     if (item) result[key] = typeof item === 'string' ? item : (item.reason || item.clause || '标准配置锁定')
     return result
   }, {})
+}
+function isRuntimeEnumValue(field, value) {
+  const key = cleanText(field && field.key)
+  const text = cleanText(value)
+  if (!key || !text) return true
+  if (key === 'lifecycleScope') return ['cradle-to-grave', 'cradle-to-gate', 'cradle-to-use', 'gate-to-gate', 'partial-cfp'].indexOf(text) > -1
+  if (key === 'unitType') return ['declaration', 'functional', 'reference'].indexOf(text) > -1
+  if (key === 'allocationRule') return ['mass', 'economic', 'energy', 'physical'].indexOf(text) > -1
+  if (key === 'timeBoundary') return /^\d{4}-\d{2}-\d{2}\s+-\s+\d{4}-\d{2}-\d{2}$/.test(text)
+  if (key === 'cutoffItemThreshold' || key === 'cutoffTotalThreshold') return /^\d+(?:\.\d+)?%$/.test(text)
+  if (key === 'unitDetail') return !(/(应|须|使用|采用|定义|量化)/.test(text) && !/功能单位为|声明单位为/.test(text))
+  return true
 }
 function buildBoundaryDefaults(schema, boundaryTemplate, standardBoundary) {
   const defaults = {}
@@ -174,7 +186,13 @@ export function buildStandardRuntimeProfile(options) {
   const standardLocked = normalizeLockedFields(standardConfig.lockedFields || standardRuntime.lockedFields)
   const schemaLocked = schema.reduce((result, field) => { if (field.locked) result[field.key] = field.help || 'Skill 边界字段锁定'; return result }, {})
   const lockedFields = { ...schemaLocked, ...standardLocked }
-  const boundaryDefaults = buildBoundaryDefaults(schema, boundaryTemplate, { ...asObject(standardConfig.boundaryTemplate), ...asObject(standardRuntime.boundaryDefaults) })
+  const standardBoundary = { ...asObject(standardConfig.boundaryTemplate), ...asObject(standardRuntime.boundaryDefaults) }
+  schema.forEach(field => {
+    const value = standardBoundary[field.key]
+    if (value === undefined || value === null || value === '') return
+    if (!isRuntimeEnumValue(field, value)) delete standardBoundary[field.key]
+  })
+  const boundaryDefaults = buildBoundaryDefaults(schema, boundaryTemplate, standardBoundary)
   const skillConfigs = asObject(opts.skillConfigs)
   const baseProfile = {
     scenarioKey: cleanText(opts.scenarioKey) || DEFAULT_SCENARIO, profileKey,

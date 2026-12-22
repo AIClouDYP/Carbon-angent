@@ -906,7 +906,7 @@ export default {
         if (!content) return null
         return { content: content, suggestions: [] }
       } catch (e) {
-        return null
+        return { content: `大模型暂不可用：${(e && e.message) || '未知错误'}\n\n请确认智能体服务已启动后重试。`, suggestions: ['重试'] }
       }
     },
     generateAIResponse(input) {
@@ -1238,10 +1238,8 @@ export default {
         }
       }
 
-      return {
-        content: `我已收到您的消息："${input}"\n\n你可以通过点击下方的建议按钮，按步骤推进零碳园区九阶段核算流程：`,
-        suggestions: ['确认使用当前标准', '重新开始核算']
-      }
+      // 未命中本地指令时交由大模型处理。
+      return null
     },
     statusTagType(status) {
       if (status === 'missing') return 'danger'

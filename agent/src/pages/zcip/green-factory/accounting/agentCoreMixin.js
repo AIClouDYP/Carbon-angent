@@ -5,8 +5,9 @@
  */
 
 import { attachDependencySnapshot } from '@/utils/scenarioDependencyService'
-import { listAccountingTasks, createAccountingTask, updateAccountingTask, deleteAccountingTask, createReportArchive } from '@/api/accounting'
+import { listAccountingTasks, createAccountingTask, updateAccountingTask, deleteAccountingTask, createReportArchive, confirmGreenFactoryPhaseOne } from '@/api/accounting'
 import { listStandards } from '@/api/standards'
+import { listEnterpriseEntities } from '@/api/resources'
 import { readExcelTable, formatExcelSummary, isExcelFile } from '@/utils/importService'
 import { computeIndicator } from '../../agent-center/data/formulaService'
 import { unifyCollectModel, rowBaseValue, rowBaseUnit, isUnified } from '../../agent-center/data/collectUnitTool'
@@ -18,7 +19,8 @@ import {
   resolveStepIndex,
   buildTaskSnapshot,
   archiveIdForTask,
-  buildArchivePayload
+  buildArchivePayload,
+  declarationLevelLabel
 } from './greenFactoryTaskState'
 import {
   PHASE_NAMES,
@@ -326,6 +328,10 @@ export default {
       maxStepIndex: 0, // 当前任务最高到达阶段（回看保护：currentStepIndex < maxStepIndex 时为回看模式，隐藏确认栏）
       currentTaskId: null,
       currentFactoryName: '',
+      currentDeclarationLevel: '',
+      currentEligibilityDecision: null,
+      currentEnterprise: null,
+      currentFactoryId: '',
 
       // ===== 任务列表 =====
       taskList: [],
@@ -486,7 +492,13 @@ export default {
       baselineYear: new Date().getFullYear() - 1,
       // 新建任务对话框状态（评价年度由评价依据带出，不可选）
       showNewTaskDialog: false,
-      newTaskForm: { factoryName: '', planId: 'plan-2025', scene: 'manufacturing', baselineYear: '' },
+      newTaskForm: { factoryName: '', planId: 'plan-2025', scene: 'manufacturing', baselineYear: '', declarationLevel: '' },
+      declarationLevelOptions: [
+        { value: 'municipal', label: '市级' },
+        { value: 'provincial', label: '省级' },
+        { value: 'national', label: '国家级' }
+      ],
+      enterpriseLoading: false,
       currentPlanLabel: '《绿色工厂评价通则》（GB/T 36132-2025）',
       currentPlanId: 'plan-2025',
       // 评价依据版本（来源：政策标准库；依据更新后入库新版本，新建任务时可选新版，评价年度/标准/资格条件整体切换）
@@ -2189,21 +2201,7 @@ export default {
           hint: '完成右侧评价标准、产品信息、企业信息与自评资格条件确认后推进',
           type: 'primary',
           action: () => {
-            const c = this.qualiConclusion()
-            if (c.ok === false) {
-              // 企业内部辅助工具：不硬阻断，提示风险后由用户决定是否继续（试算）
-              this.$confirm('存在不满足的静态硬资格条件，可继续推进（试算模式），但正式申报前需完成整改。是否继续？', '资格条件提示', {
-                confirmButtonText: '继续（试算）',
-                cancelButtonText: '先去整改',
-                type: 'warning'
-              }).then(() => {
-                this.recordConfirm('confirm1', '资格与信息确认', '确认企业信息 11 项与资格条件核验结果（含未满足项，试算模式）')
-                this.nextPhase()
-              }).catch(() => {})
-              return
-            }
-            this.recordConfirm('confirm1', '资格与信息确认', '确认企业信息 11 项与资格条件核验结果')
-            this.nextPhase()
+            this.confirmPhaseOne()
           }
         }
       }
@@ -2657,15 +2655,20 @@ export default {
     },
 
     // ===== 任务管理 =====
-    async createTask(factoryName, scenario, caseType, plan) {
+    async createTask(factoryName, scenario, caseType, plan, declarationLevel) {
       const task = {
         id: 'zcf-' + Date.now(),
         factoryName: factoryName,
+        factoryId: this.currentEnterprise ? this.currentEnterprise.id : '',
         scenario: scenario || 'GF',
         caseType: caseType || 'manufacturing',
         planId: plan.id,
         planLabel: plan.label,
+        standardCode: plan.standardCode || '',
+        standardVersion: plan.standardVersion || '',
         baselineYear: String(plan.baselineYear),
+        declarationLevel: declarationLevel || '',
+        eligibilityDecision: null,
         currentStepIndex: 0,
         status: 'active',
         createdAt: new Date().toLocaleString('zh-CN'),
@@ -2682,7 +2685,6 @@ export default {
       }
       return task
     },
-
     // 生成阶段引导消息（新建任务进入/重置共用）
     renderWelcomeGuideHtml(welcome) {
       const steps = welcome.steps.map((step, i) =>
@@ -2787,6 +2789,8 @@ export default {
       this.baselineYear = task.baselineYear ? String(task.baselineYear) : this.baselineYear
       this.currentPlanLabel = task.planLabel || '《绿色工厂评价通则》（GB/T 36132-2025）'
       this.currentPlanId = task.planId || this.currentPlanId
+      this.currentDeclarationLevel = task.declarationLevel || (task.taskSnapshot && task.taskSnapshot.declarationLevel) || ''
+      this.currentEligibilityDecision = task.eligibilityDecision || (task.taskSnapshot && task.taskSnapshot.eligibilityDecision) || null
       // 当前阶段由进度条和右侧作业区承载；旧任务中的纯阶段切换导航消息不再回放
       const persistedMessages = Array.isArray(task.messages)
         ? task.messages.filter(m => {
@@ -2800,6 +2804,7 @@ export default {
       this.scenarioMode = (task.taskSnapshot && task.taskSnapshot.scenarioMode) || 'improve'
       this.currentTaskId = task.id
       this.currentFactoryName = task.factoryName
+      this.currentFactoryId = task.factoryId || (this.currentEnterprise && this.currentEnterprise.id) || ''
       const step = resolveStepIndex(task)
       this.currentStepIndex = step
       this.maxStepIndex = step
@@ -2840,6 +2845,8 @@ export default {
       this.isReportArchived = !!(snapshot && snapshot.isReportArchived)
       this.archiveId = (snapshot && snapshot.archiveId) || ''
       this.confirmRecords = Array.isArray(snapshot && snapshot.confirmRecords) ? JSON.parse(JSON.stringify(snapshot.confirmRecords)) : []
+      if (snapshot && snapshot.declarationLevel && !this.currentDeclarationLevel) this.currentDeclarationLevel = snapshot.declarationLevel
+      if (snapshot && snapshot.eligibilityDecision && !this.currentEligibilityDecision) this.currentEligibilityDecision = JSON.parse(JSON.stringify(snapshot.eligibilityDecision))
       if (this.currentStepIndex >= 3 && !this.phaseOps.adoptedMeasures.length) this.initAdoptedMeasures()
       this.updateTaskProgress(false)
       // 优先使用任务保存的对话记录，否则初始化完整阶段引导
@@ -3710,6 +3717,8 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
         return
       }
       this.updateTaskProgress()
+      task.declarationLevel = this.currentDeclarationLevel || task.declarationLevel || ''
+      task.eligibilityDecision = this.currentEligibilityDecision || task.eligibilityDecision || null
       const snapshot = buildTaskSnapshot({
         phaseDetails: this.phaseDetails,
         phaseOps: this.phaseOps,
@@ -3726,6 +3735,8 @@ h1{text-align:center;font-size:22px;margin-bottom:8px;} .sub{text-align:center;c
         baselineYear: this.baselineYear,
         currentPlanId: this.currentPlanId,
         currentPlanLabel: this.currentPlanLabel,
+        declarationLevel: this.currentDeclarationLevel,
+        eligibilityDecision: this.currentEligibilityDecision,
         materialSkillConfig: this.materialSkillConfig
       })
       const payload = buildArchivePayload({ task, score: this.greenScore, snapshot })
@@ -4036,6 +4047,65 @@ ${chainRows}
       }
     },
 
+    async loadCurrentEnterprise() {
+      if (this.enterpriseLoading) return this.currentEnterprise
+      this.enterpriseLoading = true
+      try {
+        const res = await listEnterpriseEntities()
+        const rows = res && Array.isArray(res.data) ? res.data : []
+        this.currentEnterprise = rows[0] || null
+        if (!this.currentFactoryId && this.currentEnterprise) this.currentFactoryId = this.currentEnterprise.id
+        return this.currentEnterprise
+      } catch (e) {
+        console.error('[gf-enterprise] load failed', e && e.message)
+        return this.currentEnterprise
+      } finally {
+        this.enterpriseLoading = false
+      }
+    },
+    declarationLevelText(value) {
+      return declarationLevelLabel(value)
+    },
+    eligibilityReasonText(code) {
+      const map = {
+        NO_LOWER_LEVEL_REQUIRED: '市级申报不要求下一层级确认',
+        LOWER_LEVEL_CONFIRMED: '已命中下一层级绿色工厂确认记录',
+        LOWER_LEVEL_NOT_CONFIRMED: '未找到下一层级绿色工厂确认记录',
+        CONFIRMATION_FACTORY_MISMATCH: '确认记录不属于当前企业主体',
+        DECLARATION_LEVEL_REQUIRED: '任务未标记申报层级'
+      }
+      return map[code] || (code || '待判定')
+    },
+    async confirmPhaseOne() {
+      if (!this.currentDeclarationLevel) {
+        this.$message.warning('升级前任务未标记申报层级，可继续恢复；如需逐级资格核验，请新建任务')
+        this.recordConfirm('confirm1', '资格与信息确认', '升级前任务未标记申报层级，按兼容路径继续')
+        this.nextPhase()
+        return
+      }
+      if (!this.currentTaskId) {
+        this.$message.warning('当前任务尚未保存，无法确认阶段一')
+        return
+      }
+      try {
+        const updated = await confirmGreenFactoryPhaseOne(this.currentTaskId, {
+          targetLevel: this.currentDeclarationLevel,
+          factoryId: this.currentFactoryId || ''
+        })
+        this.currentEligibilityDecision = updated && updated.eligibilityDecision
+          ? updated.eligibilityDecision
+          : this.currentEligibilityDecision
+        this.recordConfirm('confirm1', '资格与信息确认', '申报层级：' + declarationLevelLabel(this.currentDeclarationLevel) + '；逐级资格核验通过')
+        this.nextPhase()
+      } catch (e) {
+        const decision = e && e.data && typeof e.data === 'object' ? e.data : null
+        if (decision) this.currentEligibilityDecision = decision
+        const reason = decision && decision.reasonCode ? this.eligibilityReasonText(decision.reasonCode) : (e && e.message ? e.message : '服务端资格核验未通过')
+        this.$message.error('逐级申报资格未通过：' + reason)
+        this.updateTaskProgress()
+      }
+    },
+
     // ===== 阶段切换 =====
     jumpToPhase(idx) {
       if (idx <= this.maxStepIndex) {
@@ -4067,10 +4137,12 @@ ${chainRows}
       }
       this.$message.success('已切换评价依据：' + plan.standard)
     },
-    openNewTaskDialog() {
+    async openNewTaskDialog() {
+      await this.loadCurrentEnterprise()
       this.newTaskForm.planId = this.planVersions[0].id
       this.newTaskForm.scene = this.planVersions[0].sceneOptions[0].key
       this.newTaskForm.baselineYear = String(this.planVersions[0].baselineYear)
+      this.newTaskForm.declarationLevel = ''
       this.showNewTaskDialog = true
     },
     // 评价年度调整确认：默认按政策文件带出，修改后提示自评材料不合规风险，确认后用于试算
@@ -4090,10 +4162,15 @@ ${chainRows}
       const name = this.autoFactoryName
       const plan = this.newTaskPlan
       const baseYear = String(this.newTaskForm.baselineYear || plan.baselineYear)
-      // 任务唯一键：企业 + 评价依据（标准/版本）+ 评价年度
+      const declarationLevel = this.newTaskForm.declarationLevel
+      if (!declarationLevel) {
+        this.$message.warning('请选择申报层级')
+        return
+      }
+      // 任务唯一键：企业 + 评价依据（标准/版本）+ 评价年度 + 申报层级
       const planKey = (plan.standardCode || plan.standard || '') + '@' + (plan.standardVersion || plan.version || '')
       const taskKey = t => ((t.standardCode || '') + '@' + (t.standardVersion || '')) || ((t.planLabel || t.standard || '') + '@' + (t.baselineYear || ''))
-      const sameTask = this.taskList.find(t => t.factoryName === name && String(t.baselineYear) === baseYear && taskKey(t) === planKey)
+      const sameTask = this.taskList.find(t => t.factoryName === name && String(t.baselineYear) === baseYear && taskKey(t) === planKey && (t.declarationLevel || '') === declarationLevel)
       if (sameTask) {
         this.$confirm(`「${name}」已存在评价依据 ${plan.standard}、评价年度 ${baseYear} 的自评任务，是否直接进入该任务？`, '任务已存在', {
           confirmButtonText: '进入已有任务',
@@ -4109,13 +4186,15 @@ ${chainRows}
       const caseType = this.newTaskForm.scene || 'manufacturing'
       let task
       try {
-        task = await this.createTask(name, 'GF', caseType, plan)
+        task = await this.createTask(name, 'GF', caseType, plan, declarationLevel)
       } catch (e) {
         this.$message.error('自评项目创建失败：' + (e.message || '请检查后端服务'))
         return
       }
       // 评价年度以用户最终确认值为准（支持试算调整，不强制等于政策要求年）
       task.baselineYear = baseYear
+      task.declarationLevel = declarationLevel
+      task.factoryId = this.currentEnterprise ? this.currentEnterprise.id : (task.factoryId || '')
       task.standardCode = plan.standardCode || ''
       task.standardVersion = plan.standardVersion || ''
       task.planId = plan.id
@@ -4125,7 +4204,7 @@ ${chainRows}
       })
       const warnSuffix = baseYear !== String(plan.baselineYear) ? '（试算评价年度，与政策要求 ' + plan.baselineYear + ' 年不一致）' : ''
       const sceneLabel = (plan.sceneOptions.find(s => s.key === caseType) || {}).label || caseType
-      this.$message.success('已创建「' + name + '」自评项目（' + sceneLabel + ' · 评价年度 ' + baseYear + ' 年）' + warnSuffix)
+      this.$message.success('已创建「' + name + '」自评项目（' + declarationLevelLabel(declarationLevel) + ' · ' + sceneLabel + ' · 评价年度 ' + baseYear + ' 年）' + warnSuffix)
     },
     // 首次进入核算/材料阶段时按核算结果选择默认目标模板；任务恢复不覆盖快照
     applyAutoScenario() {
@@ -4194,6 +4273,10 @@ ${chainRows}
 
     nextPhase(options) {
       const opts = options || {}
+      if (this.currentStepIndex === 0 && this.currentDeclarationLevel && (!this.currentEligibilityDecision || this.currentEligibilityDecision.result !== 'pass')) {
+        this.$message.warning('请先完成阶段一逐级申报资格确认')
+        return
+      }
       // 回看模式下的推进指令：恢复到当前（最高）阶段而非继续推进，防止进度回退
       if (this.currentStepIndex < this.maxStepIndex) {
         this.$message.info('正处于回看模式，已为您返回当前阶段「' + this.phases[this.maxStepIndex].name + '」')
@@ -4261,9 +4344,13 @@ ${chainRows}
       if (!this.currentTaskId) return
       const task = this.taskList.find(t => t.id === this.currentTaskId)
       if (task) {
+        task.declarationLevel = this.currentDeclarationLevel || task.declarationLevel || ''
+        if (!task.eligibilityDecision) task.eligibilityDecision = this.currentEligibilityDecision || null
+        task.factoryId = task.factoryId || this.currentFactoryId || ''
         if (this.pageMode === 'task-active' && syncMessages) {
           task.messages = JSON.parse(JSON.stringify(this.messages))
         }
+        if (task.eligibilityDecision) this.currentEligibilityDecision = task.eligibilityDecision
         task.currentStepIndex = this.currentStepIndex
         task.phaseSchemaVersion = PHASE_SCHEMA_VERSION
         task.modelSnapshot = JSON.parse(JSON.stringify(this.phaseDetails.model || {}))
@@ -4284,6 +4371,8 @@ ${chainRows}
           baselineYear: this.baselineYear,
           currentPlanId: this.currentPlanId,
           currentPlanLabel: this.currentPlanLabel,
+          declarationLevel: this.currentDeclarationLevel,
+          eligibilityDecision: this.currentEligibilityDecision,
           materialSkillConfig: this.materialSkillConfig
         })
         task.updatedAt = new Date().toLocaleString('zh-CN')
@@ -4481,7 +4570,7 @@ ${chainRows}
       }
     } catch (e) { /* ignore */ }
     await this.loadPlanVersionsFromBackend()
-    await this.loadTasks()
+    await Promise.all([this.loadTasks(), this.loadCurrentEnterprise()])
     // 空任务列表保持真实空状态，不注入演示案例。
     try {
       if (!localStorage.getItem('zcf_onboarding_done')) {

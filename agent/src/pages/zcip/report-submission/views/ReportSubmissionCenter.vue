@@ -55,7 +55,7 @@
           <div class="msg-body">
             <!-- 欢迎气泡正文随右侧页签联动（与下方解读块同源，杜绝视图与引导语脱节） -->
             <div class="msg-text" v-if="rightPanel === 'calendar'">当前处于<b>【排期规则】</b>视图。系统已配置 {{ calBrief.enabledCount }} 条启用中的法定报送排期（共 {{ submissionCalendar.length }} 条），期次到达后将<b>自动触发任务实例</b>并推送补水；如需补充地方专项或临时申报，可点击右上方「+ 新建报送计划」，或对启用中的规则「提前启动」下期草稿。</div>
-            <div class="msg-text" v-else>欢迎使用智慧报告！报告任务由<b>报送排期</b>按「主管部门 / 频次 / 期次」三要素自动滚动生成，<b>无需手动创建</b>。本期应编制 {{ dueReports.length }} 份报告，点击右侧任务卡片按钮即可开始编排；已归档的报告可一键<b>登记提报</b>，归档文件统一在<b>报告与方案库</b>查看与下载。</div>
+            <div class="msg-text" v-else>欢迎使用智慧报告！报告任务由<b>报送排期</b>按「主管部门 / 频次 / 期次」三要素自动滚动生成，<b>无需手动创建</b>。本期应编制 {{ dueReports.length }} 份报告，点击右侧任务卡片按钮即可开始编制；已归档的报告统一在<b>报告与方案库</b>查看与下载。</div>
             <!-- 查询类能力（历史报告 / 进度）为通用对话能力：指令面板与对话直接可用，不设专门按钮 -->
             <!-- 左侧减负（信息架构收敛）：概览卡与任务卡已全部撤出对话区（右侧为唯一作业区），
                  仅保留结构化预警催办行（点整行定位任务），业务动线单一化 -->
@@ -218,7 +218,7 @@
               </div>
               <div class="rs-cp-extra">
                 <span class="rs-cp-meta">{{ report.period }} · {{ report.dept }} · {{ report.freq }}</span>
-                <el-progress :percentage="report.progress" :stroke-width="4" :show-text="false" :color="reportStatus(report) === 'closed' ? 'var(--rs-color)' : urgencyColor(report)" style="flex:1;margin:0 8px;"></el-progress>
+                <el-progress :percentage="report.progress" :stroke-width="4" :show-text="false" :color="reportStatus(report) === 'archived' ? 'var(--rs-color)' : urgencyColor(report)" style="flex:1;margin:0 8px;"></el-progress>
                 <span class="rs-cp-pct">{{ report.progress }}%</span>
               </div>
             </div>
@@ -243,9 +243,9 @@
               </div>
               <div class="rs-cp-extra">
                 <span class="rs-cp-meta">{{ report.auto ? freqLabel(report.freq) : '临时报告' }} · {{ report.period }}<template v-if="report.complianceScore"> · 合规{{ report.complianceScore }}%</template></span>
-                <span v-if="reportStatus(report) !== 'composing'" class="rs-cp-crb" @click.stop="goCarbonReportCenter(report)">报告与方案库 ↗</span>
+                <span v-if="reportStatus(report) === 'archived'" class="rs-cp-crb" @click.stop="goCarbonReportCenter(report)">报告与方案库 ↗</span>
                 <span v-if="reportStatus(report) === 'composing'" class="rs-cp-del" title="删除任务" @click.stop="deleteReportCard(report)"><i class="el-icon-delete"></i></span>
-                <el-progress :percentage="report.progress" :stroke-width="4" :show-text="false" :color="reportStatus(report) === 'closed' ? 'var(--rs-color)' : urgencyColor(report)" style="flex:1;margin:0 8px;"></el-progress>
+                <el-progress :percentage="report.progress" :stroke-width="4" :show-text="false" :color="reportStatus(report) === 'archived' ? 'var(--rs-color)' : urgencyColor(report)" style="flex:1;margin:0 8px;"></el-progress>
                 <span class="rs-cp-pct">{{ report.progress }}%</span>
               </div>
             </div>
@@ -704,9 +704,8 @@
               <!-- 归档信息 -->
               <div class="rwb-evidence-line" style="margin-top:12px;">
                 <span class="rwb-evidence-label">归档信息</span>
-                <span class="rwb-evidence-hint" v-if="docPreviewMeta.receiptNo">回执号 <b>{{ docPreviewMeta.receiptNo }}</b> · 提交时间 {{ docPreviewMeta.receiptTime }}</span>
-                <span class="rwb-evidence-hint" v-else>尚未归档（签字归档后生成回执号与内容指纹）</span>
-                <span class="rwb-evidence-hint" v-if="docPreviewMeta.fingerprint">· 指纹 <code>{{ docPreviewMeta.fingerprint }}</code></span>
+                <span class="rwb-evidence-hint" v-if="docPreviewMeta.fingerprint">内容指纹 <code>{{ docPreviewMeta.fingerprint }}</code></span>
+                <span class="rwb-evidence-hint" v-else>尚未归档（签字归档后生成内容指纹）</span>
               </div>
             </div>
 
@@ -1678,48 +1677,8 @@
       </div>
     </el-dialog>
 
-    <!-- 提报状态登记弹窗：登记提报 / 登记受理统一结构（标题栏 → 文字说明 → 表单字段 → 附件凭证 → 按钮区） -->
-    <el-dialog :title="submitRegTitle" :visible.sync="submitRegDialog.visible" width="560px" top="12vh" append-to-body custom-class="rs-reg-dialog" :close-on-click-modal="false">
-      <div class="rs-reg-desc">
-        <i :class="submitRegDialog.mode === 'submission' ? 'el-icon-upload' : 'el-icon-circle-check'"></i>
-        <span v-if="submitRegDialog.mode === 'submission'">报告已在主管部门平台完成提交？请登记提报信息，凭证可随政府回执补录；登记后任务进入「已提报 · 待受理」。</span>
-        <span v-else>主管部门已受理该报告？请登记受理信息，确认后任务闭环（已受理），回执与凭证将随任务留痕。</span>
-      </div>
-      <div class="rs-reg-fields">
-        <div class="rs-reg-field" v-if="submitRegDialog.mode === 'submission'">
-          <span class="rs-reg-label">提报方式</span>
-          <el-select v-model="submitRegDialog.form.way" size="mini" style="flex:1;">
-            <el-option label="在线报送（报送系统）" value="在线报送（报送系统）"></el-option>
-            <el-option label="邮件报送" value="邮件报送"></el-option>
-            <el-option label="门户上传" value="门户上传"></el-option>
-          </el-select>
-        </div>
-        <div class="rs-reg-field">
-          <span class="rs-reg-label">{{ submitRegDialog.mode === 'submission' ? '提报时间' : '受理时间' }}</span>
-          <el-date-picker v-model="submitRegDialog.form.time" type="datetime" size="mini" style="flex:1;" value-format="yyyy-MM-dd HH:mm" placeholder="默认当前时间"></el-date-picker>
-        </div>
-        <div class="rs-reg-field">
-          <span class="rs-reg-label">{{ submitRegDialog.mode === 'submission' ? '凭证号' : '受理文号' }}</span>
-          <el-input v-model="submitRegDialog.form.receipt" size="mini" :placeholder="submitRegDialog.mode === 'submission' ? '回执号 / 受理编号（选填）' : '受理文号 / 批复编号（选填）'"></el-input>
-        </div>
-      </div>
-      <div class="rs-reg-attach">
-        <div class="rs-reg-label">附件凭证</div>
-        <!-- action 为必填属性（本处仅本地选取凭证文件、不自动上传）：缺失会触发 ElUpload 属性告警 -->
-        <el-upload action="#" :auto-upload="false" :on-change="onRegFileChange" :on-remove="onRegFileRemove" :file-list="submitRegDialog.files" drag multiple class="rs-reg-upload">
-          <i class="el-icon-upload"></i>
-          <div class="el-upload__text">将凭证扫描件拖到此处，或 <em>点击选择</em></div>
-          <div class="el-upload__tip" slot="tip">支持 PDF / 图片，可多选</div>
-        </el-upload>
-      </div>
-      <div slot="footer" style="text-align:right;">
-        <el-button size="small" @click="submitRegDialog.visible = false">取 消</el-button>
-        <el-button size="small" type="primary" :style="{ background: themeColor, borderColor: themeColor }" @click="confirmSubmitReg">{{ submitRegDialog.mode === 'submission' ? '确认已提报' : '确认已受理' }}</el-button>
-      </div>
-    </el-dialog>
-
-    <!-- 存证底卷轻量抽屉（已归档/已提报/已受理任务）：官方回执凭单 → 法定指纹存证（成果物下载与佐证清单收敛至报告与方案库，不在此重复） -->
-    <el-drawer title="存证底卷" :visible.sync="archiveDrawer.visible" direction="rtl" size="480px" append-to-body custom-class="rs-archive-drawer">
+    <!-- 归档存证抽屉：仅展示报告归档后的指纹与档案信息 -->
+    <el-drawer title="归档存证" :visible.sync="archiveDrawer.visible" direction="rtl" size="480px" append-to-body custom-class="rs-archive-drawer">
       <div v-if="archiveDrawer.report" class="rs-arch-body">
         <div class="rs-arch-head">
           <b>{{ archiveDrawer.report.name }}</b>
@@ -1727,32 +1686,24 @@
         </div>
         <div class="rs-arch-meta">{{ archiveDrawer.report.period }} · {{ archiveDrawer.report.dept }} · {{ archiveDrawer.report.freq }}</div>
 
-        <!-- ① 官方回执与受理凭单 -->
         <div class="rs-arch-sec">
-          <div class="rs-arch-sec-title"><i class="el-icon-postcard"></i> 官方回执与受理凭单</div>
-          <div class="rs-arch-grid">
-            <div class="rs-arch-row"><span>回执 / 文号</span><b>{{ archiveDrawer.report.receiptNo || '待回写（登记提报后录入）' }}</b></div>
-            <div class="rs-arch-row"><span>登记时间</span><b>{{ archiveDrawer.report.receiptTime || '—' }}</b></div>
-            <div class="rs-arch-row"><span>受理机关</span><b>{{ archiveDrawer.report.receiptAcceptedBy || archiveDrawer.report.dept }}</b></div>
-            <div class="rs-arch-row"><span>提报方式</span><b>{{ archiveDrawer.report.receiptWay || '—' }}</b></div>
-          </div>
-          <div v-if="(archiveDrawer.report.receiptFiles || []).length" class="rs-arch-files">
-            <el-tag v-for="f in archiveDrawer.report.receiptFiles" :key="f" size="mini" effect="plain" class="rs-fp-tag" @click="previewReceiptFile(f)"><i class="el-icon-picture-outline"></i> {{ f }}</el-tag>
-          </div>
-        </div>
-
-        <!-- ② 法定数字指纹存证 -->
-        <div class="rs-arch-sec">
-          <div class="rs-arch-sec-title"><i class="el-icon-key"></i> 法定数字指纹存证</div>
+          <div class="rs-arch-sec-title"><i class="el-icon-key"></i> 内容指纹存证</div>
           <div class="rs-arch-fp">{{ archiveDrawer.report.fingerprint || '历史期次未留痕指纹（生产迁移时补录）' }}</div>
           <div class="rs-arch-grid" v-if="archiveDrawer.report.signMeta">
             <div class="rs-arch-row"><span>签署人</span><b>{{ archiveDrawer.report.signMeta.signer }}</b></div>
-            <div class="rs-arch-row"><span>签署时间</span><b>{{ archiveDrawer.report.signMeta.signedAt }}</b></div>
+            <div class="rs-arch-row"><span>归档时间</span><b>{{ archiveDrawer.report.signMeta.signedAt }}</b></div>
             <div class="rs-arch-row"><span>审批模式</span><b>{{ archiveDrawer.report.signMeta.approvalMode === 'DIRECT_SIGN' ? '无需审批（直接签发）' : ((archiveDrawer.report.signMeta.approvalLevel || 3) + ' 级审批（' + ((archiveDrawer.report.signMeta.approvalChain || []).length || 3) + ' 节点链）') }}</b></div>
           </div>
         </div>
 
-        <!-- 深层穿透入口 -->
+        <div class="rs-arch-sec">
+          <div class="rs-arch-sec-title"><i class="el-icon-collection"></i> 报告档案</div>
+          <div class="rs-arch-grid">
+            <div class="rs-arch-row"><span>档案编号</span><b>{{ archiveDrawer.report.reportNo || '—' }}</b></div>
+            <div class="rs-arch-row"><span>归档状态</span><b>{{ reportStatusMeta(archiveDrawer.report).label }}</b></div>
+          </div>
+        </div>
+
         <div class="rs-arch-foot">
           <span class="rs-arch-jump" @click="goCarbonReportCenter(archiveDrawer.report)">前往 报告与方案库 查验全宗底卷 ↗</span>
         </div>
@@ -2307,7 +2258,7 @@ import { readFileAsText, readExcelTable, formatExcelSummary, isExcelFile, parseC
 import { signReport, verifyReport } from '@/utils/signService'
 // 章节行值解析（模板预置行对象 / 数组行 / 行名字符串三种形态统一取值）
 import { sectionRowValue, sectionRowArray } from '@/utils/sectionRows'
-import { collectSmartReportWorkspace, loadSmartReportTaskList, restoreSmartReportWorkspace, saveSmartReportTask, syncSmartReportList } from '@/utils/smartReportPersistence'
+import { collectSmartReportWorkspace, loadSmartReportTaskList, restoreSmartReportWorkspace, saveSmartReportTask, syncSmartReportList, pruneSmartReports } from '@/utils/smartReportPersistence'
 import { createReportArchive, deleteReportArchive, listReportArchives } from '@/api/accounting'
 import { deleteSmartReport } from '@/api/smartReports'
 import { rewriteWithAi } from '@/api/ai'
@@ -2338,13 +2289,23 @@ const POLISH_STYLE_KEY = 'cfp_report_polish_style'
  */
 const RS_REPORTS_KEY = 'rs_reports_v1'
 const RS_CAL_KEY = 'rs_calendar_v1'
-// seed 4：报告状态统一为 3 个（编制中 / 待提报·受理 / 已闭环），stage 收敛为 1~4（不再用 5 表示终态）
+// seed 4：报告状态统一；当前只保留 编制中 / 已归档 两态
 // seed 5：本期应报收敛为 3 份（能源审计 / 合规披露 / 能源利用状况），移除碳排放月报与年度碳排放报告演示任务
 // seed 6：月度/季度排期的下期推进（月报 → 11 月期次、合规披露 → 2027Q1），不再自动派发 10 月期次任务
 // seed 7：清掉 seed 6 期间被「HMR 旧内存数据回写」污染的本缓（残留 10 月期次任务）
 // seed 8：演示任务审批配置更新（2026年度能源利用状况报告 → 三级审批）
 // seed 9：统一时间维度口径——报送频次与临时报告时间维度统一为 周 / 月 / 年（自定义仅临时报告），临时专项统一更名为「临时报告」
-const RS_SEED = 9
+const RS_SEED = 11
+const RS_KEEP_REPORT_ID = 6
+function keepSingleReport(reports) {
+  if (!Array.isArray(reports)) return []
+  const seen = new Set()
+  return reports.filter(r => {
+    if (!r || String(r.id) !== String(RS_KEEP_REPORT_ID) || seen.has(String(r.id))) return false
+    seen.add(String(r.id))
+    return true
+  })
+}
 // 记录每个 key 实际载入数据的 seed：旧 seed 载入的内存数据禁止回写，
 // 否则热更新（HMR）时内存里的旧数据会被按新 seed 写回，形成「旧数据 + 新 seed」的脏缓存
 const RS_LOADED_SEED = {}
@@ -2387,31 +2348,20 @@ const CARD_ACTIONS = [
 ]
 
 /**
- * 报告状态（唯一口径，共 3 个）：
- *  - 编制中       报告尚未定稿归档（阶段一~四进行中）
- *  - 待提报·受理  已签字归档，处于提报环节（内含「待提报 / 已提报待受理」两个子态）
- *  - 已闭环       主管部门已受理，提报链路走完
- *
- * 设计要点：
- *  1) 状态只回答"报告在哪个环节"，不承载任务内部进度——阶段号、缺项与异常由卡片副行
- *     与徽标表达（原先 7 个状态把"阶段"与"提报环节"混装在一起）。
- *  2) 不设「提报失败」：提报在主管部门平台完成、系统内仅登记结果，失败不可达
- *     （接口直报对接后，其失败属提报记录的执行状态，不是报告状态）。
- *  3) 历史数据兼容：旧值（待核对概况 / 待数据采集 / 编排中 / 校验中 / 已归档 / 已提报 / 已受理）
- *     由 reportStatus() 归一，不依赖存储值。
+ * 报告状态（唯一口径，共 2 个）：
+ *  - 编制中  报告尚未完成归档
+ *  - 已归档  报告已完成审核、签字、指纹存证并进入报告与方案库
  */
 const REPORT_STATUS = {
   composing: { key: 'composing', label: '编制中', tag: 'primary', phase: 'composing' },
-  submitting: { key: 'submitting', label: '待提报·受理', tag: 'warning', phase: 'submitting' },
-  closed: { key: 'closed', label: '已闭环', tag: 'success', phase: 'closed' }
+  archived: { key: 'archived', label: '已归档', tag: 'success', phase: 'archived' }
 }
 
-/** 状态筛选相位（Tab 与统计口径；缺项不占 Tab，由卡片徽标与概览副标透出） */
+/** 状态筛选相位（Tab 与统计口径） */
 const REPORT_PHASES = [
   { key: 'all', label: '全部' },
   { key: 'composing', label: '编制中' },
-  { key: 'submitting', label: '待提报·受理' },
-  { key: 'closed', label: '已闭环' }
+  { key: 'archived', label: '已归档' }
 ]
 
 /** 编制阶段短名（卡片副行用：只表编制走到哪一步，不参与状态判定） */
@@ -2828,7 +2778,7 @@ export default {
         {
           icon: 'el-icon-document-checked',
           title: '欢迎使用智慧报告智能体',
-          text: '这里是智慧报告工作空间。为您提供碳排放报告、能源审计报告、合规披露文件的智能编排服务，涵盖模板匹配、口径适配、合规校验、智慧报告全流程。',
+          text: '这里是智慧报告工作空间。为您提供碳排放报告、能源审计报告、合规披露文件和能源利用状况报告的办理服务，涵盖模板匹配、数据核对、合规校验、审核签发与归档。',
           features: [
             { icon: 'el-icon-s-order', title: '3类报告', desc: '碳排放报告·能源审计报告·合规披露文件', color: '#0067FE' },
             { icon: 'el-icon-s-check', title: CHECK_RULES.length + '条校验规则', desc: '格式合规 + 数据逻辑（口径一致性·因子版本·勾稽平衡）自动校验', color: '#0067FE' },
@@ -2866,20 +2816,19 @@ export default {
           title: '右侧工作台',
           text: '页面右侧为两页签工作台：报送任务按「本期应报（排期自动生成）+ 其他任务」分区展示；排期规则页签配置各「部门 / 报告类型 / 频次」的报送计划（期次自动生成，支持停用 / 编辑 / 删除）。报告模板由平台模板库统一维护，创建计划时自动匹配并锁定版本。合规校验为编排时自动执行的内置能力，可直接向小易提问了解。',
           features: [
-            { icon: 'el-icon-s-order', title: '报送任务', desc: '本期应报置顶+截止倒计时，点击开始编排', color: '#0067FE' },
+            { icon: 'el-icon-s-order', title: '报送任务', desc: '本期应报置顶+截止倒计时，点击开始编制', color: '#0067FE' },
             { icon: 'el-icon-date', title: '报送排期', desc: '部门/频次/期次自动生成计划，可停用/编辑/删除', color: '#0067FE' },
             { icon: 'el-icon-s-claim', title: '模板自动匹配', desc: '创建计划时自动匹配平台模板库并锁定版本', color: '#0067FE' }
           ],
-          tip: '周期性报告无需手动创建，点开「报送任务」即可开始本期编排。',
+          tip: '周期性报告无需手动创建，点开「报送任务」即可开始本期提报。',
           iconStyle: {}
         },
         {
           icon: 'el-icon-circle-check',
-          title: '归档与提报',
-          text: '报告在编排内完成签字归档后，状态为「已归档·待提报」：请在主管部门平台提交后，回到任务卡片点击「登记提报」录入凭证；主管部门受理后再点「登记受理」即闭环。归档文件统一在「报告与方案库」查看与下载，已归档 / 已提报 / 已受理的任务承载留痕与档案，不可删除。',
+          title: '归档与报告资产',
+          text: '报告完成核对、定稿和审核签发后进入「已归档」。归档文件统一在「报告与方案库」查看与下载，已归档任务承载留痕与档案，不可删除。',
           features: [
-            { icon: 'el-icon-upload', title: '登记提报', desc: '政府平台提交后录入凭证与附件', color: '#0067FE' },
-            { icon: 'el-icon-circle-check', title: '登记受理', desc: '主管部门受理后确认闭环', color: '#0067FE' },
+            { icon: 'el-icon-circle-check', title: '审核签发', desc: '按锁定审批链完成审核与签字', color: '#0067FE' },
             { icon: 'el-icon-collection', title: '报告与方案库', desc: '归档报告统一查看与下载', color: '#0067FE' }
           ],
           tip: '已归档的任务卡片上有「报告与方案库 ↗」快捷入口。',
@@ -3384,19 +3333,10 @@ export default {
         { id: 'c1', title: '2026年度碳排放报告编排', timestamp: '2026/09/01 14:20' },
         { id: 'c2', title: '合规校验规则咨询', timestamp: '2026/08/28 10:05' }
       ],
-      reports: loadRsData(RS_REPORTS_KEY, [
-        { id: 2, name: '2026年度能源审计报告', short: '能源审计', type: '能源审计报告', field: '工业', approval: { level: 1, chain: [{ nodeLevel: 1, roleKey: '填报人自查', by: '李明（能源管理负责人）' }] }, status: '待提报·受理', progress: 100, period: '2026年度', complianceScore: 96, auto: true, dept: '发展改革委', freq: '年', deadline: '2026-08-31', stage: 4, issues: [], templateId: 'PT-010', templateLock: { version: 'v2.1', docName: '《企业能源审计报告》模板', caliber: { standardCode: 'GB/T 17166' }, standard: '' } },
-        { id: 3, name: '2026年6月合规披露文件', short: '合规披露', type: '合规披露文件', field: '工业', approval: { level: 3, chain: [{ nodeLevel: 1, roleKey: '填报人自查', by: '李明（能源管理负责人）' }, { nodeLevel: 2, roleKey: '部门负责人审核', by: '王志强（节能主管领导）' }, { nodeLevel: 3, roleKey: '碳管理师复核', by: '赵敏（碳管理师）' }] }, status: '编制中', progress: 70, period: '2026年6月', complianceScore: 88, auto: true, dept: '生态环境局', freq: '月', deadline: '2026-07-15', stage: 3, issues: ['1项勾稽异常'], templateId: 'PT-011', templateLock: { version: 'v1.5', docName: '《环境信息合规披露文件》模板', caliber: { standardCode: '企业环境信息依法披露管理办法' }, standard: '企业环境信息依法披露管理办法' } },
-        { id: 5, name: '2026年度能源利用状况报告', short: '能源状况报告', type: '能源利用状况报告', field: '工业', approval: { level: 3, chain: [{ nodeLevel: 1, roleKey: '填报人自查', by: '李明（能源管理负责人）' }, { nodeLevel: 2, roleKey: '部门负责人审核', by: '王志强（节能主管领导）' }, { nodeLevel: 3, roleKey: '碳管理师复核', by: '赵敏（碳管理师）' }] }, status: '编制中', progress: 30, period: '2026年度', complianceScore: 0, auto: true, dept: '发展改革委', freq: '年', deadline: '2027-03-31', stage: 1, issues: [], taskKey: 'nybg', detailMode: 'guided', templateId: 'PT-012', templateLock: { version: 'v1.0', docName: '《用能单位能源利用状况报告》（附件2规范）', caliber: { standardCode: '附件2' }, standard: '附件2 用能单位能源利用状况报告格式' }, sceneRule: { field: '工业' } },
-        { id: 6, name: '2026年度能源利用状况报告2', short: '能源状况报告2', type: '能源利用状况报告', field: '工业', detailMode: 'document', approval: { level: 3, chain: [{ nodeLevel: 1, roleKey: '填报人自查', by: '李明（能源管理负责人）' }, { nodeLevel: 2, roleKey: '部门负责人审核', by: '王志强（节能主管领导）' }, { nodeLevel: 3, roleKey: '碳管理师复核', by: '赵敏（碳管理师）' }] }, status: '编制中', progress: 30, period: '2026年度', complianceScore: 0, auto: true, dept: '发展改革委', freq: '年', deadline: '2027-03-31', stage: 1, issues: [], taskKey: 'nybg', templateId: 'PT-012', templateLock: { version: 'v1.0', docName: '《用能单位能源利用状况报告》（附件2规范）', caliber: { standardCode: '附件2' }, standard: '附件2 用能单位能源利用状况报告格式' }, sceneRule: { field: '工业' } },
-        { id: 7, name: '2025年度碳排放报告', short: '年度碳报告', type: '碳排放报告', field: '工业', status: '已闭环', submitted: true, progress: 100, period: '2025年度', auto: true, dept: '生态环境局', freq: '年', deadline: '2026-01-31', stage: 4, issues: [], templateId: 'PT-009', templateLock: { version: 'v3.0', docName: '《企业碳排放核算报告》模板', caliber: { standardCode: 'GB/T 32150-2015' }, standard: '企业温室气体排放报告管理办法（主管部门报送要求）' },
-          fingerprint: '3e5a7c9b1d3f5a7c9b1d3f5a7c9b1d3f5a7c9b1d3f5a7c9b1d3f5a7c9b1d3f5a', signMeta: { signer: '当前登录用户（admin01）', signedAt: '2026-01-28 15:07', approvalMode: 'DIRECT_SIGN' }, receiptNo: 'ZF-2025-0930', receiptTime: '2026-02-02 09:15', receiptAcceptedBy: '生态环境局', receiptWay: '门户上传' }
-      ]),
+      reports: keepSingleReport(loadRsData(RS_REPORTS_KEY, [
+        { id: 6, name: '2026年度能源利用状况报告2', short: '能源状况报告2', type: '能源利用状况报告', field: '工业', detailMode: 'document', approval: { level: 3, chain: [{ nodeLevel: 1, roleKey: '填报人自查', by: '李明（能源管理负责人）' }, { nodeLevel: 2, roleKey: '部门负责人审核', by: '王志强（节能主管领导）' }, { nodeLevel: 3, roleKey: '碳管理师复核', by: '赵敏（碳管理师）' }] }, status: '编制中', progress: 30, period: '2026年度', complianceScore: 0, auto: true, dept: '发展改革委', freq: '年', deadline: '2027-03-31', stage: 1, issues: [], taskKey: 'nybg', templateId: 'PT-012', templateLock: { version: 'v1.0', docName: '《用能单位能源利用状况报告》（附件2规范）', caliber: { standardCode: '附件2' }, standard: '附件2 用能单位能源利用状况报告格式' }, sceneRule: { field: '工业' } }
+      ])),
       submissionCalendar: loadRsData(RS_CAL_KEY, [
-        { id: 'cal1', dept: '生态环境局', reportType: '碳排放报告', freq: '月', window: '11月1日 ~ 11月12日', nextName: '2026年11月碳排放月报', nextPeriod: '2026年11月', nextGen: '2026-11-01', windowEnd: '2026-11-12', enabled: true },
-        { id: 'cal2', dept: '生态环境局', reportType: '碳排放报告', freq: '年', window: '次年1月1日 ~ 1月31日', nextName: '2027年度碳排放报告', nextPeriod: '2027年度', nextGen: '2027-01-01', windowEnd: '2027-01-31', enabled: true },
-        { id: 'cal3', dept: '发展改革委', reportType: '能源审计报告', freq: '年', window: '期次结束后1个月内', nextName: '2027年度能源审计报告', nextPeriod: '2027年度', nextGen: '2027-01-05', windowEnd: '2027-02-05', enabled: true },
-        { id: 'cal4', dept: '生态环境局', reportType: '合规披露文件', freq: '月', window: '1月8日 ~ 1月23日', nextName: '2027年1月合规披露文件', nextPeriod: '2027年1月', nextGen: '2027-01-08', windowEnd: '2027-01-23', enabled: true },
         { id: 'cal5', dept: '发展改革委', reportType: '能源利用状况报告', freq: '年', window: '次年3月1日 ~ 3月31日', nextName: '2027年度能源利用状况报告', nextPeriod: '2027年度', nextGen: '2027-03-01', windowEnd: '2027-03-31', templateId: 'PT-012', route: '工业（条件组合命中）', sceneRule: { field: '工业' }, enabled: true }
       ]),
       // 日历页签部门筛选：按计划的受理主管部门过滤（纯查看工具，默认显示全部计划）
@@ -3551,9 +3491,7 @@ export default {
       // 新建报送计划弹窗（创建时确定匹配规则，之后期次自动生成）
       calDialogVisible: false,
       calForm: { reportType: '', dept: '', freq: '月', firstPeriod: '', windowStart: '', windowEnd: '', route: {}, approval: defaultApproval() },
-      // 提报状态登记弹窗（登记提报 / 登记受理共用统一结构）
-      submitRegDialog: { visible: false, mode: 'submission', report: null, form: { way: '在线报送（报送系统）', time: '', receipt: '' }, files: [] },
-      // 存证底卷轻量抽屉（已归档 / 已提报 / 已受理任务的凭证直读入口）
+      // 归档存证抽屉（已归档任务的凭证直读入口）
       archiveDrawer: { visible: false, report: null },
       // 报送计划编辑态（非 null = 编辑模式，弹窗类型锁定）
       editingCalId: null,
@@ -3575,7 +3513,8 @@ export default {
   },
   // 页面加载即检查报送排期：生成日已到的计划自动派生期次任务（autoGenerateDue）
   async mounted() {
-    this.reports = await loadSmartReportTaskList(this.reports)
+    this.reports = keepSingleReport(await loadSmartReportTaskList(this.reports, [RS_KEEP_REPORT_ID]))
+    await pruneSmartReports([RS_KEEP_REPORT_ID])
     this.ensureDocModeTask()
     this.ensureApprovalForms()
     this.autoGenerateDue()
@@ -3674,8 +3613,6 @@ export default {
         tables: (this.docSections || []).filter(x => x.type === 'table').length,
         genTime: t.genTime || '—',
         fingerprint: t.fingerprint || '',
-        receiptNo: t.receiptNo || '',
-        receiptTime: t.receiptTime || '',
         proofTotal: this.bundleSummary.total,
         status: t.submitted ? '已归档' : (st.confirmed === st.total ? '待归档' : '编制中')
       }
@@ -3716,35 +3653,25 @@ export default {
     },
     // 态势统计带：待处置=有异常项 / 待补录=有缺项或处于采集阶段 / 就绪=无任何问题
     // 本期应报概览：分类口径 = 任务下一步动作（与卡片 CTA 一一对应，互斥且覆盖）
-    // 编排中（继续编排/开始提报/确认归档）· 待补录（去补录）· 待登记提报（已归档，登记提报）
-    // 概览数据条：3 状态计数（本期应报 + 编制中 / 待提报·受理 / 已闭环）
+    // 概览数据条：2 状态计数（本期应报 + 编制中 / 已归档）
     briefStats() {
       const n = k => this.dueReports.filter(r => this.taskPhase(r) === k).length
       return {
         total: this.dueReports.length,
         composing: n('composing'),
-        submitting: n('submitting'),
-        closed: n('closed')
+        archived: n('archived')
       }
     },
     // 左侧预警催办行（副驾驶纯文字播报，点击整行定位任务；不再渲染任何卡片）
     alertLines() {
       return this.urgentList.slice(0, 3).map(r => {
-        let text
-        if (this.reportStatus(r) === 'submitting') {
-          text = this.isSubmitted(r)
-            ? '已登记提报，等待主管部门<b>受理回执</b>'
-            : '已完成签字归档，请在主管部门平台提交后<b>登记提报回执</b>'
-        } else {
-          // 天数格式化硬兜底：daysLeft 恒返回数字，此处再以 isFinite 把关，
-          // 非有限值（null/undefined/NaN）一律不进插值，杜绝 "/"、"--"、NaN 上屏
-          const raw = r.deadline ? this.daysLeft(r.deadline) : null
-          const d = Number.isFinite(raw) ? raw : null
-          text = d === null ? '截止时间未设置，请先补全排期'
-            : (d > 0 ? '仅剩 ' + d + ' 天截止' : '已到截止日，请立即处置')
-          if (r.issues && r.issues.length) text += '，存在「' + r.issues[0] + '」待处置'
-          if (d !== null) text += '，建议优先处置'
-        }
+        if (this.reportStatus(r) === 'archived') return { r, text: '已完成签字归档，归档文件可在<b>报告与方案库</b>查看', level: 'green' }
+        const raw = r.deadline ? this.daysLeft(r.deadline) : null
+        const d = Number.isFinite(raw) ? raw : null
+        let text = d === null ? '截止时间未设置，请先补全排期'
+          : (d > 0 ? '仅剩 ' + d + ' 天截止' : '已到截止日，请立即处置')
+        if (r.issues && r.issues.length) text += '，存在「' + r.issues[0] + '」待处置'
+        if (d !== null) text += '，建议优先处置'
         return { r, text, level: this.urgency(r) }
       })
     },
@@ -3755,10 +3682,10 @@ export default {
         .sort((a, b) => order[this.urgency(a)] - order[this.urgency(b)] || this.daysLeft(a.deadline) - this.daysLeft(b.deadline))
         .slice(0, 3)
     },
-    // 过滤 Tab 计数：与报告状态同源（all + 3 相位）
+    // 过滤 Tab 计数：与报告状态同源（all + 2 相位）
     statusCounts() {
       const n = k => this.reports.filter(r => this.taskPhase(r) === k).length
-      return { all: this.reports.length, composing: n('composing'), submitting: n('submitting'), closed: n('closed') }
+      return { all: this.reports.length, composing: n('composing'), archived: n('archived') }
     },
     // 阶段二采集完成率
     // 应报项：排除"不适用"（本场景免填的表不计入采集进度，避免分母虚高、进度失真）
@@ -4006,7 +3933,7 @@ export default {
       ]
     },
     // 报送材料清单（阶段四报送包 / 清单弹窗 / 存证底卷共用同一份数据源）：
-    //  = 材料库（原始凭证 + 资质与制度）+ 动态项（报告交付物 + 签发与回执）
+    //  = 材料库（原始凭证 + 资质与制度）+ 动态项（报告交付物 + 签发与归档）
     bundleMaterials() {
       const t = this.activeTask || {}
       const tpl = this.templateInfo || {}
@@ -4041,7 +3968,7 @@ export default {
       const signedCount = this.signedMaterialsOf(deliver.concat(lib)).length
       const tail = [
         {
-          group: '签发与回执',
+          group: '签发与归档',
           name: '内容指纹存证单',
           type: '存证记录',
           source: '签发引擎 · 内容指纹（FNV-1a 双通道）',
@@ -4054,22 +3981,11 @@ export default {
             ? ('覆盖报告 + 佐证材料 ' + signedCount + ' 项；材料补录后须重新校验完整性')
             : '签字归档时固化，覆盖报告与全部佐证材料'
         },
-        {
-          group: '签发与回执',
-          name: '提报回执 / 受理凭单',
-          type: '回执扫描件',
-          source: '主管部门报送平台 · 登记提报后录入',
-          time: t.receiptTime || '待提报',
-          size: '—',
-          required: false,
-          status: t.receiptNo ? 'ready' : 'pending',
-          hash: '',
-          note: t.receiptNo ? ('回执号 ' + t.receiptNo) : '完成提报并登记回执后回传，不影响归档'
-        }
+
       ]
       return deliver.concat(lib, tail)
     },
-    // 指纹与打包共用的材料快照：排除「签发与回执」组（其中含指纹本身，纳入会形成自指），
+    // 指纹与打包共用的材料快照：排除「签发与归档」组（其中含指纹本身，纳入会形成自指），
     // 且字段收敛为稳定集合——同一份材料多次序列化必须一致，否则指纹比对无意义。
     signedMaterials() {
       return this.signedMaterialsOf(this.bundleMaterials)
@@ -4534,7 +4450,7 @@ export default {
         return { ...ch, content: { ...ch.content, narrative: applied } }
       })
     },
-    // 画布锁定态（Q3 裁决）：进入提报环节（待提报·受理 / 已闭环）/ 已签字哈希锁定 / 多级审核全部通过待签 → 正文只读
+    // 画布锁定态：已归档 / 已签字哈希锁定 / 多级审核全部通过待签 → 正文只读
     canvasLocked() {
       const t = this.activeTask
       if (!t) return true
@@ -4834,13 +4750,13 @@ export default {
     calMatchTpl() {
       return this.calTemplate
     },
-    // 本期应报：日历自动生成且未提报的期次任务
+    // 本期应报：日历自动生成且尚未归档的期次任务
     dueReports() {
-      return this.reports.filter(r => r.auto && !this.isClosed(r.status))
+      return this.reports.filter(r => r.auto && this.reportStatus(r) === 'composing')
     },
-    // 其他任务：已提报的历史期次 + 手动创建的临时报告
+    // 其他任务：已归档的历史期次 + 手动创建的临时报告
     otherReports() {
-      return this.reports.filter(r => !r.auto || this.isClosed(r.status))
+      return this.reports.filter(r => !r.auto || this.reportStatus(r) === 'archived')
     },
     filteredDueReports() {
       return this.dueReports
@@ -4864,7 +4780,6 @@ export default {
       const base = [
         { type: '交付成果', name: r.name + ' · 归档定稿', note: 'PDF / Word / Excel 五格式导出，统一嵌入元信息防伪水印', action: 'download' },
         { type: '存证', name: '内容指纹存证单', note: r.fingerprint ? '内容指纹 ' + r.fingerprint.slice(0, 16) + '…（哈希锁定防篡改，覆盖报告 + 佐证材料 ' + materialsOf(r).length + ' 项）' + ((r.signMeta && r.signMeta.signedAt) ? ' · 签署于 ' + r.signMeta.signedAt : '') : '历史期次未留痕指纹（生产迁移时补录）', action: '' },
-        { type: '凭单', name: '提报回执 / 受理凭单', note: r.receiptNo ? (r.receiptNo + (r.receiptTime ? ' · 登记于 ' + r.receiptTime : '') + ' · ' + (r.receiptAcceptedBy || r.dept)) : '尚未登记提报回执', action: r.receiptNo ? 'preview' : '' },
         { type: '档案', name: '报告与方案库条目', note: r.reportNo ? '档案编号 ' + r.reportNo + '（已归集至企业报告资产库）' : '—', action: r.reportNo ? 'jump' : '' }
       ]
       // 佐证材料与阶段四共用同一份数据源（不维护第二份清单）：归档后按同一口径查验齐备性
@@ -4900,10 +4815,6 @@ export default {
       if (t >= 10000) return (t / 10000).toFixed(1) + '万 tokens'
       if (t >= 1000) return (t / 1000).toFixed(1) + 'k tokens'
       return t + ' tokens'
-    },
-    // 提报状态登记弹窗标题
-    submitRegTitle() {
-      return (this.submitRegDialog.mode === 'submission' ? '登记提报 — ' : '登记受理 — ') + (this.submitRegDialog.report ? this.submitRegDialog.report.name : '')
     },
     // 临时报告所选类型对应的智慧报告模板（含 variants 时创建弹窗需确认填报场景）
     newReportTpl() {
@@ -5047,7 +4958,7 @@ export default {
     },
     // 紧急度判定（URGENCY_CONFIG 常量驱动）：红=有校验异常或 ≤7 天临期 / 黄=有缺项或 8~14 天 / 绿=就绪
     urgency(report) {
-      // 已进入提报环节（待提报·受理 / 已闭环）的任务不再催办编制截止（提报由人工登记推进）
+      // 已归档任务不再催办编制截止
       if (this.reportStatus(report) !== 'composing') return 'green'
       // 未设截止日（如临时报告）不参与临期判定：daysLeft 对缺失日期兜底返回 0，
       // 若直接比较会让这类任务恒判"紧急临期"（红档）
@@ -5062,20 +4973,17 @@ export default {
       return { red: URGENCY_CONFIG.CRITICAL.color, yellow: URGENCY_CONFIG.WARNING.color, green: URGENCY_CONFIG.NORMAL.color }[this.urgency(report)]
     },
     // ===== 报告状态（唯一口径）=====
-    // 3 个状态（编制中 / 待提报·受理 / 已闭环）；兼容历史数据的 7 种旧值。
-    // 状态只回答"报告在哪个环节"——阶段与异常不进卡片状态行（紧急度由左侧色条与左栏催办行表达）。
+    // 2 个状态：编制中 / 已归档；旧数据中的提报/受理状态统一归并为已归档。
     reportStatus(r) {
       const s = String((r && r.status) || '')
-      if (s === '已闭环' || s === '已受理') return 'closed'
-      if (s === '待提报·受理' || s === '已归档' || s === '已提报') return 'submitting'
-      return 'composing' // 编制中 / 编排中 / 校验中 / 待数据采集 / 待核对概况
+      if (s === '已归档' || (r && r.submitted === true)) return 'archived'
+      return 'composing'
     },
     reportStatusMeta(r) {
       return REPORT_STATUS[this.reportStatus(r)] || REPORT_STATUS.composing
     },
-    // 提报子态（仅"待提报·受理"内有意义）：未登记=待提报，已登记=已提报待受理
     isSubmitted(r) {
-      return !!(r && (r.submitted === true || r.status === '已提报'))
+      return this.reportStatus(r) === 'archived'
     },
     // 卡片副行：只给编制阶段（不报"几项待处理"——待处理项在阶段面板内按项呈现，
     // 列表与工作台头部不做指导性计数）
@@ -5350,7 +5258,7 @@ export default {
       const query = (report && report.reportNo) ? { focus: report.reportNo } : {}
       this.$router.push({ path: '/agent-center/apps/carbon-footprint-report', query: query })
     },
-    // 首页任务卡删除：仅未存档任务（编排中 / 待提报）可删；已归档 / 已提报 / 已受理承载留痕与档案，不可删
+    // 首页任务卡删除：仅未归档任务可删；已归档任务承载留痕与档案，不可删
     deleteReportCard(report) {
       this.$confirm('删除后任务与编排记录将不可恢复，确定删除「' + report.name + '」？', '删除任务', {
         confirmButtonText: '删除',
@@ -5379,12 +5287,12 @@ export default {
         this.$message.success('已指定填报场景为「' + label + '」')
       }).catch(() => {})
     },
-    // 删除当前任务：仅未存档（未归档未提报）任务可删；已归档/已提报/已受理承载留痕与档案，不提供删除
+    // 删除当前任务：仅未归档任务可删；已归档任务承载留痕与档案，不提供删除
     deleteActiveTask() {
       const t = this.activeTask
       if (!t) return
       if (this.reportStatus(t) !== 'composing') {
-        this.$message.warning('已进入提报环节的任务（待提报·受理 / 已闭环）承载留痕与档案，不可删除')
+        this.$message.warning('已归档任务承载留痕与档案，不可删除')
         return
       }
       this.$confirm('删除后任务与编排记录将不可恢复，确定删除「' + t.name + '」？', '删除任务', {
@@ -5398,65 +5306,6 @@ export default {
         this.$message.success('任务已删除：' + t.name)
         this.exitWorkbench()
       }).catch(() => {})
-    },
-    // 提报状态登记（统一弹窗）：登记提报（已归档 → 已提报）与登记受理（已提报 → 已受理）。
-    // 弹窗结构统一：标题栏 → 文字说明 → 表单字段 → 附件凭证 → 按钮区；
-    // 真实对接时由后端接收政府回执（API-R06）自动驱动，前端承接人工录入；看板 cell 同步推进。
-    openSubmitReg(report, mode) {
-      const now = new Date()
-      const pad = n => String(n).padStart(2, '0')
-      this.submitRegDialog.report = report
-      this.submitRegDialog.mode = mode
-      this.submitRegDialog.form = { way: '在线报送（报送系统）', time: now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()), receipt: '' }
-      this.submitRegDialog.files = []
-      this.submitRegDialog.visible = true
-    },
-    async onRegFileChange(file, fileList) {
-      const item = await this.registerReportAttachment(file, { note: '提报/受理凭证；已登记文件，待人工审核' })
-      if (item) {
-        item.reviewStatus = 'pending'
-        this.$set(file, 'registeredMaterial', item)
-      }
-      this.submitRegDialog.files = fileList
-    },
-    onRegFileRemove(file, fileList) { this.submitRegDialog.files = fileList },
-    confirmSubmitReg() {
-      const d = this.submitRegDialog
-      const report = d.report
-      if (!report) return
-      const time = d.form.time || new Date().toLocaleString('zh-CN', { hour12: false })
-      const attach = (d.files || []).map(f => f.name).join('、')
-      if (!Array.isArray(this.materialItems) || !this.materialItems.length) this.materialItems = materialsOf(report)
-      ;(d.files || []).forEach(f => {
-        const material = f.registeredMaterial
-        if (!material) return
-        if (!this.materialItems.some(x => x.name === material.name && x.source === material.source)) this.materialItems.push(material)
-      })
-      if (d.mode === 'submission') {
-        report.status = '待提报·受理'
-        this.$set(report, 'submitted', true)
-        // 存证元信息原子回写任务对象（供卡片凭证透出与存证底卷抽屉直读）
-        this.$set(report, 'receiptNo', d.form.receipt || '待回写')
-        this.$set(report, 'receiptTime', time)
-        this.$set(report, 'receiptWay', d.form.way)
-        this.$set(report, 'receiptAcceptedBy', report.dept)
-        this.$set(report, 'receiptFiles', (d.files || []).map(f => f.name))
-        this.saveActiveWorkspace()
-        saveSmartReportTask(this, report).catch(() => {})
-        this.pushRevision('登记提报：' + report.name + '（' + d.form.way + (d.form.receipt ? '，凭证 ' + d.form.receipt : '') + (attach ? '，附件 ' + attach : '') + '）', '人工')
-        this.$message.success('已登记提报：' + report.name)
-      } else {
-        report.status = '已闭环'
-        // 受理回执回写任务对象（文号/受理机关/登记时间）
-        if (d.form.receipt) this.$set(report, 'receiptNo', d.form.receipt)
-        this.$set(report, 'receiptAcceptedBy', report.dept)
-        this.$set(report, 'receiptTime', time)
-        this.saveActiveWorkspace()
-        saveSmartReportTask(this, report).catch(() => {})
-        this.pushRevision('登记受理：' + report.name + (d.form.receipt ? '（文号 ' + d.form.receipt + '）' : '') + (attach ? '，附件 ' + attach : '') + '，任务闭环', '人工')
-        this.$message.success('已登记受理：' + report.name + '，任务闭环')
-      }
-      d.visible = false
     },
     sendMessage() {
       if (!this.userInput.trim()) return
@@ -5485,7 +5334,7 @@ export default {
     },
     reply(input) {
       if (input.includes('历史') || input.includes('列表')) return '报送任务见右侧「报送任务」页签：本期应报 ' + this.dueReports.length + ' 份自动置顶，历史期次与临时报告在下方。'
-      if (input.includes('进度') || input.includes('状态')) return '本期应报 ' + this.briefStats.total + ' 份：编制中 ' + this.briefStats.composing + ' 份、待提报·受理 ' + this.briefStats.submitting + ' 份、已闭环 ' + this.briefStats.closed + ' 份。'
+      if (input.includes('进度') || input.includes('状态')) return '本期应报 ' + this.briefStats.total + ' 份：编制中 ' + this.briefStats.composing + ' 份、已归档 ' + this.briefStats.archived + ' 份。'
       if (input.includes('日历') || input.includes('周期') || input.includes('频次')) return '报告任务由报送排期按「部门/频次/期次」自动生成（见右侧「排期规则」页签），如安环部碳排放月报每月1日自动生成期次任务，无需手动创建。'
       if (input.includes('模板')) return '报告模板由平台模板库统一维护（当前 ' + this.calTypeOptions.length + ' 类），工作台不重复展示模板列表。创建报送计划时选定报告类型即自动匹配模板并锁定版本，其填报场景（variants）成为期次任务的场景规则；模板详情请在「智能体中心 → 平台模板库」查看。'
       if (input.includes('合规') || input.includes('校验')) return '合规校验含格式合规与数据逻辑共 <b>' + CHECK_RULES.length + ' 条</b>规则（口径一致性、排放因子版本、报告格式合规、勾稽平衡等）。编排报告时自动执行校验。'
@@ -5600,7 +5449,7 @@ export default {
       if (!Array.isArray(this.reports)) return
       const base = this.reports.find(r => r && r.id === 5)
       if (base && base.detailMode !== 'guided') base.detailMode = 'guided'
-      const exists = this.reports.find(r => r && r.id === 6)
+      const exists = this.reports.find(r => r && String(r.id) === String(RS_KEEP_REPORT_ID))
       if (exists) {
         if (exists.detailMode !== 'document') exists.detailMode = 'document'
         return
@@ -5652,7 +5501,7 @@ export default {
       if (/率|比例/.test(name)) return '%'
       return '—'
     },
-    // 形式B：提交归档（内容指纹 + 回执登记 + 状态流转）
+    // 形式B：提交归档（内容指纹 + 状态流转）
     docArchive() {
       const st = this.docStats
       if (st.confirmed < st.total) {
@@ -5681,24 +5530,23 @@ export default {
           audits: (this.docAuditChain || []).map(n => ({ name: n.name, by: n.by, time: '', status: n.done ? 'passed' : 'pending' }))
         })
         const now = new Date()
-        t.status = '待提报·受理'
-        t.submitted = false
+        t.status = '已归档'
+        t.submitted = true
         t.progress = 100
         t.stage = 4
-        t.receiptTime = now.toLocaleString('zh-CN')
-        t.receiptWay = '系统签发'
+        t.archivedAt = now.toLocaleString('zh-CN')
         t.fingerprint = this.signRecord.fingerprint
         t.signMeta = { signer: this.signRecord.signer, signedAt: this.signRecord.signedAt, approvalMode: 'MULTI_LEVEL' }
         this.docViewMode = 'preview'
         this.saveActiveWorkspace()
         this.wbMessages.push({
           role: 'agent',
-          text: '<b>【已归档】</b>报告已提交并完成内容指纹存证。\n\n'
+          text: '<b>【已归档】</b>报告已完成内容指纹存证。\n\n'
             + '<b>内容指纹</b>：' + this.signRecord.fingerprint + '\n'
-            + '<b>提交时间</b>：' + t.receiptTime + '\n'
+            + '<b>归档时间</b>：' + t.archivedAt + '\n'
             + '<b>流转</b>：填报人自查 → 部门负责人审核 → 碳管理师复核\n\n'
             + '归档文件可在「报告与方案库」查看与下载。',
-          suggestions: ['查看归档回执']
+          suggestions: ['查看归档']
         })
       }).catch(() => {})
     },
@@ -5776,15 +5624,15 @@ export default {
       if (/生成定稿|出定稿|^定稿/.test(t)) { this.docFinalize(); return true }
       // 提交归档
       if (/提交归档|^归档|提交审批|提交/.test(t)) { this.docArchive(); return true }
-      // 查看回执
-      if (/回执|归档记录/.test(t)) {
+      // 查看归档记录
+      if (/归档记录/.test(t)) {
         const tk = this.activeTask || {}
         this.wbMessages.push({
           role: 'agent',
-          text: tk.receiptNo
-            ? ('<b>【归档回执】</b>\n回执号：' + tk.receiptNo + '\n提交时间：' + (tk.receiptTime || '—') + '\n受理单位：' + (tk.dept || '—') + '\n状态：' + (tk.status || '—'))
-            : '当前报告尚未提交归档，完成核对与定稿后可提交。',
-          suggestions: tk.receiptNo ? [] : ['全篇校验', '生成定稿']
+          text: tk.fingerprint
+            ? ('<b>【归档记录】</b>\n内容指纹：' + tk.fingerprint + '\n归档时间：' + ((tk.signMeta && tk.signMeta.signedAt) || '—') + '\n状态：' + (tk.status || '—'))
+            : '当前报告尚未归档，完成核对、定稿和审核后可签字归档。',
+          suggestions: tk.fingerprint ? [] : ['全篇校验', '生成定稿']
         })
         return true
       }
@@ -6747,13 +6595,13 @@ export default {
       this.$message.success('已生成定稿，可提交归档')
       this.wbMessages.push({
         role: 'agent',
-        text: '<b>【生成】</b>报告定稿已生成，全篇 ' + st.total + ' 项数据均已确认。\n\n下一步可提交归档（内容指纹存证 + 回执登记）。',
+        text: '<b>【生成】</b>报告定稿已生成，全篇 ' + st.total + ' 项数据均已确认。\n\n下一步可提交归档（内容指纹存证）。',
         suggestions: ['提交归档']
       })
     },
     enterReport(report) {
       this.activeTaskId = report.id
-      // 阶段号归一（同 buildStageGuide）：已归档 / 已提报 / 已受理任务的 stage 为 5（终态），
+      // 阶段号归一：已归档任务的 stage 为终态，
       // 直接赋值会让右侧无面板可渲染（白屏）——统一归一到阶段四只读态
       this.activeStage = Math.min(Math.max(parseInt(report.stage, 10) || 1, 1), 4)
       // 重置随任务会话的状态，避免跨任务串台：
@@ -6841,7 +6689,7 @@ export default {
     // ===== 各阶段智能引导语（进入任务 / 阶段流转 / 对话指令共用，与实际功能保持一致） =====
     // 结构统一为：本阶段做什么（含系统已自动完成的部分）→ 需要用户做什么 → 下一步
     buildStageGuide(n, taskName) {
-      // 阶段号归一：已归档任务在任务对象上记为 stage 5（终态），而界面只有 1~4 阶段面板。
+      // 阶段号归一：已归档任务在任务对象上记为终态，而界面只有 1~4 阶段面板。
       // 不归一会出现两种故障：引导回落到阶段一（"已归档却显示模板匹配"）、右侧无面板可渲染（白屏）。
       const stage = Math.min(Math.max(parseInt(n, 10) || 1, 1), 4)
       // 阶段四：左栏只保留一张结构化协同卡片（归档助手）——不再产出"已进入阶段四…"的通用过渡引导，
@@ -6976,7 +6824,7 @@ export default {
         self.$set(t, 'status', '编制中')
         self.$set(t, 'progress', 30)
         self.$set(t, 'issues', [])
-        ;['collectedSnapshot', 'fingerprint', 'signMeta', 'receiptNo', 'receiptTime', 'receiptAcceptedBy', 'receiptWay', 'receiptFiles', 'reportNo'].forEach(k => self.$delete(t, k))
+        ;['collectedSnapshot', 'fingerprint', 'signMeta', 'archivedAt', 'reportNo'].forEach(k => self.$delete(t, k))
         // 5) 阶段与对话回位
         self.activeStage = 1
         self.wbMessages = [self.isDocumentMode ? self.buildDocGuide() : Object.assign(self.buildStageGuide(1), { stage: 1 })]
@@ -6988,19 +6836,14 @@ export default {
       }).catch(() => {})
     },
     // CTA 文案：按任务状态给出明确行动点
-    // CTA 文案：由报告状态 + 提报子态 + 编制阶段共同决定（不再逐个比对状态字符串）
     ctaLabel(report) {
-      const st = this.reportStatus(report)
-      if (st === 'closed') return '查看归档'
-      if (st === 'submitting') return this.isSubmitted(report) ? '登记受理' : '登记提报'
-      const map = { 1: '开始提报', 2: '去补录', 3: '继续编排', 4: '确认归档' }
-      return map[Math.min(Math.max(parseInt(report.stage, 10) || 1, 1), 4)] || '进入提报'
+      if (this.reportStatus(report) === 'archived') return '查看归档'
+      const map = { 1: '开始编制', 2: '开始编制', 3: '开始编制', 4: '确认归档' }
+      return map[Math.min(Math.max(parseInt(report.stage, 10) || 1, 1), 4)] || '开始编制'
     },
-    // CTA 动作分发：已闭环→存证底卷；待提报·受理→登记提报/登记受理；其余进入工作台
+    // CTA 动作分发：已归档→存证底卷；编制中→进入报告工作区
     ctaAction(report) {
-      const st = this.reportStatus(report)
-      if (st === 'closed') return this.openArchiveDrawer(report)
-      if (st === 'submitting') return this.openSubmitReg(report, this.isSubmitted(report) ? 'acceptance' : 'submission')
+      if (this.reportStatus(report) === 'archived') return this.openArchiveDrawer(report)
       this.enterReport(report)
     },
     // 存证底卷轻量抽屉：由卡片指纹标签或「查看归档」唤起，按任务对象直读存证元信息
@@ -7017,12 +6860,10 @@ export default {
     previewReceiptFile(name) {
       this.$message.info('正在打开「' + name + '」预览…')
     },
-    // 提报闭环判定：仅「已闭环」（已受理）为闭环。
-    // 注意：已提报（待受理）仍在提报环节，不可与闭环混用——历史上本方法把两者都算闭环，
-    // 正是"同一状态两种归类"的根源（凭证透出按闭环、统计按待办）。
+    // 归档判定：兼容旧数据中与归档等价的终态值
     isClosed(s) {
       const v = (s && typeof s === 'object') ? s.status : s
-      return v === '已闭环' || v === '已受理'
+      return v === '已归档'
     },
     // 类型选项的辅助说明：适用场景 + 支持的报送周期（下拉选项内展示）
     typeMeta(name) {
@@ -7198,13 +7039,12 @@ export default {
       this.closeVerifyActions(card.id, hit.label)
     },
     // 注：报送看板（部门 × 期次矩阵）及其单元格详情、状态元信息已整体移除——
-    // 看板数据与报告列表不联动（期次体系对不上；登记提报时靠"取第一个待提报格"猜期次），
-    // 提报状态统一由报告列表（3 个状态）表达。
-    // 归档后进入提报队列：仅写入修订留痕（提报执行与政府回执由人工登记 / 后端 API-R06 对接）
+    // 看板数据与报告列表不联动，报告状态统一由任务列表表达。
+    // 任务状态统一由报告列表（2 个状态）表达。
     markEnterSubmitQueue() {
       const t = this.activeTask
       if (!t) return
-      this.pushRevision('提报状态联动：' + t.dept + ' 任务「' + (t.name || '') + '」已归档，待人工提报', '系统')
+      this.pushRevision('归档完成：' + t.dept + ' 任务「' + (t.name || '') + '」已进入报告与方案库', '系统')
     },
     // 进入任务时复位阶段四视图态（校验区展开态）。
     // 注：指标封存后不再有"系统原值 / 干预后值"之分，故原基准值初始化与例外标记一并移除。
@@ -7308,27 +7148,24 @@ export default {
           // 回写报告编号：任务卡片「报告与方案库 ↗」跳转时可定位到该条目
           if (t) this.$set(t, 'reportNo', newNo)
         } catch (e) {
-          // 写库失败必须让用户知道：档案中心条目与报告编号缺失会影响后续提报与回执登记
+          // 写库失败必须让用户知道：档案中心条目与报告编号缺失会影响归档报告查验
           this.$message.error('归档写库失败：' + (e && e.message ? e.message : '未知错误') + '（请重试；若持续失败请联系管理员）')
         }
-        // 归档回写任务状态：签字归档只是文件定稿，提报动作尚未发生——状态进入「待提报·受理」（待提报子态），
-        // 人工在政府平台提交后于工作台任务卡片「登记提报」推进（真实对接时由后端回执驱动）；
-        // 阶段号收敛为 4（终态不再借用越界的 stage=5）
+        // 归档回写任务状态：签字归档后进入「已归档」，任务生命周期到此结束；
+        // 报告与方案库统一承接归档文件的查看与下载。
         if (t) {
-          this.$set(t, 'status', '待提报·受理')
-          this.$set(t, 'submitted', false)
+          this.$set(t, 'status', '已归档')
+          this.$set(t, 'submitted', true)
           this.$set(t, 'progress', 100)
           this.$set(t, 'stage', 4)
           this.$set(t, 'issues', [])
-          // 存证元信息落任务对象（供卡片凭证透出与存证底卷抽屉直读）：
-          // 指纹 + 签署人/签署时间 + 审批模式（DIRECT_SIGN 单节点 / MULTI_LEVEL 三节点链）
+          this.$set(t, 'archivedAt', this.signRecord.signedAt)
           this.$set(t, 'fingerprint', this.signRecord.fingerprint)
           this.$set(t, 'signMeta', { signer: this.signRecord.signer, signedAt: this.signRecord.signedAt, approvalMode: this.signRecord.approvalMode })
           this.saveActiveWorkspace()
         }
-        // 归档后进入提报队列（仅留痕）：提报执行与回执由人工登记 / 后端对接
-        this.markEnterSubmitQueue()
-        this.wbMessages.push({ role: 'agent', text: '<b>【阶段四 · 确认归档】</b> 报告已签字确认，文件完成<b>哈希锁定并归档</b>（内容指纹 <code>' + this.signRecord.fingerprint + '</code>），修订入口已关闭。任务状态为「待提报·受理」：在主管部门平台提交后，请在报告大厅任务卡片<b>登记提报</b>；下一期次将由报送排期自动滚动生成。' })
+        // 归档后写入修订留痕，不再维护人工提报/受理状态
+        this.wbMessages.push({ role: 'agent', text: '<b>【确认归档】</b> 报告已签字确认，文件完成<b>哈希锁定并归档</b>（内容指纹 <code>' + this.signRecord.fingerprint + '</code>），修订入口已关闭。任务状态为「已归档」，归档文件可在报告与方案库查看与下载。' })
         this.$nextTick(() => { if (this.$refs.wbMsgs) this.$refs.wbMsgs.scrollTo({ top: this.$refs.wbMsgs.scrollHeight, behavior: 'smooth' }) })
       }).catch(e => {
         // 用户取消（'cancel' / 'close'）静默；真实异常必须暴露，不能吞掉归档失败
@@ -7398,7 +7235,7 @@ export default {
       }
       let reply = ''
       if (cmd.text.includes('进度') || cmd.text.includes('态势')) {
-        reply = '本期应报 ' + this.briefStats.total + ' 份：编制中 ' + this.briefStats.composing + ' 份、待提报·受理 ' + this.briefStats.submitting + ' 份、已闭环 ' + this.briefStats.closed + ' 份。最紧迫：「' + (this.urgentList[0] ? this.urgentList[0].name : '无') + '」。已为你切换至「报送任务」。'
+        reply = '本期应报 ' + this.briefStats.total + ' 份：编制中 ' + this.briefStats.composing + ' 份、已归档 ' + this.briefStats.archived + ' 份。最紧迫：「' + (this.urgentList[0] ? this.urgentList[0].name : '无') + '」。已为你切换至「报送任务」。'
       } else if (cmd.text.includes('缺漏')) {
         const bad = this.dueReports.filter(r => (r.issues || []).length)
         reply = bad.length
@@ -8235,10 +8072,10 @@ export default {
       if (/发票|结算|凭证/.test(s)) return '凭证智能导入'
       return '数据源系统'
     },
-    // 材料快照（供指纹与打包共用）：排除含指纹本身的「签发与回执」组，字段收敛为稳定集合
+    // 材料快照（供指纹与打包共用）：排除含指纹本身的「签发与归档」组，字段收敛为稳定集合
     signedMaterialsOf(list) {
       return (list || [])
-        .filter(m => m.group !== '签发与回执')
+        .filter(m => m.group !== '签发与归档')
         .map(m => ({ group: m.group, name: m.name, type: m.type, source: m.source, status: m.status, hash: m.hash }))
     },
     // 打包下载报送材料包：与「导出报告」共用统一导出入口（bundle 为包级交付物，非单文件格式）
@@ -8748,7 +8585,7 @@ export default {
       this.snapshotCollected()
       this.$message.success('已留痕放行：归因与豁免说明将随报告存档')
       // 对话流同步确认（与"所有交互由小易提出"范式一致）
-      this.wbMessages.push({ role: 'agent', text: '<b>【复合处置 · 已闭环】</b>「' + ch.name + '」的阻断问题已按「' + flow.cause + '」留痕放行，质量守卫回落，可继续填报；留痕将随报告存档供核查追溯。' })
+      this.wbMessages.push({ role: 'agent', text: '<b>【复合处置 · 已完成】</b>「' + ch.name + '」的阻断问题已按「' + flow.cause + '」留痕放行，质量守卫回落，可继续填报；留痕将随报告存档供核查追溯。' })
       this.$nextTick(() => { if (this.$refs.wbMsgs) this.$refs.wbMsgs.scrollTo({ top: this.$refs.wbMsgs.scrollHeight, behavior: 'smooth' }) })
     },
     // 来源分级（TIER 文本层，V5.1 降级约定：sourceDocHash/cellCoordinate 留空位）
@@ -8841,7 +8678,7 @@ export default {
           if (m.suggest) t += '   · 补录建议：' + m.suggest + '\n'
         })
         t += '\n<b>补录方式（三选一）：</b>\n'
-        t += '① 点击右侧对应行「去补录」，按引导填报\n'
+        t += '① 点击右侧对应行「开始编制」，按引导填报\n'
         t += '② 直接上传材料（PDF / Excel / 图片），Excel 文件读取表头/行数，PDF/图片登记后人工审核\n'
         t += '③ 缺口较小时在对话中告知数据，系统代为落库\n'
       } else {
@@ -10379,7 +10216,7 @@ export default {
   top: calc(15vh + 230px) !important;
   transform: translateX(-50%) !important;
 }
-/* 提报状态登记弹窗（登记提报 / 登记受理统一结构） */
+/* 归档与任务状态样式 */
 .rs-reg-dialog .el-dialog__body { padding: 16px 20px; max-height: 70vh; overflow-y: auto; }
 .rs-reg-desc { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; background: var(--rs-color-bg, rgba(0,103,254,.06)); border-radius: 6px; font-size: 13px; color: #606266; line-height: 1.7; margin-bottom: 14px; }
 .rs-reg-desc i { color: var(--rs-color, #0067FE); font-size: 15px; margin-top: 2px; }

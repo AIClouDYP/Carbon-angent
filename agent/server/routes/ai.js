@@ -184,6 +184,20 @@ module.exports = function createAiRouter() {
     }
   })
 
+  router.post('/skill', async (req, res) => {
+    const body = req.body || {}
+    if (!body.prompt || !body.input) return res.status(400).json(fail('prompt 和 input 必填', 400))
+    const cfg = llm.config()
+    const status = llm.configStatus(cfg)
+    if (!status.enabled) return res.status(503).json(fail('大模型未配置，缺少或待填写：' + status.missing.join('、'), 503))
+    try {
+      const result = await llm.skill(body, cfg)
+      res.json(ok({ content: result.text, model: result.model }))
+    } catch (e) {
+      res.status(502).json(fail('模型调用失败：' + (e.message || '未知错误'), 502))
+    }
+  })
+
   // 启动自检必须真实拿到一次模型回复，不能只检查配置字段是否存在。
   router.post('/check', async (req, res) => {
     const cfg = llm.config()

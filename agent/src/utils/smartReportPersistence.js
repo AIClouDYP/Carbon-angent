@@ -1,7 +1,7 @@
 /**
  * 智慧报告工作台快照：页面只调用 collect / restore / save 三个入口。
  */
-import { listSmartReports, createSmartReport, updateSmartReport } from '@/api/smartReports'
+import { listSmartReports, createSmartReport, updateSmartReport, deleteSmartReport } from '@/api/smartReports'
 
 const WORKSPACE_FIELDS = [
   'docViewMode', 'docOverrides', 'manualEdits', 'aiPolish', 'aiNarratives',
@@ -33,10 +33,10 @@ export function buildSmartReportPayload(vm, report) {
   }
 }
 
-export async function loadSmartReportTaskList(fallback) {
+export async function loadSmartReportTaskList(fallback, keepIds) {
   try {
     const res = await listSmartReports()
-    if (Array.isArray(res.data) && res.data.length) return res.data
+    if (Array.isArray(res.data) && res.data.length) { const keep = Array.isArray(keepIds) ? new Set(keepIds.map(String)) : null; const kept = keep ? res.data.filter(r => r && keep.has(String(r.id))) : res.data; if (keep) { const stale = res.data.filter(r => r && !keep.has(String(r.id))); await Promise.all(stale.map(r => deleteSmartReport(String(r.id)).catch(() => {}))); } if (kept.length) return kept; }
     if (Array.isArray(fallback) && fallback.length) await syncSmartReportList(fallback)
     return Array.isArray(fallback) ? fallback : []
   } catch (e) {
@@ -61,3 +61,4 @@ export async function syncSmartReportList(reports) {
     catch (e) { try { await createSmartReport(report) } catch (e2) { /* 保留本地缓存 */ } }
   }
 }
+export async function pruneSmartReports(keepIds) { const keep = new Set((keepIds || []).map(String)); try { const res = await listSmartReports(); const stale = (res.data || []).filter(r => r && !keep.has(String(r.id))); await Promise.all(stale.map(r => deleteSmartReport(String(r.id)).catch(() => {}))); } catch (e) {} }

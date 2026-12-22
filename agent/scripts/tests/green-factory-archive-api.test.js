@@ -58,6 +58,7 @@ async function main() {
       productName: '测试工厂',
       standard: '《绿色工厂评价通则》（GB/T 36132-2025）',
       status: 'active',
+      declarationLevel: 'municipal',
       currentStepIndex: 4,
       phaseSchemaVersion: 3,
       taskSnapshot: {

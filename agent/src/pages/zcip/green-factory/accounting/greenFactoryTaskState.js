@@ -5,6 +5,7 @@
  * 历史任务存在四阶段 phaseDetails 和六阶段算力设施案例，统一在读取时迁移。
  */
 const PHASE_SCHEMA_VERSION = 4
+const DECLARATION_LEVELS = { municipal: '市级', provincial: '省级', national: '国家级' }
 
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value))
@@ -107,6 +108,10 @@ function resolveStepIndex(task) {
   return migrateLegacyStepIndex(raw)
 }
 
+function declarationLevelLabel(value) {
+  return DECLARATION_LEVELS[String(value || '').toLowerCase()] || '层级未标记'
+}
+
 function buildTaskSnapshot(state) {
   const source = state || {}
   const phaseDetails = normalizePhaseDetails(source.phaseDetails)
@@ -128,6 +133,8 @@ function buildTaskSnapshot(state) {
     baselineYear: source.baselineYear == null ? '' : String(source.baselineYear),
     currentPlanId: source.currentPlanId || '',
     currentPlanLabel: source.currentPlanLabel || '',
+    declarationLevel: source.declarationLevel || '',
+    eligibilityDecision: clone(source.eligibilityDecision) || null,
     materialSkillConfig: clone(source.materialSkillConfig) || null,
     dataValidation: clone(phaseDetails[1] && phaseDetails[1].dataValidation) || null,
     validatedSnapshot: clone(phaseDetails[1] && phaseDetails[1].validatedSnapshot) || null
@@ -152,19 +159,25 @@ function buildArchivePayload(input) {
     typeLabel: '绿色工厂自评价',
     subject,
     standard: task.planLabel || task.standard || '',
+    declarationLevel: task.declarationLevel || '',
+    eligibilityDecision: clone(task.eligibilityDecision) || null,
     period,
     status: '已归档',
     sourceAgent: '绿色工厂自评价智能体',
     payload: {
       taskId: task.id || '',
       score: options.score == null ? '' : String(options.score),
-      snapshot: clone(options.snapshot) || null
+      snapshot: clone(options.snapshot) || null,
+      declarationLevel: task.declarationLevel || '',
+      eligibilityDecision: clone(task.eligibilityDecision) || null
     }
   }
 }
 
 module.exports = {
   PHASE_SCHEMA_VERSION,
+  DECLARATION_LEVELS,
+  declarationLevelLabel,
   buildModelsFromCollect,
   normalizePhaseDetails,
   migrateLegacyStepIndex,

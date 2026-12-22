@@ -2,6 +2,7 @@
  * 核算任务与报告归档接口。
  */
 const express = require('express')
+const gfEligibility = require('../../shared/greenFactoryEligibility')
 const { ok, fail, parseJson, toJson, nowText } = require('../db')
 
 function toTask(row) {
@@ -62,7 +63,19 @@ module.exports = function createAccountingRouter(db) {
   router.post('/tasks', (req, res) => {
     const b = req.body || {}
     if (!b.id || !b.scenarioCode) return res.status(400).json(fail('id 和 scenarioCode 必填', 400))
+    if (req.body && req.body.id && db.prepare('SELECT id FROM accounting_task WHERE id = ?').get(req.body.id)) {
+      return res.status(409).json(fail('核算任务已存在', 409))
+    }
+    const isGreenFactory = String(b.scenarioCode).toUpperCase() === 'GF'
+    if (isGreenFactory && !gfEligibility.normalizeLevel(b.declarationLevel)) {
+      return res.status(400).json(fail('绿色工厂新任务必须选择市级、省级或国家级申报层级', 400))
+    }
+    if (isGreenFactory && b.declarationLevel !== undefined && b.declarationLevel !== null && b.declarationLevel !== '' && !gfEligibility.normalizeLevel(b.declarationLevel)) {
+      return res.status(400).json(fail('申报层级只能是市级、省级或国家级', 400))
+    }
     const now = nowText()
+    const payload = { ...b }
+    if (isGreenFactory) payload.declarationLevel = gfEligibility.normalizeLevel(b.declarationLevel)
     const row = {
       id: b.id,
       scenario_code: b.scenarioCode,
@@ -71,7 +84,7 @@ module.exports = function createAccountingRouter(db) {
       standard: b.standard || '',
       status: b.status || 'in-progress',
       current_step: Number(b.currentStepIndex || 0),
-      payload: toJson(b),
+      payload: toJson(payload),
       created_at: b.createdAt || now,
       updated_at: b.updatedAt || now
     }
@@ -94,7 +107,12 @@ module.exports = function createAccountingRouter(db) {
     const existing = db.prepare('SELECT * FROM accounting_task WHERE id = ?').get(req.params.id)
     if (!existing) return res.status(404).json(fail('核算任务不存在', 404))
     const b = req.body || {}
-    const payload = { ...(parseJson(existing.payload, {}) || {}), ...b, id: req.params.id }
+    const existingPayload = parseJson(existing.payload, {}) || {}
+    if (existing.scenario_code === 'GF' && existingPayload.declarationLevel && b.declarationLevel !== undefined && gfEligibility.normalizeLevel(b.declarationLevel) !== existingPayload.declarationLevel) {
+      return res.status(409).json(fail('申报层级创建后不可修改，请新建其他层级任务', 409))
+    }
+    const payload = { ...existingPayload, ...b, id: req.params.id }
+    if (existing.scenario_code === 'GF' && existingPayload.eligibilityDecision) payload.eligibilityDecision = existingPayload.eligibilityDecision
     db.prepare('UPDATE accounting_task SET scenario_code=@scenario_code,name=@name,product_name=@product_name,standard=@standard,status=@status,current_step=@current_step,payload=@payload,updated_at=@updated_at WHERE id=@id').run({
       id: req.params.id,
       scenario_code: b.scenarioCode || existing.scenario_code,
@@ -113,6 +131,60 @@ module.exports = function createAccountingRouter(db) {
     const info = db.prepare('DELETE FROM accounting_task WHERE id = ?').run(req.params.id)
     if (!info.changes) return res.status(404).json(fail('核算任务不存在', 404))
     res.json(ok({ id: req.params.id }))
+  })
+
+  function findGreenFactoryTask(id) {
+    const row = db.prepare('SELECT * FROM accounting_task WHERE id = ? AND scenario_code = ?').get(id, 'GF')
+    return row ? { row, payload: parseJson(row.payload, {}) || {} } : null
+  }
+
+  function eligibilityForTask(task, override) {
+    const payload = task.payload || {}
+    const b = override || {}
+    const targetLevel = gfEligibility.normalizeLevel(b.targetLevel || b.declarationLevel || payload.declarationLevel)
+    if (!targetLevel) return { error: ['任务缺少申报层级，请新建任务后再进行资格判定', 400] }
+    const factoryId = String(b.factoryId || payload.factoryId || payload.enterpriseId || '').trim()
+    if (!factoryId) return { error: ['任务缺少企业主体标识，无法核验逐级申报资格', 400] }
+    const enterprise = db.prepare('SELECT * FROM enterprise_info WHERE id = ? OR skey = ?').get(factoryId, factoryId)
+    if (!enterprise) return { error: ['企业主体不存在，无法核验逐级申报资格', 404] }
+    const decision = gfEligibility.evaluateEligibility({
+      targetLevel,
+      factoryId: enterprise.id,
+      enterprise: { scenarioData: parseJson(enterprise.scenario_data, {}) || {} },
+      evaluatedAt: nowText()
+    })
+    return { decision, factoryId: enterprise.id }
+  }
+
+  router.post('/green-factory/tasks/:id/eligibility', (req, res) => {
+    const task = findGreenFactoryTask(req.params.id)
+    if (!task) return res.status(404).json(fail('绿色工厂任务不存在', 404))
+    const result = eligibilityForTask(task, req.body)
+    if (result.error) return res.status(result.error[1]).json(fail(result.error[0], result.error[1]))
+    res.json(ok(result.decision))
+  })
+
+  router.post('/green-factory/tasks/:id/confirm-phase-one', (req, res) => {
+    const task = findGreenFactoryTask(req.params.id)
+    if (!task) return res.status(404).json(fail('绿色工厂任务不存在', 404))
+    const payload = task.payload
+    const targetLevel = gfEligibility.normalizeLevel(payload.declarationLevel)
+    if (!targetLevel) return res.status(400).json(fail('升级前任务未标记申报层级，不执行逐级资格闸门', 400))
+    const result = eligibilityForTask(task, req.body)
+    if (result.error) return res.status(result.error[1]).json(fail(result.error[0], result.error[1]))
+    if (result.decision.result !== 'pass') {
+      return res.status(409).json(Object.assign(fail('逐级申报资格未通过：' + result.decision.reasonCode, 409), { data: result.decision }))
+    }
+    payload.eligibilityDecision = result.decision
+    payload.phaseOneConfirmedAt = result.decision.evaluatedAt
+    payload.currentStepIndex = Math.max(1, Number(payload.currentStepIndex) || 0)
+    db.prepare('UPDATE accounting_task SET current_step=?, payload=?, updated_at=? WHERE id=?').run(
+      payload.currentStepIndex,
+      toJson(payload),
+      nowText(),
+      task.row.id
+    )
+    res.json(ok(toTask(db.prepare('SELECT * FROM accounting_task WHERE id = ?').get(task.row.id))))
   })
 
   router.get('/reports', (req, res) => {

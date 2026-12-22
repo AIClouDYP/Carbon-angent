@@ -148,6 +148,41 @@ export const BOUNDARY_STORAGE_KEY = 'carbon-boundary-scenario-templates'
 
 export function clone(value) { return JSON.parse(JSON.stringify(value)) }
 
+export function normalizeBoundaryValue(field, value) {
+  if (value === null || value === undefined || value === '') return null
+  const text = String(value).trim()
+  if (field === 'lifecycleScope') {
+    if (Object.prototype.hasOwnProperty.call(BOUNDARY_VALUE_MAP, text)) return BOUNDARY_VALUE_MAP[text]
+    if (['cradle-to-grave', 'cradle-to-gate', 'cradle-to-use', 'gate-to-gate', 'partial-cfp'].indexOf(text) > -1) return text
+    return null
+  }
+  if (field === 'unitType') {
+    if (['declaration', 'functional', 'reference'].indexOf(text) > -1) return text
+    if (Object.prototype.hasOwnProperty.call(BOUNDARY_VALUE_MAP, text)) return BOUNDARY_VALUE_MAP[text]
+    if (/声明单元|声明单位/.test(text) && /功能单元|功能单位/.test(text)) return null
+    if (/声明单元|声明单位/.test(text)) return 'declaration'
+    if (/功能单元|功能单位/.test(text)) return 'functional'
+    return null
+  }
+  if (field === 'allocationRule') {
+    if (['mass', 'economic', 'energy', 'physical'].indexOf(text) > -1) return text
+    if (Object.prototype.hasOwnProperty.call(BOUNDARY_VALUE_MAP, text)) return BOUNDARY_VALUE_MAP[text]
+    if (/优先避免分配|优先按物理关系|按物理关系/.test(text)) return null
+    if (/质量/.test(text)) return 'mass'
+    if (/能量|能源|热值/.test(text)) return 'energy'
+    if (/经济价值|经济关系|产值/.test(text)) return 'economic'
+    return null
+  }
+  if (field === 'unitDetail') return /(应|须|使用|采用|定义|量化)/.test(text) && !/功能单位为|声明单位为/.test(text) ? null : text
+  if (field === 'cutoffItemThreshold' || field === 'cutoffTotalThreshold') return /^\d+(?:\.\d+)?%$/.test(text) ? text : null
+  if (field === 'timeBoundary') return /^\d{4}-\d{2}-\d{2}\s+-\s+\d{4}-\d{2}-\d{2}$/.test(text) ? text : null
+  return value
+}
+
+export function isBoundaryRequirementText(field, value) {
+  return value !== null && value !== undefined && value !== '' && normalizeBoundaryValue(field, value) === null
+}
+
 function buildScenarioPrompt(tpl, defaults, purpose) {
   const fieldLines = (tpl.fields || []).map(field => {
     const label = (tpl.labels && tpl.labels[field]) || (BOUNDARY_FIELD_DEFS[field] && BOUNDARY_FIELD_DEFS[field].label) || field
@@ -177,8 +212,10 @@ function buildScenarioPrompt(tpl, defaults, purpose) {
     '3. 工作台兜底配置仅用于标准与场景默认值缺失时',
     '',
     '【固化规则】',
-    '- 标准明确规定某一边界项时，工作台应锁定为只读',
-    '- 标准只给要求性表述时，保留原文并标注「标准要求」，不得自行编造日期或数值',
+    '- 只有标准明确给出唯一、可直接执行的机器值时才固化并锁定只读；例如明确的枚举值、明确百分比阈值、明确日期范围',
+    '- 标准只给出原则、优先级、计算说明、适用条件或要求性文本时，不算明确固化，字段保持可编辑',
+    '- 标准存在某个字段或条款，不等于标准明确固定了该项；不得仅因 boundaryTemplate 有值就锁定',
+    '- 要求性文本不得写入下拉框、日期控件或计算字段，也不得在字段控件中重复展示',
     '- 标准未规定的项可沿用当前场景默认值',
     '- 不得套用其他业务场景的边界字段或示例',
     '',
@@ -196,6 +233,9 @@ function buildScenarioPrompt(tpl, defaults, purpose) {
     '',
     '【必须遵守】',
     '1. 以已选标准中的明确条款为最高优先级；不得自行编造标准未规定的数值、日期或限定条件。',
+    '1.1 只有标准明确给出唯一、可直接执行的机器值时才固化并锁定只读；原则、优先级、计算说明、适用条件或要求性文本不算明确固化，字段保持可编辑。',
+    '1.2 标准存在某个字段或条款，不等于标准明确固定了该项；不得仅因 boundaryTemplate 有值就锁定。',
+    '1.3 要求性文本不得写入下拉框、日期控件或计算字段，也不得在字段控件中重复展示。',
     '2. 产品、核算年度和功能/声明单位由当前任务决定，禁止套用其他产品或示例产品。',
     '3. 生命周期范围必须由用户确认；标准只固定纳入阶段，不得因阶段固定而锁定生命周期范围。',
     '4. 生命周期范围只能从运行时变量 {{allowedScopes}} 中选择，不得在 Prompt 正文中展开机器枚举值。',

@@ -31,6 +31,16 @@ export async function deleteAccountingTask(id) {
   return body.data
 }
 
+export async function evaluateGreenFactoryEligibility(id, payload) {
+  const body = await http.post('/accounting/green-factory/tasks/' + encodeURIComponent(id) + '/eligibility', payload)
+  return body.data
+}
+
+export async function confirmGreenFactoryPhaseOne(id, payload) {
+  const body = await http.post('/accounting/green-factory/tasks/' + encodeURIComponent(id) + '/confirm-phase-one', payload || {})
+  return body.data
+}
+
 export async function listReportArchives(filters) {
   const params = {}
   if (filters && filters.type) params.type = filters.type

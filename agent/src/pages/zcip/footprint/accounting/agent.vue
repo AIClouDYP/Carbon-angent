@@ -167,7 +167,6 @@
             <boundary-stage-panel
               :source-label="boundarySourceLabel"
               :date-range.sync="boundaryDateRange"
-              :time-recommendation="stdTimeBoundary"
               :factor-libs.sync="selectedFactorLibs"
               :factor-options="availableFactorLibs()"
               :standard-code="selectedStandard"
@@ -183,22 +182,6 @@
               @elec-mode-change="onElecFactorModeChange"
               @elec-granularity-change="onElecFactorGranularityChange"
             >
-              <div v-if="runtimeProfile && runtimeProfile.boundarySchema" class="boundary-edit-row boundary-runtime-schema">
-                <span class="boundary-edit-label">运行 Profile</span>
-                <div class="boundary-edit-group" style="flex:1;flex-wrap:wrap;">
-                  <el-tag size="mini" type="info" effect="plain">{{ runtimeProfile.profileKey }} · {{ runtimeProfile.runtimeVersion }}</el-tag>
-                  <template v-for="field in runtimeProfile.boundarySchema">
-                    <div v-if="field.key !== 'lifecycleScope' && field.key !== 'unitType' && field.key !== 'allocationRule' && field.key !== 'cutoffItemThreshold' && field.key !== 'cutoffTotalThreshold' && field.key !== 'timeBoundary'" :key="field.key" style="display:flex;align-items:center;gap:6px;margin-top:6px;">
-                      <span style="font-size:12px;color:#606266;min-width:96px;">{{ field.label }}</span>
-                      <el-input v-if="field.type === 'text' || field.type === 'textarea'" v-model="boundaryConfig[field.key]" size="mini" :disabled="isRuntimeFieldLocked(field.key)" :placeholder="field.help || field.label" style="flex:1;min-width:150px;"></el-input>
-                      <el-input-number v-else-if="field.type === 'number'" :value="boundaryConfig[field.key]" size="mini" :disabled="isRuntimeFieldLocked(field.key)" controls-position="right" style="width:150px;" @change="onRuntimeFieldChange(field.key, $event)"></el-input-number>
-                      <el-select v-else v-model="boundaryConfig[field.key]" size="mini" :disabled="isRuntimeFieldLocked(field.key)" style="flex:1;min-width:150px;">
-                        <el-option v-for="opt in field.options" :key="opt.value" :label="opt.label" :value="opt.value"></el-option>
-                      </el-select>
-                    </div>
-                  </template>
-                </div>
-              </div>
               <!-- 1. 生命周期范围（只有标准明确给出 scopeFixedValue 时才固定） -->
               <div class="boundary-edit-row">
                 <span class="boundary-edit-label">生命周期范围</span>
@@ -212,41 +195,45 @@
                   <el-option label="大门到大门" value="gate-to-gate"></el-option>
                 </el-select>
               </div>
-              <!-- 标准固定的阶段清单（只读展示，不等同于生命周期范围锁定） -->
-              <div v-if="boundaryIncludedStageNames.length" class="boundary-edit-row boundary-stages-row">
+              <!-- 纳入生命周期阶段：多选，默认来自标准/场景，可按任务调整 -->
+              <div class="boundary-edit-row boundary-stages-row">
                 <span class="boundary-edit-label">纳入阶段</span>
-                <span class="boundary-stages-text">{{ boundaryIncludedStageNames.join(' · ') }}</span>
-                <el-tag v-if="stdStagesFixed" size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
-                <el-tag v-else size="mini" type="warning" effect="plain" class="boundary-locked-tag">场景默认</el-tag>
+                <el-select v-model="boundaryConfig.includedLifecycleStages" multiple size="mini" class="boundary-edit-control" collapse-tags @change="onBoundaryEdit('includedLifecycleStages')">
+                  <el-option v-for="stage in boundaryStageOptions" :key="stage" :label="stage" :value="stage"></el-option>
+                </el-select>
               </div>
               <!-- 2. 量化单位 -->
-              <div class="boundary-edit-row">
+              <div class="boundary-edit-row boundary-field-row">
                 <span class="boundary-edit-label">量化单位</span>
-                <template v-if="isBoundaryLocked('unitType')">
-                  <span class="boundary-locked-value">{{ boundaryUnitTypeLabel }}</span>
-                  <el-tag size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
-                  <span class="boundary-locked-detail">{{ boundaryConfig.unitDetail }}</span>
-                </template>
-                <div v-else class="boundary-edit-group">
-                  <el-select v-model="boundaryConfig.unitType" size="mini" class="boundary-edit-type" @change="onBoundaryEdit('unitType')">
-                    <el-option label="声明单位" value="declaration"></el-option>
-                    <el-option label="功能单位" value="functional"></el-option>
-                  </el-select>
-                  <el-input v-model="boundaryConfig.unitDetail" size="mini" class="boundary-edit-detail" :placeholder="boundaryConfig.unitType === 'declaration' ? '如：1台产品' : '如：1kg产品'"></el-input>
+                <div class="boundary-field-main">
+                  <template v-if="isBoundaryLocked('unitType')">
+                    <span class="boundary-locked-value">{{ boundaryUnitTypeLabel }}</span>
+                    <el-tag size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
+                    <span class="boundary-locked-detail">{{ boundaryConfig.unitDetail }}</span>
+                  </template>
+                  <div v-else class="boundary-edit-group">
+                    <el-select v-model="boundaryConfig.unitType" size="mini" class="boundary-edit-type" @change="onBoundaryEdit('unitType')">
+                      <el-option label="声明单位" value="declaration"></el-option>
+                      <el-option label="功能单位" value="functional"></el-option>
+                    </el-select>
+                    <el-input v-model="boundaryConfig.unitDetail" size="mini" class="boundary-edit-detail" :placeholder="boundaryConfig.unitType === 'declaration' ? '如：1台产品' : '如：1kg产品'"></el-input>
+                  </div>
                 </div>
               </div>
               <!-- 3. 分配规则 -->
-              <div class="boundary-edit-row">
+              <div class="boundary-edit-row boundary-field-row">
                 <span class="boundary-edit-label">分配规则</span>
-                <template v-if="isBoundaryLocked('allocationRule')">
-                  <span class="boundary-locked-value boundary-locked-long">{{ stdAllocationLabel }}</span>
-                  <el-tag size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
-                </template>
-                <el-select v-else v-model="boundaryConfig.allocationRule" size="mini" class="boundary-edit-control" @change="onBoundaryEdit('allocationRule')">
-                  <el-option label="质量分配" value="mass"></el-option>
-                  <el-option label="经济分配" value="economic"></el-option>
-                  <el-option label="能源分配" value="energy"></el-option>
-                </el-select>
+                <div class="boundary-field-main">
+                  <template v-if="isBoundaryLocked('allocationRule')">
+                    <span class="boundary-locked-value boundary-locked-long">{{ stdAllocationLabel }}</span>
+                    <el-tag size="mini" type="info" effect="plain" class="boundary-locked-tag">标准固定</el-tag>
+                  </template>
+                  <el-select v-else v-model="boundaryConfig.allocationRule" size="mini" class="boundary-edit-control" @change="onBoundaryEdit('allocationRule')">
+                    <el-option label="质量分配" value="mass"></el-option>
+                    <el-option label="经济分配" value="economic"></el-option>
+                    <el-option label="能源分配" value="energy"></el-option>
+                  </el-select>
+                </div>
               </div>
               <!-- 4. 取舍规则：单项与累计合并展示，数据仍分别判定 -->
               <div class="boundary-edit-row boundary-cutoff-row">
@@ -518,7 +505,7 @@
                         <span class="aet-col-status" style="background:#f5f7fa">状态</span>
                         <span class="aet-col-val" style="background:#f5f7fa">活动数据</span>
                         <span class="aet-col-unit" style="background:#f5f7fa">单位</span>
-                        <span class="aet-col-factor">排放因子</span>
+                        <span class="aet-col-factor">排放因子</span><span class="aet-col-factor-unit">因子单位</span>
                       </div>
                       <div v-for="(inp, inputIndex) in proc.inputs" :key="inp.name" :data-stage6-flow-id="stage6FlowId(stage, proc, inp, 'input', inputIndex)" class="aet-row aet-input-row is-clickable" :class="{ 'stage6-row-has-issue': issueForFlow(stage6FlowId(stage, proc, inp, 'input', inputIndex)) }" @click="onActivityRowClick(inp, proc, 'input')">
                         <span class="aet-col-name"><i v-if="inp.verified" class="el-icon-circle-check aet-verified-icon"></i>{{ inp.name }}</span>
@@ -529,6 +516,7 @@
                           </span>
                           <span class="aet-col-unit">{{ inp.unit }}</span>
                           <span class="aet-col-factor aet-factor-none">—</span>
+                          <span class="aet-col-factor-unit">{{ inp.factorUnit || '—' }}</span>
                         </template>
                         <template v-else>
                           <span class="aet-col-val">
@@ -536,8 +524,9 @@
                             <template v-else><input class="aet-input" v-model="inp.value" /></template>
                           </span>
                           <span class="aet-col-unit">{{ inp.unit }}</span>
-                          <span class="aet-col-factor" v-if="inp.factor"><input class="aet-input aet-factor-input" v-model="inp.factor" /><small>{{ inp.factorUnit }}</small></span>
+                          <span class="aet-col-factor" v-if="inp.factor"><input class="aet-input aet-factor-input" v-model="inp.factor" /></span>
                           <span class="aet-col-factor aet-factor-none" v-else>—</span>
+                          <span class="aet-col-factor-unit">{{ inp.factorUnit || '—' }}</span>
                         </template>
                       </div>
                     </div>
@@ -550,15 +539,16 @@
                         <span class="aet-col-status" style="background:#f5f7fa">状态</span>
                         <span class="aet-col-val" style="background:#f5f7fa">活动数据</span>
                         <span class="aet-col-unit" style="background:#f5f7fa">单位</span>
-                        <span class="aet-col-factor">排放因子</span>
+                        <span class="aet-col-factor">排放因子</span><span class="aet-col-factor-unit">因子单位</span>
                       </div>
                       <div v-for="(out, outputIndex) in proc.outputs" :key="out.name" :data-stage6-flow-id="stage6FlowId(stage, proc, out, 'output', outputIndex)" class="aet-row aet-output-row is-clickable" :class="{ 'stage6-row-has-issue': issueForFlow(stage6FlowId(stage, proc, out, 'output', outputIndex)) }" @click="onActivityRowClick(out, proc, 'output')">
                         <span class="aet-col-name"><i v-if="out.verified" class="el-icon-circle-check aet-verified-icon"></i>{{ out.name }}</span>
                         <span class="aet-col-status"><el-tag v-if="issueForFlow(stage6FlowId(stage, proc, out, 'output', outputIndex))" size="mini" :type="statusTagType(issueForFlow(stage6FlowId(stage, proc, out, 'output', outputIndex)).status)" effect="plain">{{ issueForFlow(stage6FlowId(stage, proc, out, 'output', outputIndex)).statusLabel }}</el-tag><span v-else class="aet-status-ok"><i class="el-icon-circle-check"></i> 正常</span></span>
                         <span class="aet-col-val"><input class="aet-input" v-model="out.value" /></span>
                         <span class="aet-col-unit">{{ out.unit }}</span>
-                        <span class="aet-col-factor" v-if="out.factor"><input class="aet-input aet-factor-input" v-model="out.factor" /><small>{{ out.factorUnit }}</small></span>
+                        <span class="aet-col-factor" v-if="out.factor"><input class="aet-input aet-factor-input" v-model="out.factor" /></span>
                         <span class="aet-col-factor aet-factor-none" v-else>—</span>
+                        <span class="aet-col-factor-unit">{{ out.factorUnit || '—' }}</span>
                       </div>
                     </div>
                   </div>
@@ -1796,7 +1786,7 @@
               <div class="model-attr-section-head"><h3><span>01</span>基础信息</h3><small>名称、分类与计量口径</small></div>
               <el-form-item label="流名称" required><el-input ref="modelFlowNameInput" v-model="modelFlowDrawerDraft.name" maxlength="80" show-word-limit placeholder="请输入流名称"></el-input></el-form-item>
               <el-form-item label="流类型"><el-select v-model="modelFlowDrawerDraft.listType" class="model-attr-control" @change="onModelFlowDrawerTypeChange"><el-option v-for="item in (modelFlowDrawerType === 'inputs' ? inputTypeOptions : outputTypeOptions)" :key="item.value" :label="item.label" :value="item.value"></el-option></el-select></el-form-item>
-              <el-form-item label="计量单位"><el-select v-model="modelFlowDrawerDraft.unit" class="model-attr-control" filterable allow-create default-first-option clearable placeholder="选择或输入单位"><el-option v-for="unit in modelUnitOptions" :key="unit" :label="unit" :value="unit"></el-option></el-select></el-form-item>
+              <el-form-item label="计量单位"><el-select ref="modelFlowUnitSelect" v-model="modelFlowDrawerDraft.unit" class="model-attr-control" filterable allow-create default-first-option clearable placeholder="选择或输入单位" @input.native="captureModelFlowUnitTyped" @visible-change="onModelFlowUnitOpened" @blur="commitModelFlowUnitDraft" @change="onModelFlowUnitChanged"><el-option v-for="unit in modelUnitOptions" :key="unit" :label="unit" :value="unit"></el-option></el-select></el-form-item>
             </section>
             <section class="model-attr-section">
               <div class="model-attr-section-head"><h3><span>02</span>{{ modelFlowDrawerType === 'inputs' ? '来源关联' : '去向关联' }}</h3><small>{{ modelFlowDrawerType === 'inputs' ? '手工录入或引用上游' : '可指定下游承接过程' }}</small></div>

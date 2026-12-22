@@ -26,8 +26,8 @@
               </el-option>
             </el-select>
           </el-form-item>
-          <el-form-item v-if="selectedProduct" label="任务名称">
-            <span class="auto-task-name">{{ newTask.name }}</span>
+          <el-form-item v-if="selectedProduct" label="核算期间"><el-date-picker v-model="newTask.period" type="month" placeholder="选择核算月份" value-format="yyyy-MM" style="width:100%;"></el-date-picker></el-form-item><el-form-item label="批次/规格"><el-input v-model="newTask.batch" placeholder="如 TY-2508-C；可留空" clearable></el-input></el-form-item><el-form-item v-if="selectedProduct" label="任务名称">
+            <span class="auto-task-name">{{ taskIdentityPreview }}</span>
           </el-form-item>
         </el-form>
         <div class="form-actions">
@@ -198,7 +198,7 @@ export default {
           iconStyle: { color: 'var(--success)' }
         }
       ],
-      newTask: { name: '', productId: '', product: '', sopId: null },
+      newTask: { name: '', productId: '', product: '', sopId: null, period: '', batch: '' },
       messages: [],
       tasks: [],
       conversations: [
@@ -229,6 +229,13 @@ export default {
     },
     selectedProduct() {
       return this.enterpriseProducts.find(p => p.id === this.newTask.productId) || null
+    },
+    taskIdentityPreview() {
+      const p = this.selectedProduct
+      if (!p) return ''
+      const batch = String(this.newTask.batch || '').trim()
+      const period = String(this.newTask.period || '').trim()
+      return p.name + (batch ? '（' + batch + '）' : '') + (period ? ' · ' + period : '') + '碳足迹核算'
     }
   },
   beforeDestroy() {
@@ -304,6 +311,8 @@ export default {
             standardCode: standardCode,
             productCategory: t.productCategory || '',
             productSpecs: t.productSpecs || '',
+            periodText: t.periodText || t.period || (t.stageSnapshot && t.stageSnapshot.boundaryConfig && t.stageSnapshot.boundaryConfig.timeBoundary) || '',
+            batch: t.batch || '',
             status: archived ? '已归档' : (t.status === 'completed' ? '已完成' : '运行中'),
             progress: Math.min(100, Math.round(((stepIdx + 1) / 9) * 100)),
             currentStage: '阶段' + (stepIdx + 1) + '·' + (archived ? '报告已归档' : '进行中'),
@@ -394,7 +403,10 @@ export default {
       }
       const product = this.selectedProduct
       this.newTask.product = product.name
-      this.newTask.name = product.name + '碳足迹核算'
+      const periodText = String(this.newTask.period || '').trim()
+      const batchText = String(this.newTask.batch || '').trim()
+      const taskLabel = product.name + (batchText ? '（' + batchText + '）' : '') + (periodText ? ' · ' + periodText : '')
+      this.newTask.name = taskLabel + '碳足迹核算'
       var cfpTaskId = 'task-' + Date.now()
       const rawTask = {
         id: cfpTaskId,
@@ -402,6 +414,9 @@ export default {
         productId: product.id,
         productCategory: product.category,
         productSpecs: product.specs,
+        period: periodText,
+        periodText: periodText,
+        batch: batchText,
         sopId: this.newTask.sopId || null,
         currentStepIndex: 0,
         createdAt: new Date().toLocaleString('zh-CN'),
@@ -419,6 +434,8 @@ export default {
         id: cfpTaskId,
         name: this.newTask.name,
         product: product.name,
+        periodText: periodText,
+        batch: batchText,
         status: '运行中',
         progress: 11,
         currentStage: '阶段1·目标定义',
@@ -443,13 +460,15 @@ export default {
       var self = this
       setTimeout(function() {
         self.enterTaskWithCreate(task)
-        self.newTask = { name: '', productId: '', product: '', sopId: null }
+        self.newTask = { name: '', productId: '', product: '', sopId: null, period: '', batch: '' }
       }, 800)
     },
     showCmdHint() {
       this.messages.push({ role: 'agent', text: '常用指令：<br/>• "新建任务" — 创建核算任务<br/>• "查看进度" — 查询任务状态<br/>• "异常处理" — 查看异常任务', time: '官方建议', type: 'text' })
     },
     enterTask(task) {
+      // 点击已有任务时，旧的新建表单状态不得参与路由参数拼接。
+      if (task) this.newTask = { name: '', productId: '', product: '', sopId: null, period: '', batch: '' }
       var inheritFlag = ''
       var productFlag = ''
       // 支持从 query 显式恢复指定任务（如详情页返回工作台），不再触发默认创建/兜底新建
@@ -464,17 +483,17 @@ export default {
         this.writeSopInheritance()
         inheritFlag = '&inheritSop=1'
       }
-      if (this.newTask.product) {
-        productFlag = '&productName=' + encodeURIComponent(this.newTask.product)
-      } else if (task && task.name) {
-        productFlag = '&productName=' + encodeURIComponent(task.name)
-      }
-      if (task && task.taskId) {
-        productFlag += (productFlag ? '' : '&') + 'taskId=' + encodeURIComponent(task.taskId)
-      }
-      if (task && task.productCategory) productFlag += '&productCategory=' + encodeURIComponent(task.productCategory)
-      if (task && task.productSpecs) productFlag += '&productSpecs=' + encodeURIComponent(task.productSpecs)
-      if (this.$router) this.$router.push('/footprint/accounting/agent?direct=true' + inheritFlag + productFlag)
+      const query = new URLSearchParams()
+      query.set('direct', 'true')
+      if (inheritFlag) query.set('inheritSop', '1')
+      if (task && task.name) query.set('productName', task.name)
+      else if (this.newTask.product) query.set('productName', this.newTask.product)
+      if (task && task.taskId) query.set('taskId', task.taskId)
+      if (task && task.periodText) query.set('periodText', task.periodText)
+      if (task && task.batch) query.set('batch', task.batch)
+      if (task && task.productCategory) query.set('productCategory', task.productCategory)
+      if (task && task.productSpecs) query.set('productSpecs', task.productSpecs)
+      if (this.$router) this.$router.push('/footprint/accounting/agent?' + query.toString())
     },
     enterTaskWithCreate(task) {
       var inheritFlag = ''
@@ -483,11 +502,15 @@ export default {
         this.writeSopInheritance()
         inheritFlag = '&inheritSop=1'
       }
-      if (task && task.name) productFlag += (productFlag ? '' : '&') + 'productName=' + encodeURIComponent(task.name)
-      if (task && task.taskId) productFlag = '&taskId=' + encodeURIComponent(task.taskId)
-      if (this.selectedProduct) productFlag += '&productCategory=' + encodeURIComponent(this.selectedProduct.category || '')
-      if (this.selectedProduct) productFlag += '&productSpecs=' + encodeURIComponent(this.selectedProduct.specs || '')
-      if (this.$router) this.$router.push('/footprint/accounting/agent?direct=true&create=1' + inheritFlag + productFlag)
+      const query = new URLSearchParams()
+      query.set('direct', 'true')
+      query.set('create', '1')
+      if (inheritFlag) query.set('inheritSop', '1')
+      if (task && task.name) query.set('productName', task.name)
+      if (task && task.taskId) query.set('taskId', task.taskId)
+      if (this.selectedProduct) query.set('productCategory', this.selectedProduct.category || '')
+      if (this.selectedProduct) query.set('productSpecs', this.selectedProduct.specs || '')
+      if (this.$router) this.$router.push('/footprint/accounting/agent?' + query.toString())
     },
     onProductSelect(productId) {
       var product = this.enterpriseProducts.find(function(p) { return p.id === productId })
@@ -588,7 +611,7 @@ export default {
         this.messages.push({ role: 'agent', text: '正在创建核算任务"' + taskName + '"，即将进入九阶段核算流程...', time: '刚刚', type: 'text' })
       }
       this.loadCfpTasks()
-      var task = { taskId: cfpTaskId, name: taskName, product: product.name }
+      var task = { taskId: cfpTaskId, name: taskName, product: product.name, periodText: task.period || '', batch: task.batch || '' }
       var self = this
       setTimeout(function() {
         if (self.$router) self.$router.push('/footprint/accounting/agent?direct=true&create=1&productName=' + encodeURIComponent(taskName) + '&productCategory=' + encodeURIComponent(product.category || '') + '&productSpecs=' + encodeURIComponent(product.specs || '') + '&taskId=' + encodeURIComponent(cfpTaskId) + (sop ? '&inheritSop=1' : ''))

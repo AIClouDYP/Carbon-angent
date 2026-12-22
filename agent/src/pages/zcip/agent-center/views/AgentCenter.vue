@@ -203,7 +203,7 @@ export default {
   height: 100%;
   overflow: hidden;
   overflow-x: hidden;
-  background: linear-gradient(135deg, #e8f0fe 0%, #eaf2fb 50%, #e5f0fd 100%);
+  background: #f4f9ff;
   position: relative;
 }
 
@@ -286,7 +286,7 @@ export default {
 
 @keyframes xy-float {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+  50% { transform: translateY(-1px); }
 }
 
 .xy-text-col {
@@ -315,7 +315,7 @@ export default {
   color: #0067fe;
   background: rgba(0, 103, 254, 0.08);
   padding: 1px 10px;
-  border-radius: 8px;
+  border-radius: 2px;
   letter-spacing: 1px;
 }
 
@@ -375,12 +375,11 @@ export default {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #d8dee7;
+  border-radius: 2px;
   padding: 8px 16px;
-  box-shadow: 0 4px 20px rgba(0, 103, 254, 0.04);
+  box-shadow: 0 4px 10px 0 #eeeeee;
 }
 
 .cap-item {
@@ -429,25 +428,23 @@ export default {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #d8dee7;
+  border-radius: 2px;
   cursor: pointer;
   transition: all 0.25s ease;
-  box-shadow: 0 4px 16px rgba(0, 103, 254, 0.03);
+  box-shadow: 0 4px 10px 0 #eeeeee;
 }
 
 .kb-card:hover {
-  background: rgba(255, 255, 255, 0.85);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 103, 254, 0.08);
+  background: #ffffff;
+  box-shadow: 0 4px 10px 0 #eeeeee;
 }
 
 .kb-icon {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: 2px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -511,22 +508,20 @@ export default {
 }
 
 .scenario-card {
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #d8dee7;
+  border-radius: 2px;
   overflow: hidden;
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 4px 20px rgba(0, 103, 254, 0.05);
+  box-shadow: 0 4px 10px 0 #eeeeee;
   display: flex;
   flex-direction: column;
 }
 
 .scenario-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 32px rgba(0, 103, 254, 0.12);
-  border-color: rgba(0, 103, 254, 0.2);
+  box-shadow: 0 4px 10px 0 #eeeeee;
+  border-color: #0067fe;
 }
 
 .scenario-img-wrap {
@@ -550,7 +545,6 @@ export default {
 }
 
 .scenario-card:hover .scenario-img {
-  transform: scale(1.05);
 }
 
 .scenario-status {
@@ -561,10 +555,9 @@ export default {
   align-items: center;
   gap: 4px;
   padding: 3px 8px;
-  border-radius: 10px;
+  border-radius: 2px;
   font-size: 12px;
   font-weight: 600;
-  backdrop-filter: blur(8px);
 }
 
 .status-on {

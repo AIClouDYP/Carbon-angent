@@ -71,7 +71,8 @@ export default {
 
       // 模拟重新发送
       setTimeout(() => {
-        this.sendUserMessage(lastUserMsg.content)
+        if (typeof this.sendUserMessage === 'function') this.sendUserMessage(lastUserMsg.content)
+        else if (typeof this.processInput === 'function') this.processInput(lastUserMsg.content)
       }, 300)
     },
     buildPhase7Content() {
@@ -213,11 +214,22 @@ export default {
     async saveStageSnapshot() {
       if (!this.currentTaskId) return
       const task = this.taskList.find(t => t.id === this.currentTaskId)
+      // 路由切换/异步恢复期间，旧页面任务不得把当前状态写回新任务。
+      const routeTaskId = this.$route && this.$route.query && this.$route.query.taskId ? decodeURIComponent(this.$route.query.taskId) : ''
+      if (routeTaskId && routeTaskId !== this.currentTaskId) return
       if (!task) return
+      // 任务快照只写回当前任务；禁止把恢复出来的旧任务状态覆盖到其他同名任务。
+      if (task.id !== this.currentTaskId) return
       // 打包所有阶段状态数据到快照
       task.currentStepIndex = this.currentStepIndex
       task.updatedAt = new Date().toLocaleString('zh-CN')
       task.status = this.isReportArchived ? 'completed' : 'in-progress'
+      // 期间以阶段2确认的时间边界为准，回填到任务顶层供工作台卡片直接展示。
+      const boundaryPeriod = this.boundaryConfig && this.boundaryConfig.timeBoundary ? String(this.boundaryConfig.timeBoundary).trim() : ''
+      if (boundaryPeriod) {
+        task.period = boundaryPeriod
+        task.periodText = boundaryPeriod
+      }
       // 顶层字段供工作台任务卡片直接读取；快照仍是完整阶段状态的唯一来源。
       if (this.selectedStandard) {
         task.standard = this.selectedStandard
@@ -237,6 +249,7 @@ export default {
         selectedUnit: this.selectedUnit,
         boundarySubStep: this.boundarySubStep,
         boundaryConfig: JSON.parse(JSON.stringify(this.boundaryConfig || {})),
+        boundarySourceMeta: this.boundarySourceMeta ? JSON.parse(JSON.stringify(this.boundarySourceMeta)) : null,
         selectedFactorLibs: JSON.parse(JSON.stringify(this.selectedFactorLibs || [])),
         elecFactorMode: this.elecFactorMode,
         elecFactorGranularity: this.elecFactorGranularity,
@@ -286,6 +299,7 @@ export default {
       this.selectedUnit = snapshot.selectedUnit || 'declaration'
       this.boundarySubStep = snapshot.boundarySubStep || 0
       this.boundaryConfig = snapshot.boundaryConfig ? JSON.parse(JSON.stringify(snapshot.boundaryConfig)) : this.boundaryConfig
+      this.boundarySourceMeta = snapshot.boundarySourceMeta ? JSON.parse(JSON.stringify(snapshot.boundarySourceMeta)) : null
       if (this.runtimeProfile && Array.isArray(this.runtimeProfile.boundarySchema)) {
         this.runtimeProfile.boundarySchema.forEach(field => {
           if (field && field.key && this.boundaryConfig[field.key] === undefined && this.runtimeProfile.boundaryDefaults && this.runtimeProfile.boundaryDefaults[field.key] !== undefined) {
@@ -358,8 +372,14 @@ export default {
         console.error('[pcf-task] load failed', e && e.message)
         this.taskList = []
       }
-      // 工作台点击已有任务进入：按 query.taskId 恢复对应任务（有快照恢复快照，无快照走兼容路径）
+      // 工作台点击已有任务进入：query.taskId 是任务隔离的唯一依据，禁止按产品名或最近任务复用其他同名任务。
       var queryTaskId = this.$route.query.taskId ? decodeURIComponent(this.$route.query.taskId) : ''
+      // 兼容历史错误 URL：taskId 被拼进了 productName，形如“xxxtaskId%3Dtask-...”。
+      if (!queryTaskId) {
+        var queryProductNameRaw = this.$route.query.productName ? decodeURIComponent(this.$route.query.productName) : ''
+        var embeddedTaskId = String(queryProductNameRaw).match(/taskId(?:=|%3D)(task-[A-Za-z0-9]+)/)
+        if (embeddedTaskId) queryTaskId = embeddedTaskId[1]
+      }
       if (queryTaskId) {
         var existTask = this.taskList.find(t => t.id === queryTaskId)
         if (!existTask) {
@@ -389,9 +409,8 @@ export default {
           }
         } catch (e) { /* ignore */ }
       }
-      // 显式任务优先；无显式任务时复用最近流程或唯一任务。
-      // 禁止默认新建：返回、刷新或路由残留都必须还原既有任务。
-      var queryProductNameForReuse = this.$route.query.productName ? decodeURIComponent(this.$route.query.productName) : ''
+      // 显式 taskId 已在上方严格恢复；走到这里时禁止再按产品名复用同名任务，避免覆盖其他月份任务。
+      var queryProductNameForReuse = ''
       var candidates = this.taskList.filter(t =>
         t && t.id &&
         (t.stageSnapshot || (t.currentStepIndex || 0) > 0 || t.status === 'completed') &&
@@ -627,7 +646,14 @@ export default {
       })
     },
     async continueTask(task) {
+      if (!task || !task.id) return
       this.currentTaskId = task.id
+      const routedTaskId = this.$route && this.$route.query && this.$route.query.taskId ? decodeURIComponent(this.$route.query.taskId) : ''
+      if (routedTaskId && routedTaskId !== task.id) {
+        const routed = (this.taskList || []).find(item => item.id === routedTaskId)
+        if (routed) task = routed
+        this.currentTaskId = task.id
+      }
       // 无快照恢复时按任务类型应用画像（风机/通用）；有快照时快照内已含对应状态
       // 无快照恢复时按任务类型应用画像（风机/通用）；有快照时快照内已含对应状态
       if (!task.stageSnapshot) {
@@ -867,10 +893,14 @@ export default {
     },
     jumpToPhase(idx) {
       if (idx === this.currentStepIndex) return
+      // 切回已完成阶段前，先固化当前阶段状态；各阶段内容通过 stageSnapshot 恢复，不因导航重建。
       if (idx > 2 && (!this.isModelBuilt || !this.modelValidated)) {
         this.$message.warning('请先在阶段3完成模型创建并确认模型，再进入后续阶段')
         return
       }
+      // 阶段导航前先把当前阶段的编辑值写入任务快照，避免回退时丢失。
+      this.saveStageSnapshot()
+      // 阶段导航只切换视图，不重新初始化或覆盖已完成阶段的编辑状态。
       this.currentStepIndex = idx
       if (idx === 6 && (!this.stage7Calculation.result || this.stage7Calculation.status === 'failed')) {
         this.runStage7Calculation()
@@ -890,7 +920,8 @@ export default {
           timestamp: new Date().toLocaleTimeString('zh-CN')
         })
       }
-      if (idx === 1) this.initBoundaryFromSkill()
+      // 返回阶段2时保留当前边界编辑值；只有从未初始化的新任务才走 Skill 预填。
+      if (idx === 1 && !this.boundarySourceMeta && !this.boundaryConfig.timeBoundary) this.initBoundaryFromSkill()
       // 阶段5（数据校验）：确保 validationStep 在 1-4 范围内，否则右侧面板不显示
       if (idx === 5 && (this.validationStep === 0 || this.validationStep > 4)) {
         this.validationStep = 1
@@ -1058,7 +1089,11 @@ export default {
         if (!content) return null
         return { content: content, suggestions: [] }
       } catch (e) {
-        return null
+        const reason = (e && e.message) ? e.message : '未知错误'
+        return {
+          content: `大模型暂不可用：${reason}\n\n请确认智能体服务已启动后重试。`,
+          suggestions: ['重试']
+        }
       }
     },
     generateAIResponse(input) {
@@ -1139,15 +1174,8 @@ export default {
         }
       }
 
-      // 标准锁定的边界项：用标准配置值覆盖（不可由用户改动）
-      if (this.currentStepIndex === 1 && this.selectedStandardConfig) {
-        const cfg = this.selectedStandardConfig
-        const bt = cfg.boundaryTemplate || {}
-        if (cfg.scopeFixedValue) this.boundaryConfig.lifecycleScope = cfg.scopeFixedValue
-        if (bt.unitType) this.boundaryConfig.unitType = bt.unitType
-        if (bt.unitDetail) this.boundaryConfig.unitDetail = bt.unitDetail
-        if (bt.allocationRule) this.boundaryConfig.allocationRule = bt.allocationRule
-      }
+      // 进入确认分支前不再重新同步标准，避免把用户刚选择的时间边界覆盖掉。
+      // 标准同步只在切换标准/初始化时执行；此处保留用户当前编辑值。
 
       // ===== 阶段二子步骤 =====
       if (this.currentStepIndex === 1) {
@@ -1480,10 +1508,8 @@ export default {
         }
       }
 
-      return {
-        content: `我已收到您的消息："${input}"\n\n你可以通过点击下方的建议按钮，按步骤推进产品生命周期的九大阶段：`,
-        suggestions: ['确认使用当前标准', '重新开始核算']
-      }
+      // 未命中本地业务/阶段指令时交由大模型处理，不再返回固定兜底回复。
+      return null
     },
     statusTagType(status) {
       if (status === 'missing') return 'danger'
@@ -1990,7 +2016,12 @@ export default {
     async loadTasksFromBackend() {
       const res = await listAccountingTasks({ scenarioCode: 'PCF' })
       if (!Array.isArray(res.data)) throw new Error('产品碳足迹任务列表返回格式错误')
-      this.taskList = res.data.map(task => ({ ...task, backendSynced: true }))
+      this.taskList = res.data.map(task => ({ ...task, periodText: task.periodText || task.period || (task.stageSnapshot && task.stageSnapshot.boundaryConfig && task.stageSnapshot.boundaryConfig.timeBoundary) || '', batch: task.batch || '', backendSynced: true }))
+      const routeTaskId = this.$route && this.$route.query && this.$route.query.taskId ? decodeURIComponent(this.$route.query.taskId) : ''
+      if (routeTaskId) {
+        const routed = this.taskList.find(task => task.id === routeTaskId)
+        if (routed) this.currentTaskId = routed.id
+      }
     },
     removeLegacyPresetTasks() {
       const before = this.taskList.length

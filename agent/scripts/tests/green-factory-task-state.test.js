@@ -5,7 +5,8 @@ const {
   resolveStepIndex,
   normalizePhaseDetails,
   buildTaskSnapshot,
-  buildArchivePayload
+  buildArchivePayload,
+  declarationLevelLabel
 } = require('../../src/pages/zcip/green-factory/accounting/greenFactoryTaskState')
 
 function test(name, fn) {
@@ -121,6 +122,17 @@ test('全量校验通过记录随任务快照保存', () => {
   })
   assert.strictEqual(snapshot.dataValidation.checked, 132)
   assert.strictEqual(snapshot.validatedSnapshot[0].indicator, '已验证指标')
+})
+
+test('任务快照保存申报层级与资格判定', () => {
+  const snapshot = buildTaskSnapshot({
+    declarationLevel: 'provincial',
+    eligibilityDecision: { targetLevel: 'provincial', result: 'pass', confirmationId: 'c1', ruleVersion: 'GF-ELIG-1.0' }
+  })
+  assert.strictEqual(snapshot.declarationLevel, 'provincial')
+  assert.strictEqual(snapshot.eligibilityDecision.result, 'pass')
+  assert.strictEqual(declarationLevelLabel('national'), '国家级')
+  assert.strictEqual(declarationLevelLabel(''), '层级未标记')
 })
 
 console.log('green-factory task state tests passed')

@@ -171,7 +171,7 @@ export default {
   height: 100%;
   display: flex;
   gap: 16px;
-  background: linear-gradient(135deg, #e8f0fe 0%, #eaf2fb 50%, #e5f0fd 100%);
+  background: #f4f9ff;
   position: relative;
 }
 
@@ -179,12 +179,10 @@ export default {
 .aap-history-sidebar {
   width: 200px;
   flex-shrink: 0;
-  background: rgba(255,255,255,0.6);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255,255,255,0.6);
-  border-radius: 16px;
-  box-shadow: 0 4px 24px rgba(0,103,254,0.04);
+  background: #ffffff;
+  border: 1px solid #d8dee7;
+  border-radius: 2px;
+  box-shadow: 0 4px 10px 0 #eeeeee;
   display: flex;
   overflow: hidden;
   transition: width 0.25s ease;
@@ -250,15 +248,13 @@ export default {
 /* ========== 左侧面板 ========== */
 .chat-panel {
   flex: 1;
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-radius: 16px;
+  background: #ffffff;
+  border-radius: 2px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 4px 24px rgba(0, 103, 254, 0.05);
+  box-shadow: 0 4px 10px 0 #eeeeee;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  border: 1px solid #d8dee7;
   min-width: 0;
 }
 
@@ -366,7 +362,7 @@ export default {
   color: #0067fe;
   padding: 5px 12px;
   border: 1px solid rgba(0, 103, 254, 0.25);
-  border-radius: 14px;
+  border-radius: 2px;
   background: #fff;
   cursor: pointer;
   transition: background-color 0.2s, border-color 0.2s;
@@ -378,10 +374,10 @@ export default {
 }
 
 .msg-text {
-  background: rgba(255, 255, 255, 0.8);
+  background: #ffffff;
   padding: 14px 18px;
-  border-radius: 8px;
-  border: 1px solid rgba(0, 103, 254, 0.06);
+  border-radius: 2px;
+  border: 1px solid #dcdcdc;
   font-size: 14px;
   line-height: 1.6;
   color: #303133;
@@ -391,7 +387,7 @@ export default {
   background: rgba(0, 103, 254, 0.06);
   color: #303133;
   border: none;
-  border-radius: 8px;
+  border-radius: 2px;
   box-shadow: none;
 }
 .msg-time {
@@ -407,10 +403,10 @@ export default {
 
 /* 消息表单包装 */
 .msg-form-wrapper {
-  background: rgba(245, 247, 250, 0.8);
-  border: 1px solid rgba(0, 103, 254, 0.06);
+  background: #f7f7f7;
+  border: 1px solid #dcdcdc;
   padding: 16px;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 2px;
   width: 340px;
 }
 
@@ -422,9 +418,9 @@ export default {
   flex-shrink: 0;
 }
 .input-box {
-  background: rgba(245, 247, 250, 0.8);
+  background: #f7f7f7;
   border: none;
-  border-radius: 8px;
+  border-radius: 2px;
   padding: 12px 16px;
   transition: all 0.3s;
 }
@@ -461,7 +457,7 @@ export default {
   color: #909399;
   font-size: 16px;
   padding: 4px;
-  border-radius: 4px;
+  border-radius: 2px;
   transition: var(--transition);
 }
 .toolbar-icon:hover {
@@ -483,12 +479,12 @@ export default {
   transition: all 0.3s;
 }
 .send-btn:not(:disabled) {
-  background: linear-gradient(135deg, #0067fe, #0067fe) !important;
+  background: linear-gradient(90deg, #0067fe, #00bcff) !important;
 }
 .send-btn:hover:not(:disabled) {
   filter: brightness(1.1);
   transform: scale(1.04);
-  box-shadow: 0 4px 12px rgba(0, 103, 254, 0.25);
+  box-shadow: 0 4px 10px 0 #eeeeee;
 }
 .send-btn:disabled {
   background: var(--text-placeholder) !important;
@@ -502,13 +498,11 @@ export default {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #d8dee7;
+  border-radius: 2px;
   overflow: hidden;
-  box-shadow: 0 4px 24px rgba(0, 103, 254, 0.05);
+  box-shadow: 0 4px 10px 0 #eeeeee;
 }
 
 /* ========== 科技感机器人头像 SVG 专属样式 ========== */

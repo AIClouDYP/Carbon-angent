@@ -1,0 +1,658 @@
+/* 亦庄浅色系列：对齐开发版 fd64c2d 的全局令牌与 Element UI 公共组件外观 */
+
+:root,
+.theme-light {
+  --yz-primary: #0067fe;
+  --yz-primary-aux: #00bcff;
+  --yz-bg-page: #f4f9ff;
+  --yz-bg-subtle: #e8f2ff;
+  --yz-bg-card: #ffffff;
+  --yz-text-1: #333333;
+  --yz-text-2: #666666;
+  --yz-text-3: #999999;
+  --yz-border-1: #dcdcdc;
+  --yz-border-2: #cccccc;
+  --yz-border-3: #d8dee7;
+  --yz-border-disabled: #ececec;
+  --yz-bg-disabled: #f7f7f7;
+  --yz-success: #4ad09b;
+  --yz-danger: #ff6565;
+  --yz-warning: #f49625;
+  --yz-offline: #999999;
+  --yz-table-header: #deebff;
+  --yz-table-zebra: #f2f7ff;
+  --yz-table-active: #cce0ff;
+  --yz-shadow-color: #eeeeee;
+  --yz-radius: 2px;
+  --yz-control-height: 32px;
+
+  --primary: #0067fe;
+  --primary-light: #0067fe;
+  --primary-bg: #e8f2ff;
+  --secondary: #0067fe;
+  --secondary-light: #00bcff;
+  --warning: #f49625;
+  --danger: #ff6565;
+  --success: #4ad09b;
+  --teal: #00bcff;
+  --teal-dark: #00bcff;
+
+  --text-primary: #333333;
+  --text-regular: #333333;
+  --text-secondary: #666666;
+  --text-muted: #666666;
+  --text-helper: #999999;
+  --text-disabled: #999999;
+  --text-placeholder: #999999;
+
+  --bg-page: #f4f9ff;
+  --bg-card: #ffffff;
+  --bg-hover: #f2f7ff;
+  --bg-primary-light: #e8f2ff;
+  --bg-content: #f4f9ff;
+
+  --border-color: #d8dee7;
+  --border-light: #dcdcdc;
+  --border-weak: #dcdcdc;
+  --border-strong: #cccccc;
+  --track-line: #d8dee7;
+
+  --radius-sm: 2px;
+  --radius: 2px;
+  --radius-lg: 2px;
+
+  --shadow-sm: 0 4px 10px 0 #eeeeee;
+  --shadow: 0 4px 10px 0 #eeeeee;
+  --shadow-hover: 0 4px 10px 0 #eeeeee;
+  --shadow-card: 0 4px 10px 0 #eeeeee;
+  --transition: all 0.2s ease;
+  --scrollbar-thumb: #cccccc;
+  --scrollbar-thumb-hover: #999999;
+  --scrollbar-track: transparent;
+}
+
+body {
+  color: var(--text-regular);
+  background: var(--bg-page);
+  line-height: 1.5;
+}
+
+/* 输入控件 */
+.el-input__inner,
+.el-textarea__inner {
+  border-color: #dcdcdc;
+  border-radius: 2px;
+  color: #333333;
+}
+.el-input__inner:focus,
+.el-textarea__inner:focus,
+.el-select .el-input.is-focus .el-input__inner {
+  border-color: #0067fe;
+}
+.el-input.is-disabled .el-input__inner,
+.el-textarea.is-disabled .el-textarea__inner {
+  border-color: #ececec;
+  background: #f7f7f7;
+  color: #999999;
+}
+
+/* 按钮 */
+.el-button {
+  border-radius: 2px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.el-button--primary {
+  background: linear-gradient(90deg, #0067fe, #00bcff) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  transition: var(--transition);
+}
+.el-button--primary:hover,
+.el-button--primary:focus {
+  background: #0067fe !important;
+  border-color: #0067fe !important;
+  color: #ffffff !important;
+}
+.el-button--default {
+  color: #0067fe;
+  border-color: #dcdcdc;
+  background: #ffffff;
+}
+.el-button--default:hover,
+.el-button--default:focus {
+  border-color: #0067fe;
+  background: #e8f2ff;
+}
+.el-button--danger {
+  background-color: #ff6565 !important;
+  border-color: #ff6565 !important;
+  color: #ffffff !important;
+}
+.el-button--warning {
+  background-color: #f49625 !important;
+  border-color: #f49625 !important;
+  color: #ffffff !important;
+}
+.el-button--primary.is-disabled,
+.el-button--danger.is-disabled,
+.el-button--warning.is-disabled {
+  background-color: #f7f7f7 !important;
+  border-color: #ececec !important;
+  color: #999999 !important;
+}
+.el-button--small {
+  height: 24px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.el-button--large {
+  height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+/* 卡片 */
+.el-card {
+  border-color: #d8dee7 !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  transition: var(--transition);
+}
+.el-card:hover {
+  box-shadow: 0 4px 10px 0 #eeeeee !important;
+}
+
+/* 表格 */
+.el-table {
+  border-radius: 2px;
+}
+.el-table th,
+.el-table th.el-table__cell {
+  background: #deebff !important;
+  color: #333333 !important;
+  font-weight: 600;
+}
+.el-table td,
+.el-table td.el-table__cell {
+  border-bottom-color: #d8dee7;
+}
+.el-table--striped .el-table__body tr.el-table__row--striped td,
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: #f2f7ff;
+}
+.el-table--enable-row-hover .el-table__body tr:hover > td,
+.el-table__body tr:hover > td.el-table__cell {
+  background: #cce0ff !important;
+}
+.el-table__body tr.current-row > td,
+.el-table__body tr.current-row > td.el-table__cell {
+  background: #cce0ff !important;
+}
+
+/* 弹窗、抽屉、提示 */
+.el-dialog {
+  border-radius: 2px;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+.el-dialog__header {
+  border-bottom: 1px solid #d8dee7;
+}
+.el-dialog__title {
+  color: #333333;
+  font-weight: 600;
+}
+.el-drawer {
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+.el-drawer__header {
+  border-bottom: 1px solid #d8dee7;
+  padding: 16px 20px;
+  margin-bottom: 0;
+}
+.el-drawer__title {
+  color: #333333;
+  font-weight: 600;
+}
+.el-message-box {
+  border-radius: 2px;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+.el-message-box__title {
+  color: #333333;
+}
+.el-message-box__content {
+  color: #666666;
+}
+.el-message {
+  border-color: #dcdcdc;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+.el-message--info {
+  color: #0067fe;
+}
+.el-message--success {
+  color: #4ad09b;
+}
+.el-message--warning {
+  color: #f49625;
+}
+.el-message--error {
+  color: #ff6565;
+}
+.el-tooltip__popper.is-light,
+.el-tooltip__popper.is-dark {
+  border-radius: 2px;
+  border-color: #dcdcdc;
+  color: #333333;
+  background: #ffffff;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+
+/* 标签、菜单、分页、步骤、单选按钮 */
+.el-tag {
+  border-radius: 2px;
+}
+.el-tag--success {
+  background-color: rgba(74, 208, 155, 0.12) !important;
+  color: #0a8556 !important;
+  border-color: rgba(74, 208, 155, 0.4) !important;
+}
+.el-menu--horizontal > .el-menu-item.is-active,
+.el-menu--horizontal > .el-submenu.is-active > .el-submenu__title {
+  border-bottom-color: #0067fe !important;
+}
+.el-pagination.is-background .el-pager li:not(.disabled).active {
+  background-color: #0067fe !important;
+}
+.el-radio-button__orig-radio:checked + .el-radio-button__inner {
+  background-color: #0067fe !important;
+  border-color: #0067fe !important;
+  box-shadow: -1px 0 0 0 #0067fe !important;
+}
+.el-step__head.is-process {
+  color: #0067fe !important;
+  border-color: #0067fe !important;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cccccc;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #999999;
+}
+
+/* ===== 智能体公共外壳：对齐开发版 PCF 浅色规范 ===== */
+.agent-app-layout {
+  background: #f4f9ff;
+}
+.chat-panel,
+.right-panel-container {
+  background: #ffffff;
+  border: 1px solid #d8dee7;
+  border-radius: 2px;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+.chat-header,
+.wizard-chat-header {
+  border-bottom-color: #d8dee7;
+  background: #ffffff;
+}
+.chat-messages {
+  padding: 18px 22px;
+}
+.msg-text {
+  background: #ffffff;
+  border: 1px solid #dcdcdc;
+  border-radius: 2px;
+  color: #333333;
+}
+.msg-user .msg-text {
+  background: #e8f2ff;
+  border: none;
+  border-radius: 2px;
+}
+.input-box {
+  background: #f7f7f7;
+  border: 1px solid #dcdcdc;
+  border-radius: 2px;
+}
+.input-box:focus-within {
+  background: #ffffff;
+  border-color: #0067fe;
+  box-shadow: none;
+}
+.input-textarea {
+  color: #333333;
+}
+.input-textarea::placeholder {
+  color: #999999;
+}
+.toolbar-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 2px;
+  color: #999999;
+}
+.toolbar-icon:hover {
+  color: #0067fe;
+  background: #e8f2ff;
+}
+.send-btn {
+  background: linear-gradient(90deg, #0067fe, #00bcff);
+  border-radius: 2px;
+}
+.send-btn:disabled {
+  background: #f7f7f7;
+  color: #999999;
+}
+.sug-chip {
+  border-radius: 2px;
+  border-color: #dcdcdc;
+  color: #0067fe;
+}
+.sug-chip:hover {
+  background: #e8f2ff;
+  border-color: #0067fe;
+}
+
+/* ===== 任务向导公共视觉 ===== */
+.task-wizard {
+  background: #f4f9ff;
+  border-radius: 2px;
+}
+.step-indicator {
+  background: #ffffff;
+  border-bottom: 1px solid #d8dee7;
+}
+.step-indicator .step-node.active,
+.step-indicator .step-node.is-active {
+  background: #0067fe;
+  color: #ffffff;
+  box-shadow: none;
+}
+.step-indicator .step-node.done,
+.step-indicator .step-node.is-done {
+  background: #4ad09b;
+  color: #ffffff;
+}
+.step-indicator .step-line {
+  background: #d8dee7;
+}
+.wizard-scroll {
+  background: #f4f9ff;
+}
+.wizard-step-title-icon,
+.step-title-icon {
+  background: linear-gradient(135deg, #0067fe, #00bcff);
+  border-radius: 2px;
+  box-shadow: none;
+}
+.stage-content-card,
+.summary-card {
+  background: #ffffff;
+  border: 1px solid #d8dee7;
+  border-radius: 2px;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+.stage-content-card.is-error {
+  border-color: #ff6565;
+  background: #fffafa;
+  box-shadow: inset 0 0 0 1px rgba(255, 101, 101, 0.12);
+}
+.wizard-footer,
+.wizard-footer.v2,
+.wizard-footer.compact {
+  background: #ffffff;
+  border-top: 1px solid #d8dee7;
+}
+
+
+/* ===== 各场景聊天输入区：统一 PCF 浅色规范 ===== */
+.chat-input-area {
+  background: #ffffff;
+  border-top: 1px solid #d8dee7;
+}
+.chat-input-area .input-box,
+.input-box {
+  background: #f7f7f7;
+  border: 1px solid #dcdcdc;
+  border-radius: 2px;
+  box-shadow: none;
+}
+.chat-input-area .input-box:focus-within,
+.input-box:focus-within {
+  background: #ffffff;
+  border-color: #0067fe;
+  box-shadow: none;
+}
+.chat-input-area .input-textarea,
+.input-textarea {
+  color: #333333;
+  font-family: inherit;
+}
+.chat-input-area .input-textarea::placeholder,
+.input-textarea::placeholder {
+  color: #999999;
+}
+.chat-input-area .toolbar-icon,
+.toolbar-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 2px;
+  color: #999999;
+}
+.chat-input-area .toolbar-icon:hover,
+.toolbar-icon:hover {
+  color: #0067fe;
+  background: #e8f2ff;
+}
+.chat-input-area .send-btn,
+.send-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #0067fe, #00bcff);
+  color: #ffffff;
+}
+.chat-input-area .send-btn:hover:not(:disabled),
+.send-btn:hover:not(:disabled) {
+  background: #0067fe;
+  box-shadow: none;
+  transform: none;
+}
+.chat-input-area .send-btn:disabled,
+.send-btn:disabled {
+  background: #f7f7f7;
+  color: #999999;
+  opacity: 1;
+}
+
+/* ===== 各场景向导/内容卡片：统一白底细边、2px 圆角、弱投影 ===== */
+.pd-card,
+.activity-proc-card,
+.validation-task-card,
+.routine-card,
+.kpi-card-rich,
+.verify-card,
+.proc-card-body,
+.trace-card,
+.chat-report-card,
+.guide-step-card,
+.cd-task-card,
+.tl-history-card,
+.cd-task-item,
+.cd-info-section,
+.model-attr-relation-card {
+  background: #ffffff;
+  border: 1px solid #d8dee7;
+  border-radius: 2px;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+.pd-card:hover,
+.activity-proc-card:hover,
+.validation-task-card:hover,
+.routine-card:hover,
+.kpi-card-rich:hover,
+.verify-card:hover,
+.proc-card-body:hover,
+.trace-card:hover,
+.chat-report-card:hover,
+.guide-step-card:hover,
+.cd-task-card:hover,
+.tl-history-card:hover,
+.cd-task-item:hover {
+  border-color: #0067fe;
+  background: #ffffff;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+  transform: none;
+}
+.validation-task-card.is-status-missing {
+  border-left-color: #ff6565;
+}
+.validation-task-card.is-status-pending {
+  border-left-color: #f49625;
+}
+.validation-task-card.is-status-resolved {
+  border-left-color: #4ad09b;
+  opacity: 1;
+}
+.validation-task-card .vtc-header {
+  background: #f2f7ff;
+  border-bottom-color: #d8dee7;
+}
+.kpi-card-rich {
+  border-top: 3px solid #0067fe;
+  background: #ffffff;
+}
+.kpi-card-rich:hover {
+  border-top-color: #0067fe;
+}
+.activity-proc-card {
+  background: #f7f7f7;
+}
+.activity-proc-title {
+  border-bottom-color: #d8dee7;
+}
+.guide-step-card.step-active {
+  border-color: #0067fe;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+.guide-step-card.step-done {
+  background: #ffffff;
+  border-color: #4ad09b;
+}
+.step-num {
+  background: #e8f2ff;
+  color: #0067fe;
+  border-radius: 50%;
+}
+.step-num.num-active {
+  background: #0067fe;
+  color: #ffffff;
+}
+.step-num.num-done {
+  background: #4ad09b;
+  color: #ffffff;
+}
+.phase-progress-bar {
+  background: #ffffff;
+  border-bottom: 1px solid #d8dee7;
+}
+.track-dot {
+  background: #f7f7f7;
+  border-color: #dcdcdc;
+  color: #999999;
+}
+.track-active .track-dot,
+.phase-track-node.track-active .track-dot {
+  background: #0067fe;
+  border-color: #0067fe;
+  color: #ffffff;
+  box-shadow: none;
+}
+.track-done .track-dot,
+.phase-track-node.track-done .track-dot {
+  background: #4ad09b;
+  border-color: #4ad09b;
+  color: #ffffff;
+}
+.phase-progress-bar .track-line,
+.phase-track-line {
+  background: #d8dee7;
+}
+.cd-chat-container,
+.cd-sidebar,
+.cd-history-sidebar,
+.guide-chat-container,
+.guide-sidebar,
+.rs-sidebar {
+  background: #ffffff;
+  border: 1px solid #d8dee7;
+  border-radius: 2px;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+.chat-panel {
+  background: #ffffff;
+  border: 1px solid #d8dee7;
+  border-radius: 2px;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+.tl-msg-bubble,
+.message--assistant .msg-text {
+  background: #ffffff;
+  border: 1px solid #dcdcdc;
+  border-radius: 2px;
+  color: #333333;
+}
+.message--user .msg-text,
+.tl-bubble-user {
+  background: #e8f2ff;
+  border: none;
+  border-radius: 2px;
+  color: #333333;
+}
+.tl-dialog-messages,
+.chat-messages {
+  background: #ffffff;
+}
+.stage-confirm-bar {
+  background: #ffffff;
+  border-top: 1px solid #d8dee7;
+  border-radius: 2px;
+  box-shadow: 0 4px 10px 0 #eeeeee;
+}
+
+/* ===== 场景聊天输入区的尾部兼容类 ===== */
+.zcf-input-area,
+.report-chat-input-area,
+.rs-input-area {
+  background: #ffffff;
+  border-top: 1px solid #d8dee7;
+}
+.zcf-input-box,
+.report-chat-input-box,
+.rs-input-box {
+  background: #f7f7f7;
+  border: 1px solid #dcdcdc;
+  border-radius: 2px;
+}
+.zcf-input-box:focus-within,
+.report-chat-input-box:focus-within,
+.rs-input-box:focus-within {
+  background: #ffffff;
+  border-color: #0067fe;
+  box-shadow: none;
+}
+.zcf-send,
+.report-chat-send,
+.rs-send {
+  width: 32px;
+  height: 32px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #0067fe, #00bcff);
+  color: #ffffff;
+}

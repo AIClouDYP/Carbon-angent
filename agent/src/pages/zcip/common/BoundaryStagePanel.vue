@@ -20,10 +20,6 @@
           <div class="boundary-time-select-row">
             <el-date-picker :value="dateRange" type="daterange" size="mini" class="boundary-edit-control" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="yyyy-MM-dd" :clearable="false" :picker-options="pickerOptions" @input="$emit('update:dateRange', $event)" @change="$emit('date-change', $event)"></el-date-picker>
           </div>
-          <div v-if="timeRecommendation" class="boundary-recommend-hint">
-            <div class="boundary-recommend-head"><el-tag size="mini" type="warning" effect="plain">标准推荐</el-tag></div>
-            <div class="boundary-recommend-text">{{ timeRecommendation }}</div>
-          </div>
         </div>
       </div>
       <slot name="after-time"></slot>
@@ -51,7 +47,6 @@ export default {
   props: {
     sourceLabel: { type: String, default: '工作台兜底' },
     dateRange: { type: Array, default: () => [] },
-    timeRecommendation: { type: String, default: '' },
     pickerOptions: { type: Object, default: () => ({}) },
     factorLibs: { type: Array, default: () => [] },
     factorOptions: { type: Array, default: () => [] },
@@ -90,9 +85,6 @@ export default {
 .boundary-stage .boundary-time-label { padding-top: 7px; }
 .boundary-stage .boundary-time-stack { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 6px; }
 .boundary-stage .boundary-time-select-row .boundary-edit-control { width: 340px !important; max-width: 100%; }
-.boundary-stage .boundary-recommend-hint { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; border: 1px solid #faecd8; border-radius: 5px; background: #fffaf0; color: #7a5b2c; font-size: 13px; line-height: 1.5; }
-.boundary-stage .boundary-recommend-head { display: flex; align-items: center; gap: 6px; color: #a07b3e; }
-.boundary-stage .boundary-recommend-text { color: #606266; }
 .boundary-stage .boundary-factor-row { align-items: stretch !important; }
 .boundary-stage .boundary-factor-row > .factor-library-field { flex: 1; min-width: 0; }
 .boundary-stage .boundary-mc-label { flex-basis: 120px; width: 120px; min-width: 120px; }

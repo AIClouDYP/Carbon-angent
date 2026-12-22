@@ -1270,7 +1270,7 @@ export default {
           if (!content) return null
           return { content: content, suggestions: [] }
         } catch (e) {
-          return null
+          return { content: `大模型暂不可用：${(e && e.message) || '未知错误'}\n\n请确认智能体服务已启动后重试。`, suggestions: ['重试'] }
         }
       },
     generateAIResponse(input) {
@@ -1719,10 +1719,8 @@ export default {
         }
       }
 
-      return {
-          content: `我已收到您的消息："${input}"\n\n当前处于 **【${(this.phases[this.currentStepIndex] || {}).name || '核算'}】**，可在右侧查看详细内容，或使用下方指令：`,
-        suggestions: ['确认使用当前标准', '重新开始核算']
-      }
+      // 未命中本地指令时交由大模型处理。
+      return null
     },
     statusTagType(status) {
       if (status === 'missing') return 'danger'

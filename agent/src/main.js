@@ -9,6 +9,7 @@ import 'element-ui/lib/theme-chalk/index.css'
 
 // 全局样式
 import './styles/global.css'
+import './styles/light-theme.css'
 
 // 数据来源开关：
 //   默认走本地后端（server/，端口 3001），由 vue.config.js 的 proxy 转发 /api。

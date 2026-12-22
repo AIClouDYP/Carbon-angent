@@ -20,3 +20,9 @@ export async function chatWithAi(payload) {
   const body = await http.post('/ai/chat', payload, { timeout: AI_REQUEST_TIMEOUT })
   return body.data || {}
 }
+
+/** 按 Skill Prompt 执行结构化任务；返回模型文本，由调用方解析 JSON。 */
+export async function runAiSkill(payload) {
+  const body = await http.post('/ai/skill', payload, { timeout: AI_REQUEST_TIMEOUT })
+  return body.data || {}
+}

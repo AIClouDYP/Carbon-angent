@@ -13,9 +13,12 @@ import { BOUNDARY_FIELD_DEFS, getEditableBoundaryTemplate } from '@/pages/zcip/a
 import { annotateFactor } from '@/utils/factorAnnotationService'
 import { loadEnterpriseFactors, saveEnterpriseFactors } from '@/utils/factorDataContract'
 import { getEditableModelSkillTemplate } from '@/pages/zcip/agent-center/data/modelSkillConfig'
+import { runAiSkill } from '@/api/ai'
 import { listAccountingTasks } from '@/api/accounting'
 import { unifyFlow, recalcFlows, forEachFlow, basisSummaryLines, calcFlowEmission } from '@/pages/zcip/agent-center/data/collectUnitRecalc'
 import { newBasisStat, tallyBasis } from '@/pages/zcip/agent-center/data/collectUnitBasis'
+const SCENARIO_BOUNDARY_FIELD_KEYS = ['lifecycleScope', 'includedLifecycleStages', 'unitType', 'unitDetail', 'allocationRule', 'cutoffItemThreshold', 'cutoffTotalThreshold', 'timeBoundary', 'availableFactorLibraries', 'allowedScopes', 'allowedUnitTypes', 'region', 'year']
+
 export default {
   data() {
     return {
@@ -241,6 +244,7 @@ export default {
       modelFlowDrawerType: 'inputs',
       modelFlowDrawerIndex: 0,
       modelFlowDrawerDraft: null,
+      modelFlowUnitTypedText: '',
       modelUnitOptions: ['kg', 't', 'g', 'kWh', 'MWh', 'MJ', 'Nm³', 'm³', 'L', 't·km', '件', '台', '套', 'm²', 'km'],
       processTypeOptions: [
         { value: 'material_acquisition', label: '物料获取' },
@@ -311,7 +315,13 @@ export default {
     currentProductName() {
       if (!this.currentTaskId) return ''
       const task = this.taskList.find(t => t.id === this.currentTaskId)
-      return task ? task.productName : ''
+      if (!task) return ''
+      const period = task.periodText || task.period || (this.boundaryConfig && this.boundaryConfig.timeBoundary) || ''
+      const batch = task.batch || ''
+      const name = String(task.productName || '')
+      const routeTaskId = this.$route && this.$route.query && this.$route.query.taskId ? decodeURIComponent(this.$route.query.taskId) : ''
+      if (routeTaskId && task.id !== routeTaskId) return ''
+      return name + (batch ? ' · 批次 ' + batch : '') + (period ? ' · ' + period : '')
     },
     estimatedTokens() {
       let total = 0
@@ -409,12 +419,15 @@ export default {
       }
       return map[v] || v || '—'
     },
-    /** 阶段2展示的纳入阶段：优先当前边界配置，标准固定阶段时以标准为准 */
+    /** 纳入阶段可选项：产品碳足迹固定为业务五阶段，不由标准模型阶段动态扩展 */
+    boundaryStageOptions() {
+      return ['原材料获取阶段', '生产制造阶段', '运输分销阶段', '产品使用阶段', '报废回收阶段']
+    },
+    /** 阶段2展示的纳入阶段：优先当前边界配置，缺失时回退标准阶段 */
     boundaryIncludedStageNames() {
       const configured = Array.isArray(this.boundaryConfig && this.boundaryConfig.includedLifecycleStages)
         ? this.boundaryConfig.includedLifecycleStages.filter(Boolean)
         : []
-      if (this.stdStagesFixed && this.stdStageNames.length) return this.stdStageNames
       return configured.length ? configured : this.stdStageNames
     },
     stdStageNames() {
@@ -454,10 +467,10 @@ export default {
     stdAllocationLabel() {
       const cfg = this.selectedStandardConfig || {}
       const t = (cfg.boundaryTemplate && cfg.boundaryTemplate.allocationRule) || ''
-      // 乘用车等技术规范：采用「避免分配 → 物理关系 → 经济关系」三层优先级
-      if (t === 'economic') {
-        return '优先避免分配（细分单元过程/扩展系统边界）→ 其次按物理关系（重量/数量/体积/热值）→ 最后按经济价值（产值/利润，不确定性较高）'
-      }
+      if (t === 'mass') return '按质量分配'
+      if (t === 'energy') return '按能量分配'
+      if (t === 'physical') return '按物理关系分配'
+      if (t === 'economic') return '按经济价值分配'
       const map = { mass: '按质量分配', energy: '按能量分配' }
       return map[t] || t || '—'
     },
@@ -1205,6 +1218,25 @@ export default {
       }
       this.$message.success('已保存到企业因子库，并已刷新因子匹配')
     },
+    /** 标准切换后清理旧标准遗留的取值，避免把上一个标准的边界带入新标准；不得清理用户已确认的时间边界 */
+    resetBoundaryValuesForStandard() {
+      const cfg = this.selectedStandardConfig || {}
+      const bt = cfg.boundaryTemplate || {}
+      const runtime = (this.runtimeProfile && this.runtimeProfile.boundaryDefaults) || {}
+      const boundary = { ...bt, ...runtime }
+      const empty = {
+        lifecycleScope: !cfg.scopeFixedValue && !boundary.lifecycleScope,
+        unitType: !boundary.unitType,
+        unitDetail: !boundary.unitDetail,
+        allocationRule: !boundary.allocationRule,
+        cutoffItemThreshold: !boundary.cutoffItemThreshold,
+        cutoffTotalThreshold: !boundary.cutoffTotalThreshold,
+        // 时间边界由用户在阶段2显式选择；标准中的时间要求是要求性文本，不得据此清空用户值
+        timeBoundary: false
+      }
+      Object.keys(empty).forEach(field => { if (empty[field]) this.$set(this.boundaryConfig, field, '') })
+    },
+
     /** 阶段2确认栏：日期未填或顺序错误时直接提示并禁用 */
     boundaryConfirmConfig() {
       const error = this.validateBoundaryBeforeNextStage()
@@ -1264,7 +1296,18 @@ export default {
       }
       return map[t] || t || ''
     },
-    /** 边界项是否由标准固定（锁定只读） */
+    /**
+     * 边界项是否由标准固定（锁定只读）。
+     *
+     * 固化判定规则：
+     * 1. 只有标准明确给出唯一、可直接执行的具体值时才固化，例如 scopeFixedValue、
+     *    allowedUnitTypes 只有一个枚举值、allocationRule 为 mass/economic/energy/physical、
+     *    取舍阈值为明确的百分比数值。
+     * 2. 标准只给出原则、优先级、计算说明或适用条件时，不算明确固化，字段必须保持可编辑。
+     *    例如“优先避免分配；无法避免时优先按物理关系，其次按经济价值”不是固定枚举值。
+     * 3. 判断依据是标准化后的机器值，不能以 boundaryTemplate 中是否存在该字段作为锁定依据；
+     *    要求性文本不得写入下拉框、日期控件或计算字段。
+     */
     isBoundaryLocked(field) {
       const cfg = this.selectedStandardConfig || {}
       // 生命周期范围：只有标准明确给出 scopeFixedValue 时才锁定；纳入阶段固定不等于范围固定
@@ -1275,11 +1318,12 @@ export default {
         const allowed = bt.allowedUnitTypes || []
         return allowed.length === 1
       }
-      // 分配规则：只有标准明确给出分配方式时才锁定
-      if (field === 'allocationRule') return Boolean(bt.allocationRule)
-      // 取舍阈值：单项与累计分别判定，标准未规定时保持可编辑
-      if (field === 'cutoffItemThreshold') return Boolean(bt.cutoffItemThreshold)
-      if (field === 'cutoffTotalThreshold') return Boolean(bt.cutoffTotalThreshold)
+      // 分配规则：仅标准明确给出单一机器枚举值时锁定；要求性文本不固化、不写入控件
+      if (field === 'allocationRule') return ['mass', 'economic', 'energy', 'physical'].indexOf(String(bt.allocationRule || '').trim()) > -1
+      // 取舍阈值：仅标准明确给出单一数值时锁定；要求性文本不固化、不写入控件
+      const isFixedThreshold = value => /^\d+(?:\.\d+)?%$/.test(String(value || '').trim())
+      if (field === 'cutoffItemThreshold') return isFixedThreshold(bt.cutoffItemThreshold)
+      if (field === 'cutoffTotalThreshold') return isFixedThreshold(bt.cutoffTotalThreshold)
       return false
     },
     /** 建立标准运行 Profile：标准配置 + 边界/模型/计算/报告 Skill 的统一契约 */
@@ -1318,17 +1362,13 @@ export default {
       if (defaults && defaults.template) {
         const tpl = defaults.template
         if (tpl.lifecycleScope) this.$set(this.boundaryConfig, 'lifecycleScope', tpl.lifecycleScope)
+        if (Array.isArray(tpl.includedLifecycleStages)) this.$set(this.boundaryConfig, 'includedLifecycleStages', tpl.includedLifecycleStages.slice())
         if (tpl.unitType) this.$set(this.boundaryConfig, 'unitType', tpl.unitType)
         if (tpl.unitDetail) this.$set(this.boundaryConfig, 'unitDetail', tpl.unitDetail)
         if (tpl.allocationRule) this.$set(this.boundaryConfig, 'allocationRule', tpl.allocationRule)
         if (tpl.cutoffItemThreshold) this.$set(this.boundaryConfig, 'cutoffItemThreshold', tpl.cutoffItemThreshold)
         if (tpl.cutoffTotalThreshold) this.$set(this.boundaryConfig, 'cutoffTotalThreshold', tpl.cutoffTotalThreshold)
         if (tpl.timeBoundary) this.$set(this.boundaryConfig, 'timeBoundary', tpl.timeBoundary)
-        if (runtime && runtime.boundaryDefaults) {
-          Object.keys(runtime.boundaryDefaults).forEach(key => {
-            if (runtime.boundaryDefaults[key] !== undefined && runtime.boundaryDefaults[key] !== null) this.$set(this.boundaryConfig, key, JSON.parse(JSON.stringify(runtime.boundaryDefaults[key])))
-          })
-        }
         this.boundaryConfig.cutoffThreshold = [this.boundaryConfig.cutoffItemThreshold, this.boundaryConfig.cutoffTotalThreshold].filter(Boolean).join('/')
         this.boundarySourceMeta = {
           ...defaults.sourceMeta,
@@ -2212,6 +2252,7 @@ export default {
       this.modelFlowDrawerType = type
       this.modelFlowDrawerIndex = flowIndex
       this.modelFlowDrawerDraft = JSON.parse(JSON.stringify(flow))
+      this.modelFlowUnitTypedText = ''
       this.modelFlowDrawerVisible = true
     },
     closeModelFlowDrawer() {
@@ -2219,6 +2260,7 @@ export default {
     },
     discardModelFlowDrawerDraft() {
       this.modelFlowDrawerDraft = null
+      this.modelFlowUnitTypedText = ''
     },
     focusModelFlowDrawer() {
       this.$nextTick(() => {
@@ -2243,10 +2285,42 @@ export default {
     onModelFlowDrawerRefChange() {
       this.onModelFlowRefChange(this.modelFlowDrawerDraft)
     },
+    captureModelFlowUnitTyped(event) {
+      const target = event && event.target
+      const select = this.$refs.modelFlowUnitSelect
+      const input = select && select.$refs && select.$refs.reference && select.$refs.reference.$el && select.$refs.reference.$el.querySelector('input')
+      if (!target || (input && target !== input)) return
+      this.modelFlowUnitTypedText = String(target.value || '')
+    },
+    onModelFlowUnitOpened(visible) {
+      if (visible) this.modelFlowUnitTypedText = ''
+    },
+    onModelFlowUnitChanged() {
+      this.modelFlowUnitTypedText = ''
+      this.rememberModelUnitOption(this.modelFlowDrawerDraft && this.modelFlowDrawerDraft.unit)
+    },
+    commitModelFlowUnitDraft() {
+      const draft = this.modelFlowDrawerDraft
+      if (!draft) return ''
+      const select = this.$refs.modelFlowUnitSelect
+      const query = select && select.query != null ? String(select.query) : ''
+      const typed = String(this.modelFlowUnitTypedText || '')
+      const selected = String(draft.unit || '').trim()
+      const unit = (typed || query || selected).trim()
+      if (unit) draft.unit = unit
+      return unit
+    },
+    rememberModelUnitOption(unit) {
+      const normalizedUnit = String(unit || '').trim()
+      if (normalizedUnit && this.modelUnitOptions.indexOf(normalizedUnit) === -1) {
+        this.modelUnitOptions.push(normalizedUnit)
+      }
+    },
     saveModelFlowDrawer() {
       const draft = this.modelFlowDrawerDraft
       const target = this.modelFlowDrawerFlow
       if (!draft || !target) return
+      const unit = this.commitModelFlowUnitDraft()
       const name = String(draft.name || '').trim()
       if (!name) {
         this.$message.warning('请填写流名称')
@@ -2270,6 +2344,9 @@ export default {
       })
       Object.keys(draft).forEach(key => this.$set(target, key, draft[key]))
       target.name = name
+      target.unit = unit
+      this.modelFlowUnitTypedText = ''
+      this.rememberModelUnitOption(unit)
       this.invalidateModelValidation()
       this.saveStageSnapshot()
       this.$message.success('流属性已保存')
@@ -2282,30 +2359,22 @@ export default {
       }
     },
     createEmptyModelStages() {
-      const stageNames = this.stdStageNames || []
       const META = {
         '原材料获取阶段': { key: 'raw_material', dot: 'sd-raw' },
         '生产制造阶段': { key: 'manufacturing', dot: 'sd-manu' },
-        '整车生产阶段': { key: 'vehicle_production', dot: 'sd-manu' },
         '运输分销阶段': { key: 'transport', dot: 'sd-trans' },
         '产品使用阶段': { key: 'use', dot: 'sd-use' },
-        '使用阶段': { key: 'use', dot: 'sd-use' },
         '报废回收阶段': { key: 'recycle', dot: 'sd-recycle' }
       }
-      if (stageNames.length) {
-        return stageNames.map((name, i) => {
-          const m = META[name] || { key: 'stage' + i, dot: 'sd-raw' }
-          return { key: m.key, title: name, dotClass: m.dot, processes: [] }
-        })
-      }
-      // 未选标准时退回通用 5 阶段
-      return [
-        { key: 'raw_material', title: '原材料获取阶段', dotClass: 'sd-raw', processes: [] },
-        { key: 'manufacturing', title: '生产制造阶段', dotClass: 'sd-manu', processes: [] },
-        { key: 'transport', title: '运输分销阶段', dotClass: 'sd-trans', processes: [] },
-        { key: 'use', title: '产品使用阶段', dotClass: 'sd-use', processes: [] },
-        { key: 'recycle', title: '报废回收阶段', dotClass: 'sd-recycle', processes: [] }
-      ]
+      // 阶段3模型严格由阶段2纳入阶段生成；标准 modelConfig.stages 只作标准知识，不决定模型骨架
+      const selected = Array.isArray(this.boundaryConfig && this.boundaryConfig.includedLifecycleStages)
+        ? this.boundaryConfig.includedLifecycleStages.filter(Boolean)
+        : []
+      const stageNames = selected.length ? selected.filter(name => META[name]) : this.boundaryStageOptions
+      return stageNames.map(name => {
+        const m = META[name]
+        return { key: m.key, title: name, dotClass: m.dot, processes: [] }
+      })
     },
     // 是否为风机碳足迹任务（产品名含"风电机组/风机"）
     isWindTask() {
@@ -2546,6 +2615,10 @@ export default {
     handleInputFileChange(e) {
       const file = (e.target.files || [])[0]
       if (!file) return
+      // 每次上传视为一份新材料，先清空上一次解析结果，避免旧数据被当成新数据。
+      this.bomRows = []
+      this.energyRows = []
+      this.paramRows = []
       const reader = new FileReader()
       reader.onload = (ev) => {
         try {
@@ -2559,9 +2632,14 @@ export default {
       reader.readAsArrayBuffer(file)
       e.target.value = ''
     },
-    /** 阶段3上传路径：先解析 Skill，再构建 Skill；当前前端以规则化执行器模拟 Skill 输出。 */
-    runStage3UploadSkills(fileName) {
+    /** 阶段3上传路径：材料解析 Skill → 模型构建 Skill，均调用真实大模型并消费 JSON 输出。 */
+    async runStage3UploadSkills(fileName) {
       if (this.currentStepIndex !== 2) return
+      const workbookRows = ((this.stage3WorkbookSnapshot && this.stage3WorkbookSnapshot.rows) || []).length
+      if (!((this.bomRows || []).length || (this.energyRows || []).length || (this.paramRows || []).length) && !workbookRows) {
+        this.$message.warning('材料解析结果为空，暂不能生成模型')
+        return
+      }
       if (!this.modelEntryInitialized) this.initializeStage3Model()
       this.stage3CreateMode = 'upload'
       this.modelSourceType = 'upload'
@@ -2575,40 +2653,173 @@ export default {
         parseSkillUpdatedAt: parseSkill ? (parseSkill.updatedAt || '') : '',
         buildSkillUpdatedAt: buildSkill ? (buildSkill.updatedAt || '') : ''
       }
-      setTimeout(() => {
-        const parsed = this.buildStage3ParsedMaterial(fileName)
+      const rawMaterial = this.buildStage3ParsedMaterial(fileName, this.stage3WorkbookSnapshot)
+      this.messages.push({ id: 'MSG-' + Date.now() + '-parse-running', role: 'assistant', content: '**【模型材料解析 Skill · 执行中】**\n已将上传材料交给大模型解析，请稍候。', timestamp: new Date().toLocaleTimeString('zh-CN') })
+      this.$nextTick(() => this.scrollToBottom())
+      try {
+        const parsedReply = await runAiSkill({
+          prompt: parseSkill && parseSkill.promptTemplate,
+          input: {
+            fileManifest: rawMaterial.documents,
+            workbook: rawMaterial.workbook,
+            workbookRows: (rawMaterial.workbook && rawMaterial.workbook.rows) ? rawMaterial.workbook.rows.slice(0, 800) : [],
+            records: rawMaterial.records,
+            activityData: rawMaterial.activityData,
+            parameters: rawMaterial.parameters,
+            scenarioKey: 'PCF', standardCode: this.selectedStandard,
+            boundaryConfig: this.boundaryConfig,
+            taskContext: { taskId: this.currentTaskId, productName: this.currentProductName }
+          }
+        })
+        const parsed = this.parseSkillJson(parsedReply.content, rawMaterial)
+        if (!parsed || typeof parsed !== 'object') throw new Error('材料解析 Skill 未返回有效解析结果')
         this.stage3ParsedMaterial = parsed
         this.stage3SkillState = { ...this.stage3SkillState, parseStatus: 'done', buildStatus: 'running', parsed: true, built: false, error: '' }
-        this.messages.push({
-          id: 'MSG-' + Date.now() + '-parse',
-          role: 'assistant',
-          content: '**【模型材料解析 Skill · 完成】**\n文件：' + fileName + '\n识别 BOM ' + (this.bomRows || []).length + ' 条、能源台账 ' + (this.energyRows || []).length + ' 条、参数 ' + (this.paramRows || []).length + ' 项。\n\n材料已归一化，下一步调用模型构建 Skill。',
-          timestamp: new Date().toLocaleTimeString('zh-CN')
+        this.messages.push({ id: 'MSG-' + Date.now() + '-parse', role: 'assistant', content: '**【模型材料解析 Skill · 完成】**\n文件：' + fileName + '\n识别记录 ' + ((parsed.records || []).length) + ' 条，活动数据 ' + ((parsed.activityData || []).length) + ' 项。\n\n下一步调用模型构建 Skill。', timestamp: new Date().toLocaleTimeString('zh-CN') })
+        this.messages.push({ id: 'MSG-' + Date.now() + '-build-running', role: 'assistant', content: '**【模型构建 Skill · 执行中】**\n正在根据材料解析结果生成核算模型。', timestamp: new Date().toLocaleTimeString('zh-CN') })
+        this.$nextTick(() => this.scrollToBottom())
+        const buildReply = await runAiSkill({
+          prompt: buildSkill && buildSkill.promptTemplate,
+          input: { parsedMaterials: parsed, scenarioKey: 'PCF', standardCode: this.selectedStandard, boundaryConfig: this.boundaryConfig, taskContext: { taskId: this.currentTaskId, productName: this.currentProductName } }
         })
-        setTimeout(() => {
-          this.modelStages = this.buildModelStages()
-          this.isModelBuilt = true
-          this.modelValidated = false
-          this.modelSourceType = 'upload'
-          this.stage3SkillState = { ...this.stage3SkillState, parseStatus: 'done', buildStatus: 'done', parsed: true, built: true, error: '' }
-          this.messages.push({
-            id: 'MSG-' + Date.now() + '-build',
-            role: 'assistant',
-            content: '**【阶段三：模型构建 Skill · 完成】**\n已根据材料解析结果和当前标准、边界生成核算模型草稿，请在右侧逐项校核。',
-            timestamp: new Date().toLocaleTimeString('zh-CN'),
-            suggestions: ['确认模型，启动数据收集']
-          })
-          this.saveStageSnapshot()
-          this.$nextTick(() => this.scrollToBottom())
-        }, 500)
-      }, 400)
+        const built = this.parseSkillJson(buildReply.content, null)
+        const stages = this.normalizeSkillModelStages(built)
+        if (!stages.length) throw new Error('模型构建 Skill 未返回阶段2边界内的可用 stages')
+        this.applySkillActivityData(stages, parsed)
+        this.modelStages = stages
+        this.stage456DataCollection = {
+          records: [],
+          missing: [],
+          warnings: [],
+          errors: []
+        }
+        this.isModelBuilt = true
+        this.modelValidated = false
+        this.modelSourceType = 'upload'
+        this.stage3SkillState = { ...this.stage3SkillState, parseStatus: 'done', buildStatus: 'done', parsed: true, built: true, error: '' }
+        this.messages.push({ id: 'MSG-' + Date.now() + '-build', role: 'assistant', content: '**【阶段三：模型构建 Skill · 完成】**\n已根据材料解析结果和当前标准、边界生成核算模型草稿，请在右侧逐项校核。', timestamp: new Date().toLocaleTimeString('zh-CN'), suggestions: ['确认模型，启动数据收集'] })
+      } catch (e) {
+        this.stage3SkillState = { ...this.stage3SkillState, parseStatus: this.stage3SkillState.parseStatus === 'running' ? 'failed' : 'done', buildStatus: this.stage3SkillState.buildStatus === 'running' ? 'failed' : 'idle', error: (e && e.message) || 'Skill 调用失败' }
+        this.$message.error('模型构建 Skill 调用失败：' + this.stage3SkillState.error)
+      }
+      this.saveStageSnapshot()
+      this.$nextTick(() => this.scrollToBottom())
     },
-    buildStage3ParsedMaterial(fileName) {
+    /** 将材料解析结果中已携带的活动数据回填到模型流，阶段4无需重复录入。 */
+    applySkillActivityData(stages, parsed) {
+      const activities = (parsed && Array.isArray(parsed.activityData)) ? parsed.activityData : []
+      if (!activities.length) return
+      const used = {}
+      ;(stages || []).forEach(stage => {
+        ;(stage.processes || []).forEach(proc => {
+          ;(proc.inputs || []).forEach(flow => {
+            const name = String(flow.name || '').trim()
+            if (!name) return
+            const hitIndex = activities.findIndex((item, index) => !used[index] && (String(item.process || '') === String(proc.name || '') || String(item.name || '').indexOf(name) > -1 || name.indexOf(String(item.name || '')) > -1))
+            if (hitIndex < 0) return
+            const hit = activities[hitIndex]
+            used[hitIndex] = true
+            if (flow.value === undefined || flow.value === null || flow.value === '') {
+              this.$set(flow, 'value', hit.value)
+              this.$set(flow, 'rawValue', hit.value)
+              this.$set(flow, 'unit', hit.unit || flow.unit || '')
+              this.$set(flow, 'sourceRef', hit.sourceRef || '')
+              this.$set(flow, 'dataStatus', 'parsed')
+            }
+          })
+        })
+      })
+    },
+    /** 从模型回复中提取 JSON；允许代码块，解析失败时给出明确错误。 */
+    parseSkillJson(content, fallback) {
+      const text = String(content || '').trim()
+      const match = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
+      const raw = match ? match[1].trim() : text
+      try { return JSON.parse(raw) } catch (e) {
+        const start = raw.indexOf('{'); const end = raw.lastIndexOf('}')
+        if (start > -1 && end > start) { try { return JSON.parse(raw.slice(start, end + 1)) } catch (e2) { /* fall through */ } }
+        if (fallback) return fallback
+        throw new Error('模型返回内容不是有效 JSON')
+      }
+    },
+    /** 将 Skill 的流字段映射到页面下拉框和模型结构使用的字段。 */
+    normalizeSkillFlow(flow, direction, processIndex, flowIndex) {
+      const item = { ...(flow || {}) }
+      const typeMap = {
+        raw_material: 'raw_material', material: 'raw_material', 原材料: 'raw_material',
+        packaging: 'packaging', 包装材料: 'packaging', energy: 'energy', 能源: 'energy',
+        resource: 'resource', 资源: 'resource', consumable: 'consumable', 辅料: 'consumable',
+        transport: 'transport', 运输服务: 'transport', product: 'product', 中间产品: 'product'
+      }
+      const outputMap = {
+        product: 'main_product', main_product: 'main_product', main: 'main_product', 主产品: 'main_product',
+        by_product: 'by_product', byproduct: 'by_product', 副产品: 'by_product',
+        waste: 'solid_waste', solid_waste: 'solid_waste', 固体废物: 'solid_waste',
+        waste_gas: 'waste_gas', 废气: 'waste_gas', wastewater: 'wastewater', 废水: 'wastewater',
+        recycled: 'recycled', 可回收物: 'recycled'
+      }
+      const rawType = String(item.listType || item.flowType || item.type || '').trim()
+      item.flowType = String(item.flowType || '').trim()
+      if (direction === 'inputs') {
+        item.listType = typeMap[item.listType] || typeMap[item.flowType] || typeMap[rawType] || ''
+        if (item.listType) item.flowType = item.listType
+      } else {
+        item.listType = outputMap[item.listType] || outputMap[item.flowType] || outputMap[rawType] || ''
+        if (item.listType === 'main_product') { item.flowType = 'product'; item.productSubType = 'main' }
+        else if (item.listType === 'by_product') { item.flowType = 'product'; item.productSubType = 'by_product' }
+        else if (item.listType) { item.flowType = item.flowType || 'elementary'; item.productSubType = null }
+      }
+      item.flowId = item.flowId || ((item.processCode || ('P' + (processIndex + 1))) + (direction === 'inputs' ? '-I' : '-O') + String(flowIndex + 1).padStart(2, '0'))
+      if (!item.listType && direction === 'inputs') item.listType = item.flowType || 'raw_material'
+      // 输出类型必须由模型构建 Skill 明确给出，前端不得默认改成固体废物。
+      if (!item.listType && direction === 'outputs') item.listType = ''
+      return item
+    },
+    /** 将模型构建 Skill 的 stage 输出归一化为页面模型结构。 */
+    normalizeSkillModelStages(result) {
+      const source = (result && result.model && Array.isArray(result.model.stages)) ? result.model.stages : ((result && Array.isArray(result.stages)) ? result.stages : [])
+      const fallback = this.createEmptyModelStages()
+      // 模型阶段仍以阶段2纳入阶段为边界；Skill 只决定每个阶段内的过程、流和数据。
+      const allowed = fallback.map(item => item.title)
+      const filtered = source.filter(stage => {
+        const title = String(stage.title || stage.name || '').trim()
+        return allowed.indexOf(title) > -1
+      })
+      return (filtered.map((stage, si) => {
+        const title = String(stage.title || stage.name || '').trim()
+        const base = fallback.find(item => item.title === title) || fallback[si] || { key: 'stage-' + si, title, dotClass: 'sd-raw' }
+        return { key: stage.key || base.key, title: title || base.title, dotClass: stage.dotClass || base.dotClass, processes: Array.isArray(stage.processes) ? stage.processes.map((proc, pi) => ({ ...proc, name: proc.name || proc.processName || ('过程 ' + (pi + 1)), processCode: proc.processCode || proc.code || ((base.key || 'S') + '-P' + String(pi + 1).padStart(3, '0')), inputs: Array.isArray(proc.inputs) ? proc.inputs.map((flow, fi) => this.normalizeSkillFlow(flow, 'inputs', pi, fi)) : [], outputs: Array.isArray(proc.outputs) ? proc.outputs.map((flow, fi) => this.normalizeSkillFlow(flow, 'outputs', pi, fi)) : [] })) : [] }
+      }).filter(stage => stage.title))
+    },
+    buildStage3ParsedMaterial(fileName, workbookSnapshot) {
       const byMaterial = this.aggregateBomByMaterial()
+      // 解析结果同时保留原始行、语义类型和已携带的活动数据，供模型构建 Skill 消费。
+      // Excel 结构不固定：以上字段来自识别后的行，不要求用户套固定列名。
       const energyByProcess = this.aggregateEnergyByProcess()
+      const records = []
+      ;(this.bomRows || []).forEach((row, index) => records.push({
+        sourceFile: fileName, sheet: row.__sheet || '', row: row.__row || index + 1, recordId: row.__recordId || '',
+        semanticType: 'material', rawFields: row.__raw || {}, normalizedFields: row,
+        boundaryStatus: 'included'
+      }))
+      ;(this.energyRows || []).forEach((row, index) => records.push({
+        sourceFile: fileName, sheet: row.__sheet || '', row: row.__row || index + 1, recordId: row.__recordId || '',
+        semanticType: 'energy', rawFields: row.__raw || {}, normalizedFields: row,
+        boundaryStatus: 'included'
+      }))
+      ;(this.paramRows || []).forEach((row, index) => records.push({
+        sourceFile: fileName, sheet: row.__sheet || '', row: row.__row || index + 1, recordId: row.__recordId || '',
+        semanticType: 'parameter', rawFields: row.__raw || {}, normalizedFields: row,
+        boundaryStatus: 'included'
+      }))
+      const activityData = [
+        ...(this.bomRows || []).map(row => ({ name: row.material, value: row.total, unit: 'kg', stage: '原材料获取阶段', process: row.part || row.material, sourceRef: fileName + '!' + (row.__sheet || '') + '!' + (row.__row || ''), dataStatus: 'parsed', boundaryStatus: 'included' })),
+        ...(this.energyRows || []).map(row => ({ name: row.energyType, value: row.quantity, unit: row.unit || 'kWh', stage: '生产制造阶段', process: row.process, sourceRef: fileName + '!' + (row.__sheet || '') + '!' + (row.__row || ''), dataStatus: 'parsed', boundaryStatus: 'included' }))
+      ]
       return {
         scenarioKey: 'PCF',
         fileName,
+        workbook: workbookSnapshot || { sheets: [], rows: [] },
         documents: [
           { fileName, materialType: 'BOM清单', rowCount: (this.bomRows || []).length },
           { fileName, materialType: '能源消耗台账', rowCount: (this.energyRows || []).length },
@@ -2616,44 +2827,100 @@ export default {
         ],
         fieldMappings: [],
         entities: {
+          products: [],
+          systems: Array.from(new Set((this.bomRows || []).map(x => x.system).filter(Boolean))),
+          parts: Array.from(new Set((this.bomRows || []).map(x => x.part || x.pname).filter(Boolean))),
           materials: byMaterial.map(x => ({ name: x.material, quantity: x.total, unit: 'kg' })),
+          rawMaterials: [],
           processes: energyByProcess.map(x => ({ name: x.process, energyTypes: x.items.map(e => e.energyType) }))
         },
-        records: [],
+        records,
+        activityData,
+        parameters: (this.paramRows || []).map(row => ({ name: row.name, value: row.value, unit: row.unit || '', source: row.source || '' })),
         warnings: [],
         errors: [],
         missingFields: []
       }
     },
-    /** 按 sheet 名分发到三类数据 */
+    /** 从二维单元格中定位真实表头：跳过标题、说明和合并单元格，返回表头及其后的数据行 */
+    _rowsToObjects(rawRows) {
+      const rows = (rawRows || []).map(row => (row || []).map(cell => String(cell === null || cell === undefined ? '' : cell).trim()))
+      const hasValue = value => String(value || '').trim() !== ''
+      let headerIndex = -1
+      for (let i = 0; i < rows.length; i++) {
+        const filled = rows[i].filter(hasValue).length
+        const hasNext = rows.slice(i + 1).some(row => row.some(hasValue))
+        if (filled >= 2 && hasNext) { headerIndex = i; break }
+      }
+      if (headerIndex < 0) return []
+      const headers = rows[headerIndex].map((cell, index) => hasValue(cell) ? cell : '__empty_' + index)
+      return rows.slice(headerIndex + 1).filter(row => row.some(hasValue)).map(row => {
+        const item = {}
+        headers.forEach((key, index) => { item[key] = row[index] === undefined ? '' : row[index] })
+        return item
+      })
+    },
+    /** 按表头和 sheet 名共同识别材料类型，兼容没有规范 sheet 名的业务模板 */
+    _detectMaterialKind(rows, sheetName) {
+      const headers = Object.keys(rows[0] || {}).join(' ')
+      const name = String(sheetName || '').replace(/\s/g, '')
+      if (/BOM|物料|零件/i.test(name) || /材料类别|材质|单件重量|物料名称/.test(headers)) return 'bom'
+      if (/能源|台账/i.test(name) || /工序名称|能源类型|消耗量/.test(headers)) return 'energy'
+      if (/参数|保养|车辆/i.test(name) || /参数名称|参数类别/.test(headers)) return 'param'
+      return ''
+    },
     dispatchSheets(wb, fileName) {
       this.inputFileName = fileName
+      const snapshot = { fileName, sheets: [], rows: [] }
       const results = []
       let bomN = 0, engN = 0, parN = 0
 
       wb.SheetNames.forEach(sheetName => {
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' })
+        const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '', raw: false })
+        snapshot.sheets.push({ name: sheetName, rowCount: rawRows.length, rows: rawRows })
+        rawRows.forEach((row, rowIndex) => {
+          if ((row || []).some(cell => String(cell || '').trim() !== '')) {
+            snapshot.rows.push({ sheet: sheetName, row: rowIndex + 1, values: row || [] })
+          }
+        })
+        const rows = this._rowsToObjects(rawRows)
         if (!rows.length) return
-
-        // 按 sheet 名关键词识别
-        const nm = sheetName.replace(/\s/g, '')
-        if (/BOM|物料|零件/i.test(nm)) {
-          this.bomRows = this.parseBomRows(rows)
-          bomN = this.bomRows.length
-          results.push('BOM ' + bomN + ' 条')
-        } else if (/能源|台账/i.test(nm)) {
-          this.energyRows = this.parseEnergyRows(rows)
-          engN = this.energyRows.length
-          results.push('能源 ' + engN + ' 条')
-        } else if (/参数|保养|车辆/i.test(nm)) {
-          this.paramRows = this.parseParamRows(rows)
-          parN = this.paramRows.length
-          results.push('参数 ' + parN + ' 项')
+        rows.forEach((row, index) => {
+          row.__sheet = sheetName
+          row.__row = index + 1
+          row.__raw = { ...row }
+          row.__recordId = row['物料号'] || row['记录号'] || row['序号'] || row['数据行类型'] || ''
+        })
+        const kind = this._detectMaterialKind(rows, sheetName)
+        if (kind === 'bom') {
+          const parsed = this.parseBomRows(rows)
+          this.bomRows = this.bomRows.concat(parsed)
+          bomN += parsed.length
+          results.push('BOM ' + this.bomRows.length + ' 条')
+        } else if (kind === 'energy') {
+          const parsed = this.parseEnergyRows(rows)
+          this.energyRows = this.energyRows.concat(parsed)
+          engN += parsed.length
+          results.push('能源 ' + this.energyRows.length + ' 条')
+        } else if (kind === 'param') {
+          const parsed = this.parseParamRows(rows)
+          this.paramRows = this.paramRows.concat(parsed)
+          parN += parsed.length
+          results.push('参数 ' + this.paramRows.length + ' 项')
         }
       })
 
+      this.stage3WorkbookSnapshot = snapshot
+      const total = bomN + engN + parN
+      // 任何可读工作簿都允许进入材料解析 Skill；不能因为本地规则未识别到固定列名而阻断。
       if (!results.length) {
-        this.$message.warning('未识别到有效 sheet（需含 BOM / 能源 / 参数 关键词）')
+        this.$message.warning('工作簿已读取，将由材料解析 Skill 按实际表头和业务语义识别')
+        if (this.currentStepIndex === 2) this.runStage3UploadSkills(fileName)
+        return
+      }
+      if (!total) {
+        this.$message.warning('工作簿已读取，将由材料解析 Skill 按实际表头和业务语义识别')
+        if (this.currentStepIndex === 2) this.runStage3UploadSkills(fileName)
         return
       }
       this.$message.success('解析成功：' + results.join('，'))
@@ -2774,17 +3041,16 @@ export default {
       return p ? parseFloat(p.value) : null
     },
 
-    /** 构建核算模型：按【阶段1标准配置 + 阶段2边界配置】动态生成单元过程 */
+    /** 构建核算模型：模型阶段骨架由阶段2纳入阶段决定，标准和运行 Profile 只提供过程/字段规则 */
     // ===== V3：按「产品→系统→零部件→材料」多层级构建模型 =====
     buildModelStages() {
       if (this.isWindTask()) return this.createWindModelStages()
 
-      const cfg = this.selectedStandardConfig || {}
-      const stageNames = this.stdStageNames || []
-      if (!stageNames.length) return this.createInitialModelStages()
-      const runtime = this.runtimeProfile || this.refreshRuntimeProfile()
-      const blueprintStages = runtime && runtime.modelBlueprint && Array.isArray(runtime.modelBlueprint.stageBlueprint) ? runtime.modelBlueprint.stageBlueprint.map(item => item.title || item.name).filter(Boolean) : []
-      const effectiveStageNames = blueprintStages.length ? blueprintStages : stageNames
+      const stageNames = Array.isArray(this.boundaryConfig && this.boundaryConfig.includedLifecycleStages)
+        ? this.boundaryConfig.includedLifecycleStages.filter(Boolean)
+        : []
+      const effectiveStageNames = stageNames.length ? stageNames : this.boundaryStageOptions
+      if (!effectiveStageNames.length) return this.createInitialModelStages()
 
       const STAGE_META = {
         '原材料获取阶段': { key: 'raw_material', dot: 'sd-raw', code: 'S1' },
@@ -3180,36 +3446,99 @@ export default {
       // 迟一拍同步：确保 selectedStandardConfig 已解析完成
       this.$nextTick(() => this.initBoundaryFromSkill())
     },
-    /** 将标准规定的边界项同步到 boundaryConfig（锁定项以标准为准） */
+    /**
+     * 将标准规定的边界项同步到 boundaryConfig。
+     *
+     * 同步规则与 isBoundaryLocked 保持一致：
+     * - 只同步控件可接受的机器值；
+     * - 要求性文本经 normalize 返回 null，不能写入 boundaryConfig；
+     * - “标准里存在某项配置”不等于“标准明确固化了该项”，字段是否只读统一由 isBoundaryLocked 判断。
+     */
     syncBoundaryFromStandard() {
       const cfg = this.selectedStandardConfig
       if (!cfg) return
+      this.resetBoundaryValuesForStandard()
       const bt = cfg.boundaryTemplate || {}
-      if (cfg.scopeFixedValue) this.$set(this.boundaryConfig, 'lifecycleScope', cfg.scopeFixedValue)
-      if (bt.unitType) this.$set(this.boundaryConfig, 'unitType', bt.unitType)
-      if (bt.unitDetail) this.$set(this.boundaryConfig, 'unitDetail', bt.unitDetail)
-      if (bt.allocationRule) this.$set(this.boundaryConfig, 'allocationRule', bt.allocationRule)
-      if (bt.cutoffItemThreshold) this.$set(this.boundaryConfig, 'cutoffItemThreshold', bt.cutoffItemThreshold)
-      if (bt.cutoffTotalThreshold) this.$set(this.boundaryConfig, 'cutoffTotalThreshold', bt.cutoffTotalThreshold)
-      if (bt.cutoffThreshold) this.$set(this.boundaryConfig, 'cutoffThreshold', bt.cutoffThreshold)
-      if (bt.timeBoundary) this.$set(this.boundaryConfig, 'timeBoundary', bt.timeBoundary)
-      if (bt.lifecycleScope && !cfg.scopeFixedValue) this.$set(this.boundaryConfig, 'lifecycleScope', bt.lifecycleScope)
-      const runtime = this.runtimeProfile || this.refreshRuntimeProfile()
+      const validLifecycle = ['cradle-to-grave', 'cradle-to-gate', 'cradle-to-use', 'gate-to-gate', 'partial-cfp']
+      const validUnit = ['declaration', 'functional', 'reference']
+      const validAllocation = ['mass', 'economic', 'energy', 'physical']
+      const validDateRange = /^\d{4}-\d{2}-\d{2}\s+-\s+\d{4}-\d{2}-\d{2}$/
+      const validThreshold = /^\d+(?:\.\d+)?%$/
+      const runtime = this.refreshRuntimeProfile()
+      const runtimeBoundary = (runtime && runtime.boundaryDefaults) || {}
+      const boundary = { ...bt, ...runtimeBoundary }
+      const standard = {
+        lifecycleScope: cfg.scopeFixedValue || boundary.lifecycleScope,
+        unitType: boundary.unitType,
+        unitDetail: boundary.unitDetail,
+        allocationRule: boundary.allocationRule,
+        cutoffItemThreshold: boundary.cutoffItemThreshold,
+        cutoffTotalThreshold: boundary.cutoffTotalThreshold,
+        timeBoundary: boundary.timeBoundary
+      }
+      const clearAbsent = {
+        lifecycleScope: !cfg.scopeFixedValue && !boundary.lifecycleScope,
+        unitType: !boundary.unitType,
+        unitDetail: !boundary.unitDetail,
+        allocationRule: !boundary.allocationRule,
+        cutoffItemThreshold: !boundary.cutoffItemThreshold,
+        cutoffTotalThreshold: !boundary.cutoffTotalThreshold,
+        timeBoundary: !boundary.timeBoundary
+      }
+      const normalize = (field, value) => {
+        if (Array.isArray(value)) return value
+        const text = value === null || value === undefined ? '' : String(value).trim()
+        if (!text) return null
+        if (field === 'lifecycleScope') {
+          if (validLifecycle.indexOf(text) > -1) return text
+          if (/摇篮到坟墓/.test(text)) return 'cradle-to-grave'
+          if (/摇篮到大门/.test(text)) return 'cradle-to-gate'
+          if (/大门到大门/.test(text)) return 'gate-to-gate'
+          return null
+        }
+        if (field === 'unitType') {
+          if (validUnit.indexOf(text) > -1) return text
+          if (/声明/.test(text) && /功能/.test(text)) return null
+          if (/声明/.test(text)) return 'declaration'
+          if (/功能/.test(text)) return 'functional'
+          return null
+        }
+        if (field === 'allocationRule') {
+          if (validAllocation.indexOf(text) > -1) return text
+          if (/优先避免分配|优先按物理关系|按物理关系/.test(text)) return null
+          if (/质量/.test(text)) return 'mass'
+          if (/能量|能源|热值/.test(text)) return 'energy'
+          if (/经济价值|经济关系|产值/.test(text)) return 'economic'
+          return null
+        }
+        if (field === 'unitDetail') return /(应|须|使用|采用|定义|量化)/.test(text) && !/功能单位为|声明单位为/.test(text) ? null : text
+        if (field === 'cutoffItemThreshold' || field === 'cutoffTotalThreshold') return validThreshold.test(text) ? text : null
+        if (field === 'timeBoundary') return validDateRange.test(text) ? text : null
+        if (field === 'allowedScopes') return Array.isArray(value) ? value : null
+        if (field === 'allowedUnitTypes') return Array.isArray(value) ? value : null
+        return value
+      }
+      Object.keys(standard).forEach(field => {
+        const normalized = normalize(field, standard[field])
+        if (clearAbsent[field]) {
+          this.$set(this.boundaryConfig, field, '')
+          return
+        }
+        this.$set(this.boundaryConfig, field, normalized === null || normalized === undefined ? '' : JSON.parse(JSON.stringify(normalized)))
+      })
+      const standardKeys = Object.keys(standard)
       if (runtime && runtime.boundaryDefaults) {
         Object.keys(runtime.boundaryDefaults).forEach(key => {
-          if (runtime.boundaryDefaults[key] !== undefined && runtime.boundaryDefaults[key] !== null) this.$set(this.boundaryConfig, key, JSON.parse(JSON.stringify(runtime.boundaryDefaults[key])))
+          if (standardKeys.indexOf(key) > -1 || key === 'cutoffThreshold') return
+          const normalized = normalize(key, runtime.boundaryDefaults[key])
+          if (normalized !== null && normalized !== undefined && normalized !== '') this.$set(this.boundaryConfig, key, JSON.parse(JSON.stringify(normalized)))
         })
       }
-      const standard = this.selectedStandardConfig
+      const itemThreshold = this.boundaryConfig.cutoffItemThreshold
+      const totalThreshold = this.boundaryConfig.cutoffTotalThreshold
+      this.$set(this.boundaryConfig, 'cutoffThreshold', itemThreshold && totalThreshold ? itemThreshold + '/' + totalThreshold : '')
       const meta = this.boundarySourceMeta
-      if (standard && meta) {
-        this.boundarySourceMeta = {
-          ...meta,
-          standardCode: standard.code,
-          standardName: standard.name,
-          appliedAt: new Date().toLocaleString('zh-CN')
-        }
-      }
+      if (meta) this.boundarySourceMeta = { ...meta, standardCode: cfg.code, standardName: cfg.name, appliedAt: new Date().toLocaleString('zh-CN') }
     },
     // 风机五环节 LCA 模型（基于远景《风机碳足迹与低碳发展报告2023》：EN-171/6.5 机型，
     // 度电碳足迹 5.56 gCO2e/kWh；五环节：原材料开采/零部件生产/风场建设安装/运营维护/废弃回收；
@@ -4606,6 +4935,13 @@ export default {
       handler(nv, ov) {
         if (!nv || nv.direct !== 'true') return
         if (this.__directEntering) return
+        // 同一个详情页组件被复用时，先断开旧任务状态，再按新 taskId 恢复。
+        const nextTaskId = nv.taskId ? decodeURIComponent(nv.taskId) : ''
+        const prevTaskId = ov && ov.taskId ? decodeURIComponent(ov.taskId) : ''
+        if (nextTaskId && nextTaskId !== prevTaskId) {
+          this.currentTaskId = null
+          this.taskList = []
+        }
         this.__directEntering = true
         this.$nextTick(() => {
           this.__directEntering = false

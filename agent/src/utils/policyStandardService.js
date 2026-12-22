@@ -1,6 +1,7 @@
 import PARSED_STANDARDS from '@/data/parsedStandards.json'
 import GHG_PROTOCOL_PARSED from '@/data/ghgProtocolParsed.json'
 import ISO_14064_1_2018_PARSED from '@/data/iso14064_1_2018_parsed.json'
+import ISO_14067_2018_PARSED from '@/data/iso14067_2018_parsed.json'
 import ZCF_NATIONAL_PARSED from '@/data/zcfNationalParsed.json'
 import PARK_NATIONAL_PARSED from '@/data/parkNationalParsed.json'
 import GF_GBT36132_PARSED from '@/data/gfGbt36132Parsed.json'
@@ -21,7 +22,7 @@ import { listStandards } from '@/api/standards'
 const STORE_KEY = 'carbon-library-standards-v2'
 const SEED_KEY = 'carbon-library-pcf-seed-version'
 // 版本 2：新增智慧报告（REPORT）场景种子，并使已有缓存中的条目补齐 scope / scenarios / 参数化 structured
-const SEED_VERSION = 24  // v24：DB11/T 1787 结构化内容新增 aggregationRule 与 lockedFields
+const SEED_VERSION = 25  // v25：PCF 种子加入 ISO 14067:2018 解析标准
 
 /** 一级场景枚举（与 R040102:STORY-001 场景路由 7 场景对齐，RULE-007；REPORT 为智慧报告场景扩充） */
 export const SCENARIOS = [
@@ -608,6 +609,8 @@ export const PARK_SEEDS = [PARK_NATIONAL_PARSED]
 
 export const GF_SEEDS = [GF_GBT36132_PARSED]
 
+export const PCF_STANDARD_SEEDS = [ISO_14067_2018_PARSED]
+
 export const REPORT_SEEDS = []
 
 /* ==================== PCF 种子数据（5 条，参数化 + 条款溯源） ==================== */
@@ -616,7 +619,7 @@ const P = (key, value, clauseRefs) => ({ key, value, clauseRefs })
 
 const PEF_SEEDS = [EU_2021_2279_PARSED]
 
-export const PCF_SEEDS = PARSED_STANDARDS
+export const PCF_SEEDS = PARSED_STANDARDS.concat(PCF_STANDARD_SEEDS)
 
 /** 申报政策（ZCF）骨架：指标体系含权重/星级/必选项（STORY-004/STORY-011） */
 export function makePolicySkeleton() {

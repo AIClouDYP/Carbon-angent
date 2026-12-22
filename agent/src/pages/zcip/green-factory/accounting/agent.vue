@@ -369,6 +369,7 @@
               </el-dropdown>
             </div>
             <div class="cd-tc-meta">
+              <el-tag size="mini" effect="plain">{{ declarationLevelText(task.declarationLevel) }}</el-tag>
               <span>{{ task.baselineYear || "2025" }} 年度</span>
               <i class="cd-tc-meta-sep"></i>
               <span class="cd-tc-standard" :title="getTaskStandard(task)">{{
@@ -694,6 +695,10 @@
                     </el-select>
                   </div>
                   <div class="sa-meta-row sa-span2">
+                    <span class="pd-bd-label sa-label">申报层级</span>
+                    <el-tag size="mini" effect="plain">{{ declarationLevelText(currentDeclarationLevel) }}</el-tag>
+                  </div>
+                  <div class="sa-meta-row sa-span2">
                     <span class="pd-bd-label sa-label">评价年度</span>
                     <el-date-picker
                       v-model="baselineYear"
@@ -779,6 +784,17 @@
                       >
                     </div>
                   </div>
+                </div>
+              </div>
+              <div class="pd-section">
+                <div class="pd-title"><i class="el-icon-s-claim"></i> 申报层级与资格</div>
+                <div class="pd-card sa-meta-card">
+                  <div class="sa-meta-row sa-span2"><span class="pd-bd-label sa-label">目标申报层级</span><span>{{ declarationLevelText(currentDeclarationLevel) }}</span></div>
+                  <div class="sa-meta-row sa-span2"><span class="pd-bd-label sa-label">要求下一层级</span><span>{{ currentEligibilityDecision && currentEligibilityDecision.requiredLevel ? declarationLevelText(currentEligibilityDecision.requiredLevel) : (currentDeclarationLevel === 'municipal' ? '无' : '待判定') }}</span></div>
+                  <div class="sa-meta-row sa-span2"><span class="pd-bd-label sa-label">资格判定结果</span><el-tag size="mini" :type="currentEligibilityDecision && currentEligibilityDecision.result === 'pass' ? 'success' : currentEligibilityDecision ? 'danger' : 'info'" effect="plain">{{ currentEligibilityDecision ? (currentEligibilityDecision.result === 'pass' ? '通过' : '阻断') : '待判定' }}</el-tag></div>
+                  <div class="sa-meta-row sa-span2"><span class="pd-bd-label sa-label">判定原因</span><span>{{ currentEligibilityDecision ? eligibilityReasonText(currentEligibilityDecision.reasonCode) : '阶段一确认时由服务端核验' }}</span></div>
+                  <div class="sa-meta-row sa-span2"><span class="pd-bd-label sa-label">确认记录</span><span>{{ currentEligibilityDecision && currentEligibilityDecision.confirmationId ? currentEligibilityDecision.confirmationId : '未命中' }}</span></div>
+                  <div class="sa-meta-row sa-span2"><span class="pd-bd-label sa-label">判定时间 / 规则版本</span><span>{{ currentEligibilityDecision ? (currentEligibilityDecision.evaluatedAt + ' · ' + currentEligibilityDecision.ruleVersion) : '—' }}</span></div>
                 </div>
               </div>
               <div class="pd-section">
@@ -2677,6 +2693,12 @@
           ></el-date-picker>
         </div>
         <div class="ntf-row">
+          <span class="ntf-label">申报层级</span>
+          <el-select v-model="newTaskForm.declarationLevel" size="mini" style="flex: 1" placeholder="请选择申报层级">
+            <el-option v-for="level in declarationLevelOptions" :key="level.value" :label="level.label" :value="level.value"></el-option>
+          </el-select>
+        </div>
+        <div class="ntf-row">
           <span class="ntf-label">评价主体类型</span>
           <el-select
             v-model="newTaskForm.scene"
@@ -2697,7 +2719,7 @@
         <el-button size="small" @click="showNewTaskDialog = false"
           >取消</el-button
         >
-        <el-button size="small" type="primary" @click="confirmNewTask"
+        <el-button size="small" type="primary" :disabled="!newTaskForm.declarationLevel" @click="confirmNewTask"
           >创建并进入</el-button
         >
       </span>

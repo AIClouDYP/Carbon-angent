@@ -61,6 +61,16 @@ function buildRewritePrompt(body) {
   ].join('\n')
 }
 
+function buildSkillMessages(body) {
+  const system = String(body.prompt || body.systemPrompt || '你是零碳园区碳核算智能体，请严格按用户给定 Skill 和输出契约执行。')
+  const input = body.input === undefined ? body.content : body.input
+  const text = typeof input === 'string' ? input : JSON.stringify(input || {})
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: String(body.userPrompt || '【Skill 输入】\n' + text) }
+  ]
+}
+
 function buildChatMessages(body) {
   const agent = String(body.agentName || body.scenario || '碳核算智能体')
   const scenario = String(body.scenario || agent)
@@ -147,4 +157,8 @@ async function chat(body, cfg) {
   return requestModel(buildChatMessages(body), cfg || config(), 0.4)
 }
 
-module.exports = { config, enabled, configStatus, rewrite, chat }
+async function skill(body, cfg) {
+  return requestModel(buildSkillMessages(body), cfg || config(), 0.1)
+}
+
+module.exports = { config, enabled, configStatus, rewrite, chat, skill }
